@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 
 import pytest
-
 from scripts.db_snapshot import DatabaseSnapshotManager
 
 

@@ -49,3 +49,4 @@ Khi `make sre-status` hoặc `make sre-doctor` báo `[STALE]` tại `deploy/.dep
    make sre-status
    ```
    Kết quả phải hiển thị `Deployment Lock: UNLOCKED (Ready)`.
+

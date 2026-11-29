@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import pytest
-
 from scripts.deploy_lock import DeploymentLock, LockMetadata
 from scripts.release_manifest import ReleaseManifest
 from scripts.sre_cli import build_parser, cmd_budget, cmd_doctor, cmd_status

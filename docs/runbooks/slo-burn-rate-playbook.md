@@ -45,3 +45,4 @@ python3 -m scripts.sre_cli budget --total 1000 --errors 20 --window-hours 1
    ```bash
    python3 -m scripts.drill_timeline report --json --fail-on-slo
    ```
+

@@ -99,6 +99,7 @@ def cmd_budget(args: argparse.Namespace) -> int:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     import shutil
+
     from scripts.deploy_lock import DeploymentLock
     from scripts.rollback_guard import RollbackGuard
 

@@ -166,7 +166,12 @@ def main() -> None:
     verify_parser.add_argument("file", type=Path, help="Path to dump file")
 
     prune_parser = subparsers.add_parser("prune", help="Prune old database snapshots")
-    prune_parser.add_argument("--keep", type=int, default=5, help="Number of newest snapshots to retain")
+    prune_parser.add_argument(
+        "--keep",
+        type=int,
+        default=5,
+        help="Number of newest snapshots to retain",
+    )
     prune_parser.add_argument("--dry-run", action="store_true")
 
     args = parser.parse_args()

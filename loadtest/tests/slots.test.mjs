@@ -122,3 +122,4 @@ test('buildSlotsSummary and handleSummary format E15 report and custom path', as
   assert.ok('reports/slots-summary.json' in outputs);
   assert.ok('stdout' in outputs);
 });
+

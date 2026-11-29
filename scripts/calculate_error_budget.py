@@ -114,7 +114,8 @@ def main() -> None:
         print("=" * 60)
         print(f"SLO Target: {res.slo_target * 100:.1f}%")
         print(
-            f"Window: {args.window_hours}h | Total: {res.total_requests} | Errors: {res.error_requests}"
+            f"Window: {args.window_hours}h | Total: {res.total_requests} | "
+            f"Errors: {res.error_requests}"
         )
         print(f"Observed Error Rate: {res.observed_error_rate * 100:.2f}%")
         print(f"Burn Rate: {res.burn_rate}x (Budget consumed: {res.consumed_budget_percent}%)")
