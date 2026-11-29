@@ -2,6 +2,10 @@
 
 Trạng thái ngày 25/11/2026: **Toàn bộ 16 cam kết thiết kế E01–E16 đã được nghiệm thu hoàn thành 100%**. Hệ thống đã vượt qua kiểm thử tự động trên CI/CD, thử tải 10 phút trên máy demo (E15), và đợt [diễn tập sự cố chính thức](incidents/2026-11-23-official-drill-report.md) toàn trình trên máy demo host, đáp ứng trọn vẹn mọi chỉ tiêu SLO về cảnh báo (E11), điều tra đa tầng (E09), tự động rollback (E12), tương thích schema (E14) và probe độc lập (E16).
 
+Bổ sung backend ngày 25/11/2026: khắc phục phản hồi `422` lặp lại đầu vào 1 MB của VT-118;
+toàn bộ kiểm thử backend với PostgreSQL 16 đạt **259 passed, 1 xfailed**. Xem
+[kết quả và lệnh tái lập](evidence/2026-11-25-backend-validation.md).
+
 ## 1. Cấu trúc repository hiện tại
 
 | Nhóm | Các đường dẫn chính | Liên hệ thiết kế |

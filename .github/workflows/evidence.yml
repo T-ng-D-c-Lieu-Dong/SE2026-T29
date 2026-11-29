@@ -1,0 +1,62 @@
+name: Collect Evidence Bundle
+
+# Packages the written evidence (docs/evidence/**, the E01-E16 table and task files)
+# into one downloadable artifact so a reviewer or the demo can grab a single bundle
+# instead of browsing the tree. Run it by hand before a demo or submission.
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Optional suffix for the bundle name (for example demo-day)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Bundle evidence documents
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Stage evidence files
+        id: stage
+        run: |
+          staging="$RUNNER_TEMP/evidence-bundle"
+          mkdir -p "$staging"
+          # Copy the evidence tree and the index/task docs if they exist.
+          for src in docs/evidence docs/evidence.md docs/tasks docs/incidents docs/runbooks; do
+            if [[ -e "$src" ]]; then
+              mkdir -p "$staging/$(dirname "$src")"
+              cp -r "$src" "$staging/$src"
+            fi
+          done
+          # A manifest so the bundle is self-describing.
+          {
+            echo "# Evidence bundle"
+            echo
+            echo "- Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Ref: $GITHUB_REF_NAME"
+            echo
+            echo "## Files"
+            ( cd "$staging" && find . -type f | sort | sed 's|^\./|- |' )
+          } > "$staging/BUNDLE-INFO.md"
+          echo "path=$staging" >> "$GITHUB_OUTPUT"
+          suffix="${{ inputs.label }}"
+          date_tag="$(date -u +%Y%m%d)"
+          if [[ -n "$suffix" ]]; then
+            echo "name=evidence-$date_tag-$suffix" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=evidence-$date_tag" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload evidence bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.stage.outputs.name }}
+          path: ${{ steps.stage.outputs.path }}
+          if-no-files-found: error

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -134,6 +135,33 @@ class AppointmentRepository:
             )
         )
         return set(rows)
+
+    async def export_between(
+        self,
+        start: datetime,
+        end: datetime,
+        include_cancelled: bool,
+    ) -> list[Any]:
+        """Return read-only rows (column tuples, not ORM entities) for the export."""
+        statement = select(
+            Appointment.id,
+            Appointment.customer_name,
+            Appointment.starts_at,
+            Appointment.status,
+            Appointment.created_at,
+            Appointment.cancelled_at,
+        ).where(
+            # Soft-deleted rows (vt116) are never exported, matching every other query here.
+            Appointment.is_deleted.is_(False),
+            Appointment.starts_at >= start,
+            Appointment.starts_at < end,
+        )
+        if not include_cancelled:
+            statement = statement.where(Appointment.status == AppointmentStatus.BOOKED.value)
+        result = await self.session.execute(
+            statement.order_by(Appointment.starts_at, Appointment.created_at, Appointment.id)
+        )
+        return list(result.all())
 
     async def commit(self) -> None:
         try:
