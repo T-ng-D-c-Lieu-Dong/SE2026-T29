@@ -1,6 +1,9 @@
 """Unit tests for database snapshot manager (TASK-005 / TASK-007 Hardening)."""
 
+import os
 from pathlib import Path
+
+import pytest
 
 from scripts.db_snapshot import DatabaseSnapshotManager
 
@@ -31,3 +34,28 @@ def test_db_snapshot_list_and_verify(tmp_path: Path):
     empty_file = tmp_path / "empty.sql"
     empty_file.write_text("", encoding="utf-8")
     assert mgr.verify_dump(empty_file) is False
+    assert mgr.verify_dump(tmp_path / "missing.sql") is False
+
+
+def test_db_snapshot_prune_keeps_newest(tmp_path: Path):
+    mgr = DatabaseSnapshotManager(backup_dir=tmp_path)
+    files = []
+    for idx in range(4):
+        p = tmp_path / f"snap_{idx}.sql"
+        p.write_text(f"-- dump {idx}\n", encoding="utf-8")
+        os.utime(p, (1000 + idx * 10, 1000 + idx * 10))
+        files.append(p)
+
+    dry_removed = mgr.prune_snapshots(keep=2, dry_run=True)
+    assert len(dry_removed) == 2
+    assert all(p.exists() for p in files)
+
+    removed = mgr.prune_snapshots(keep=2, dry_run=False)
+    assert {p.name for p in removed} == {"snap_0.sql", "snap_1.sql"}
+    assert [s.filename for s in mgr.list_snapshots()] == ["snap_3.sql", "snap_2.sql"]
+
+
+def test_db_snapshot_prune_invalid_keep_raises(tmp_path: Path):
+    mgr = DatabaseSnapshotManager(backup_dir=tmp_path)
+    with pytest.raises(ValueError, match="non-negative"):
+        mgr.prune_snapshots(keep=-1)
