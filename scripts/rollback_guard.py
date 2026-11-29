@@ -13,6 +13,7 @@ import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from scripts.release_manifest import ReleaseManifest
 
@@ -36,7 +37,7 @@ class GuardReport:
             self.passed = False
             self.failure_reason = f"{name}: {detail}"
 
-    def to_dict(self) -> dict[str, object]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "passed": self.passed,
             "failure_reason": self.failure_reason,
