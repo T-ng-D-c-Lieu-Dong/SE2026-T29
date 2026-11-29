@@ -1,4 +1,5 @@
 from app.domain.errors import (
+    AccessDeniedError,
     AppointmentNotFound,
     ExportForbidden,
     ExportUnauthenticated,
@@ -8,6 +9,7 @@ from app.domain.errors import (
 )
 
 __all__ = [
+    "AccessDeniedError",
     "AppointmentNotFound",
     "ExportForbidden",
     "ExportUnauthenticated",

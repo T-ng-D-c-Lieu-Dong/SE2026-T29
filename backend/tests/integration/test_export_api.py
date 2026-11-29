@@ -42,6 +42,7 @@ async def seed(factory, name: str, starts_at: datetime, status: str = "booked") 
     async with factory() as session:
         row = Appointment(
             customer_name=name,
+            owner_id=name,
             starts_at=starts_at,
             status=status,
             cancelled_at=datetime.now(UTC) if status == "cancelled" else None,

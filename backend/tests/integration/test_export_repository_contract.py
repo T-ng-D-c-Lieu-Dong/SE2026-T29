@@ -67,6 +67,7 @@ async def repository(request, test_session_factory):
             session.add(
                 Appointment(
                     customer_name=name,
+                    owner_id=name,
                     starts_at=starts_at,
                     status=status,
                     created_at=created_at,

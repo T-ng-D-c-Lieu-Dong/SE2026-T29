@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from scripts.deploy import build_compose_up_command
 from scripts.deploy_history import DeploymentHistory
 from scripts.deploy_lock import DeploymentLock, DeploymentLockError
 from scripts.release_manifest import ReleaseManifest
+from scripts.rollback_guard import RollbackGuard
 from scripts.smoke_test import SmokeTestRunner
 
 
@@ -35,6 +37,8 @@ class Rollbacker:
         skip_container_ops: bool = False,
         dry_run: bool = False,
         acquire_lock: bool = True,
+        enforce_guard: bool = True,
+        compose_overlays: Sequence[Path | str] = (),
     ) -> None:
         resolved_state_dir = state_dir or os.getenv("BOOKING_STATE_DIR", "deploy")
         self.state_dir = Path(resolved_state_dir).resolve()
@@ -44,11 +48,13 @@ class Rollbacker:
             self.target_manifest_path = Path(target_manifest).resolve()
 
         self.compose_file = Path(compose_file).resolve()
+        self.compose_overlays = [Path(overlay).resolve() for overlay in compose_overlays]
         self.base_url = base_url
         self.readiness_timeout_seconds = readiness_timeout_seconds
         self.skip_container_ops = skip_container_ops
         self.dry_run = dry_run
         self.acquire_lock = acquire_lock
+        self.enforce_guard = enforce_guard
 
         self.current_manifest_file = self.state_dir / "current-manifest.json"
         self.env_file = self.state_dir / ".env.production"
@@ -106,7 +112,9 @@ class Rollbacker:
         print(f"[INFO] Restoring previous container using digest: {backend_spec.pinned_reference}")
         if not self.skip_container_ops:
             # Recreate containers without touching database volume
-            compose_cmd = build_compose_up_command(self.env_file, self.compose_file)
+            compose_cmd = build_compose_up_command(
+                self.env_file, self.compose_file, overlays=self.compose_overlays
+            )
             self.execute_command(compose_cmd)
 
     def run_smoke_tests(self, manifest: ReleaseManifest) -> bool:
@@ -169,6 +177,18 @@ class Rollbacker:
         if errors:
             raise ValueError(f"Invalid rollback manifest: {'; '.join(errors)}")
 
+        if self.enforce_guard:
+            guard = RollbackGuard(state_dir=self.state_dir)
+            report = guard.validate(
+                target_manifest_path=self.target_manifest_path,
+                current_manifest_path=self.current_manifest_file,
+            )
+            for check in report.checks:
+                status = "PASS" if check.passed else "FAIL"
+                print(f"[GUARD {status}] {check.name}: {check.detail}")
+            if not report.passed:
+                raise RuntimeError(f"Rollback guard validation failed: {report.failure_reason}")
+
         print("=" * 60)
         print(f"Initiating ROLLBACK to release: {manifest.release}")
         print(f"Target commit SHA: {manifest.commit_sha}")
@@ -205,6 +225,12 @@ def main() -> None:
     )
     parser.add_argument("--compose-file", default="deploy/compose.production.yaml")
     parser.add_argument(
+        "--compose-overlay",
+        action="append",
+        default=[],
+        help="Extra compose file applied after --compose-file (repeatable)",
+    )
+    parser.add_argument(
         "--state-dir",
         default=default_state_dir,
         help="Directory to store active manifests and locks (default: BOOKING_STATE_DIR)",
@@ -213,20 +239,39 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=30.0)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--skip-container-ops", action="store_true")
+    parser.add_argument(
+        "--no-guard",
+        dest="enforce_guard",
+        action="store_false",
+        default=True,
+        help="Skip pre-condition validation checks (disk space, schema compatibility)",
+    )
+    parser.add_argument(
+        "--verify-slo",
+        action="store_true",
+        help="Print SLO evaluation report after successful rollback",
+    )
     args = parser.parse_args()
 
     try:
         rollbacker = Rollbacker(
             target_manifest=args.target_manifest,
             compose_file=args.compose_file,
+            compose_overlays=args.compose_overlay,
             state_dir=args.state_dir,
             base_url=args.base_url,
             readiness_timeout_seconds=args.timeout,
             skip_container_ops=args.skip_container_ops,
             dry_run=args.dry_run,
             acquire_lock=True,
+            enforce_guard=args.enforce_guard,
         )
         rollbacker.run()
+        if args.verify_slo and not args.dry_run:
+            from scripts.verify_rollback_slo import evaluate_rollback_slo
+
+            slo_res = evaluate_rollback_slo(state_dir=args.state_dir)
+            print(slo_res.summary_text())
     except DeploymentLockError as exc:
         print(f"[FATAL] Lock error: {exc}", file=sys.stderr)
         sys.exit(2)

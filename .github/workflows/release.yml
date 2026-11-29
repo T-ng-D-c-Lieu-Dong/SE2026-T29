@@ -110,6 +110,8 @@ jobs:
           file: ./backend/Dockerfile
           push: true
           tags: ${{ env.BACKEND_IMAGE }}:${{ github.ref_name }}
+          cache-from: type=gha,scope=booking-backend
+          cache-to: type=gha,mode=max,scope=booking-backend
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -123,6 +125,8 @@ jobs:
           file: ./frontend/Dockerfile
           push: true
           tags: ${{ env.FRONTEND_IMAGE }}:${{ github.ref_name }}
+          cache-from: type=gha,scope=booking-frontend
+          cache-to: type=gha,mode=max,scope=booking-frontend
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

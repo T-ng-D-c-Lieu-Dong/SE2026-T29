@@ -41,6 +41,14 @@ jobs:
         run: |
           ruff format --check .
 
+      - name: Lint shell scripts with ShellCheck
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            find . -type f -name "*.sh" -not -path "*/node_modules/*" -exec shellcheck {} +
+          else
+            echo "ShellCheck not installed on runner, skipping"
+          fi
+
   backend-tests:
     name: Backend Unit and Integration Tests
     runs-on: ubuntu-latest
@@ -146,6 +154,7 @@ jobs:
       BOOKING_RELEASE: e2e
       BOOKING_COMMIT_SHA: ${{ github.sha }}
       E2E_BASE_URL: http://localhost:8080
+      E2E_USER_ID: ci-e2e-${{ github.run_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -202,6 +211,7 @@ jobs:
       COMPOSE_PROJECT_NAME: booking-ci
       BOOKING_RELEASE: ci
       BOOKING_COMMIT_SHA: ${{ github.sha }}
+      BOOKING_PROBE_USER_ID: ci-probe-${{ github.run_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -353,6 +363,9 @@ jobs:
           push: false
           load: true
           tags: booking-backend:ci-test
+          # Reuse layers across runs; mode=max also caches intermediate build stages.
+          cache-from: type=gha,scope=booking-backend
+          cache-to: type=gha,mode=max,scope=booking-backend
 
       - name: Scan backend image with Trivy (report only)
         run: |
@@ -375,3 +388,16 @@ jobs:
         with:
           name: trivy-backend
           path: reports/trivy-backend.txt
+
+      # Gate after the report so the artifact always captures the full HIGH+CRITICAL list.
+      # Only fixable CRITICALs block: unfixed ones cannot be actioned and would wedge CI.
+      - name: Fail build on fixable CRITICAL backend vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 image \
+            --severity CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format table \
+            booking-backend:ci-test
