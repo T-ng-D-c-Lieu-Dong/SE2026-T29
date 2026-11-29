@@ -99,7 +99,7 @@ def main() -> None:
     parser.add_argument("--total", type=int, required=True, help="Total requests in window")
     parser.add_argument("--errors", type=int, required=True, help="5xx/failed requests in window")
     parser.add_argument("--window-hours", type=float, default=1.0, help="Window duration in hours")
-    parser.add_argument("--slo", type=float, default=0.99, help="SLO target (e.g. 0.99 for 99%)")
+    parser.add_argument("--slo", type=float, default=0.99, help="SLO target (e.g. 0.99 for 99%%)")
     parser.add_argument("--json", action="store_true", help="Output result as JSON")
 
     args = parser.parse_args()

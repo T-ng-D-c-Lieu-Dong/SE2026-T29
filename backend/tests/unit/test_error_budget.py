@@ -1,7 +1,10 @@
 """Unit tests for error budget and burn rate calculator (TASK-007 Hardening)."""
 
+import json
+import sys
+
 import pytest
-from scripts.calculate_error_budget import ErrorBudgetCalculator
+from scripts.calculate_error_budget import ErrorBudgetCalculator, main
 
 
 def test_zero_requests_returns_ok():
@@ -49,3 +52,32 @@ def test_invalid_parameters():
 
     with pytest.raises(ValueError, match="Error requests cannot exceed total requests"):
         calc.calculate(total_requests=100, error_requests=105)
+
+    with pytest.raises(ValueError, match="window_hours must be positive"):
+        calc.calculate(total_requests=100, error_requests=1, window_hours=0)
+
+
+def test_full_outage_and_to_dict():
+    calc = ErrorBudgetCalculator(slo_target=0.99)
+    res = calc.calculate(total_requests=200, error_requests=200, window_hours=1.0)
+    assert res.status == "CRITICAL"
+    assert res.observed_error_rate == 1.0
+    assert res.burn_rate == 100.0
+    payload = res.to_dict()
+    assert payload["status"] == "CRITICAL"
+    assert payload["is_violating"] is True
+
+
+def test_cli_json_output(monkeypatch, capsys):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["calculate_error_budget.py", "--total", "1000", "--errors", "2", "--json"],
+    )
+    main()
+    out = capsys.readouterr().out
+    data = json.loads(out)
+    assert data["status"] == "OK"
+    assert data["total_requests"] == 1000
+    assert data["error_requests"] == 2
+    assert data["window_hours"] == 1.0
