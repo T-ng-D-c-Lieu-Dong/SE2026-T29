@@ -135,6 +135,21 @@ class DatabaseSnapshotManager:
             print("[VERIFY WARN] Dump file lacks SQL comment headers", file=sys.stderr)
         return True
 
+    def prune_snapshots(self, keep: int = 5, dry_run: bool = False) -> list[Path]:
+        """Remove old snapshots beyond the newest `keep` files."""
+        if keep < 0:
+            raise ValueError("keep must be non-negative")
+        snapshots = self.list_snapshots()
+        to_delete = [s.path for s in snapshots[keep:]]
+        removed: list[Path] = []
+        for path in to_delete:
+            if dry_run:
+                print(f"[DRY-RUN] Would prune snapshot: {path}")
+            else:
+                path.unlink(missing_ok=True)
+            removed.append(path)
+        return removed
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Database snapshot management utility")
@@ -149,6 +164,10 @@ def main() -> None:
 
     verify_parser = subparsers.add_parser("verify", help="Verify snapshot integrity")
     verify_parser.add_argument("file", type=Path, help="Path to dump file")
+
+    prune_parser = subparsers.add_parser("prune", help="Prune old database snapshots")
+    prune_parser.add_argument("--keep", type=int, default=5, help="Number of newest snapshots to retain")
+    prune_parser.add_argument("--dry-run", action="store_true")
 
     args = parser.parse_args()
     mgr = DatabaseSnapshotManager()
@@ -167,6 +186,9 @@ def main() -> None:
     elif args.command == "verify":
         ok = mgr.verify_dump(args.file)
         sys.exit(0 if ok else 1)
+    elif args.command == "prune":
+        removed = mgr.prune_snapshots(keep=args.keep, dry_run=args.dry_run)
+        print(f"Pruned {len(removed)} snapshot(s) (keep={args.keep}).")
 
 
 if __name__ == "__main__":
