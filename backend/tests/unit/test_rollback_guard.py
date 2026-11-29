@@ -77,5 +77,5 @@ def test_full_guard_pipeline(tmp_path: Path):
     report = guard.validate(target_manifest_path=target)
 
     assert report.passed is True
-    assert len(report.checks) == 4
+    assert len(report.checks) == 5
     assert all(c.passed for c in report.checks)

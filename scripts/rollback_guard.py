@@ -36,6 +36,15 @@ class GuardReport:
             self.passed = False
             self.failure_reason = f"{name}: {detail}"
 
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "passed": self.passed,
+            "failure_reason": self.failure_reason,
+            "checks": [
+                {"name": c.name, "passed": c.passed, "detail": c.detail} for c in self.checks
+            ],
+        }
+
 
 class RollbackGuard:
     def __init__(
@@ -66,7 +75,18 @@ class RollbackGuard:
                 detail=f"Unable to determine disk usage: {exc}",
             )
 
-    def check_state_dir_writable(self) -> CheckItem:
+    def check_state_dir_writable(self, dry_run: bool = False) -> CheckItem:
+        if dry_run:
+            exists = self.state_dir.exists()
+            writable = os.access(self.state_dir if exists else self.state_dir.parent, os.W_OK)
+            return CheckItem(
+                name="state_dir_writable",
+                passed=writable,
+                detail=(
+                    f"[DRY-RUN] State directory {self.state_dir} "
+                    f"{'is writable' if writable else 'is not writable'}"
+                ),
+            )
         try:
             self.state_dir.mkdir(parents=True, exist_ok=True)
             test_file = self.state_dir / ".guard_write_probe"
@@ -167,23 +187,57 @@ class RollbackGuard:
                 detail=f"Could not verify schema compatibility: {exc}",
             )
 
+    def check_target_digests(self, target_manifest: ReleaseManifest) -> CheckItem:
+        images = getattr(target_manifest, "images", None)
+        if not images:
+            return CheckItem(
+                name="target_digests",
+                passed=False,
+                detail="Target manifest contains no image digest entries",
+            )
+        invalid: list[str] = []
+        for svc, ref in images.items():
+            if hasattr(ref, "digest"):
+                digest_val = str(ref.digest or "")
+            elif isinstance(ref, dict):
+                digest_val = str(ref.get("digest") or "")
+            else:
+                digest_val = str(ref or "")
+            if "@sha256:" not in digest_val and not digest_val.startswith("sha256:"):
+                invalid.append(svc)
+        if invalid:
+            return CheckItem(
+                name="target_digests",
+                passed=False,
+                detail=f"Missing sha256 digest pin for service(s): {', '.join(invalid)}",
+            )
+        return CheckItem(
+            name="target_digests",
+            passed=True,
+            detail=f"Verified sha256 digest pins for {len(images)} service(s)",
+        )
+
     def validate(
         self,
         target_manifest_path: Path,
         current_manifest_path: Path | None = None,
+        dry_run: bool = False,
     ) -> GuardReport:
         report = GuardReport(passed=True)
 
         disk_check = self.check_disk_space()
         report.add_check(disk_check.name, disk_check.passed, disk_check.detail)
 
-        write_check = self.check_state_dir_writable()
+        write_check = self.check_state_dir_writable(dry_run=dry_run)
         report.add_check(write_check.name, write_check.passed, write_check.detail)
 
         manifest_check, manifest = self.check_manifest(target_manifest_path)
         report.add_check(manifest_check.name, manifest_check.passed, manifest_check.detail)
 
         if manifest:
+            digest_check = self.check_target_digests(manifest)
+            report.add_check(digest_check.name, digest_check.passed, digest_check.detail)
+
             schema_check = self.check_schema_compatibility(
                 manifest, current_manifest_path=current_manifest_path
             )
