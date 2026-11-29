@@ -355,6 +355,9 @@ jobs:
           push: false
           load: true
           tags: booking-backend:ci-test
+          # Reuse layers across runs; mode=max also caches intermediate build stages.
+          cache-from: type=gha,scope=booking-backend
+          cache-to: type=gha,mode=max,scope=booking-backend
 
       - name: Scan backend image with Trivy (report only)
         run: |
@@ -377,3 +380,16 @@ jobs:
         with:
           name: trivy-backend
           path: reports/trivy-backend.txt
+
+      # Gate after the report so the artifact always captures the full HIGH+CRITICAL list.
+      # Only fixable CRITICALs block: unfixed ones cannot be actioned and would wedge CI.
+      - name: Fail build on fixable CRITICAL backend vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 image \
+            --severity CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format table \
+            booking-backend:ci-test
