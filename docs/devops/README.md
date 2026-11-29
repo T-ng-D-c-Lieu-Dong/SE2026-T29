@@ -1,9 +1,10 @@
 # DevOps — Kế hoạch CI/CD, deployment và observability
 
-- Trạng thái: **Đề xuất** — chờ team review.
+- Trạng thái: **Đang thực hiện** — Giai đoạn A (CI), B (CD lên demo host) và C (observability)
+  đã chạy end-to-end; còn lại là siết CI và phần drill chung (TASK-007). Xem [Hiện trạng](#2-hiện-trạng).
 - Người phụ trách: **Nguyễn Mai Hoàng Anh** (DevOps)
 - Task liên quan: [TASK-004](../tasks/TASK-004-container-ci.md), [TASK-005](../tasks/TASK-005-release-deploy.md), [TASK-006](../tasks/TASK-006-observability.md), [TASK-007](../tasks/TASK-007-reliability-demo.md)
-- Ngày: 19/10/2026
+- Ngày: 19/10/2026 (cập nhật hiện trạng 29/11/2026)
 
 Tài liệu này mô tả cách hoàn thiện CI/CD, deployment, observability, incident drill và rollback trên nền đã có trong repository. Thiết kế tổng thể vẫn theo [Runtime view](../architecture/runtime-view.md) và [ADR-001](../architecture/adr/001-use-docker-compose.md).
 
@@ -19,28 +20,47 @@ Tài liệu này mô tả cách hoàn thiện CI/CD, deployment, observability, 
 
 ## 2. Hiện trạng
 
-Cập nhật ngày 28/10/2026.
+Cập nhật ngày 29/11/2026.
 
 **Đã có**
 
 - `ci.yml`: ruff, backend unit/integration với PostgreSQL 16, frontend lint/test/build, E2E
-  Playwright qua Compose, Compose smoke + E13, validate cấu hình observability, build image + Trivy.
-- `release.yml`: khi push tag `v*`, chạy test gate, push image backend và frontend lên GHCR, sinh
-  release manifest có cả hai digest, tạo GitHub Release.
+  Playwright qua Compose, Compose smoke + E13, validate cấu hình observability, build image +
+  Trivy. Build image dùng **cache GitHub Actions** (`type=gha`); Trivy **chặn build** khi có lỗ
+  hổng CRITICAL vá được (ngoài báo cáo HIGH+CRITICAL đầy đủ lưu làm artifact).
+- `release.yml`: khi push tag `v*`, chạy test gate, push image backend và frontend lên GHCR (có
+  cache), sinh release manifest có cả hai digest, tạo GitHub Release.
 - `deploy.yml` và `rollback.yml` chạy trên self-hosted runner `demo`, state ở `/opt/booking/state`,
   dùng chung concurrency `deploy-demo`; deploy cần duyệt qua environment `demo`. Xem
   [demo-host.md](demo-host.md).
 - `deploy/compose.production.yaml` chỉ mở cổng web (Nginx); migration chạy từ image release.
+- `deploy.yml`/`rollback.yml` nhận `--compose-overlay` nên **dựng kèm stack observability** khi
+  máy demo có `observability.env`; đã đo tài nguyên toàn stack dưới tải:
+  [kết quả 15/11](../evidence/observability/2026-11-15-demo-host-observability.md).
+- Annotation "Deploy / restart" và panel "Running release / commit" trên dashboard đọc metric
+  `booking_deployment_timestamp_seconds` do backend phát khi khởi động, nên mỗi lần deploy/rollback
+  (recreate backend) tự đánh dấu mốc và version — không cần token Grafana trong script deploy.
+- `evidence.yml` (`workflow_dispatch`) đóng gói toàn bộ `docs/evidence/**` thành một artifact để
+  nộp/giảng viên tải về.
+- Truy cập từ xa khi demo: [tailscale-access.md](tailscale-access.md).
 - Đường deploy → deploy → rollback đã diễn tập cục bộ:
   [kết quả 27/10](../evidence/2026-10-27-cd-local-rehearsal.md).
 
-- Máy demo `booking-demo` và runner `demo` đã hoạt động; `v0.2.1` deploy qua pipeline, E08 đạt:
-  [kết quả 28/10](../evidence/2026-10-28-e08-demo-deploy.md).
+**Lịch sử pipeline làm bằng chứng**
 
-**Còn thiếu**
+- **E07 — CI chặn code lỗi:** branch protection trên `main`, PR cố ý fail bị chặn merge:
+  [kết quả 21/10](../evidence/2026-10-21-container-ci.md). Lịch sử run xem ở tab **Actions →
+  Continuous Integration** của repo (lọc theo PR fail).
+- **E08 — deploy qua pipeline lên máy demo:** `v0.2.1` deploy thành công:
+  [kết quả 28/10](../evidence/2026-10-28-e08-demo-deploy.md). Lịch sử run ở **Actions → Deploy to
+  Demo Host**; mỗi run đính kèm artifact `deploy-<tag>-<attempt>` (log + manifest + compose ps).
+- **E12 — rollback trên máy demo ≤ 5 phút:** [kết quả 04/11](../evidence/2026-11-04-e12-rollback-demo-host.md).
 
-1. Chưa chạy `rollback.yml` trên máy demo (cần release thứ hai; E12 cùng TASK-005/TASK-007).
-2. Observability stack chưa được deploy cùng ứng dụng trên máy demo (lịch tuần 4).
+**Còn lại**
+
+1. `environment: demo` đã gắn trên `deploy.yml`; cần **admin bật required reviewer** cho environment
+   (thao tác trên GitHub Settings, ngoài code).
+2. Drill chính thức end-to-end (TASK-007) và các sửa lỗi phát sinh từ drill, phối hợp Việt Anh/Công.
 
 ## 3. Giai đoạn A — Hoàn thiện CI (TASK-004)
 
