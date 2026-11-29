@@ -34,6 +34,12 @@ def export_keys(monkeypatch):
     get_settings.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def booking_caller_identity(client):
+    """Creating a booking now requires the X-User-Id identity header (vt116)."""
+    client.headers["X-User-Id"] = "vt119-export-user"
+
+
 def local(day: date, hour: int, minute: int = 0) -> datetime:
     return datetime(day.year, day.month, day.day, hour, minute, tzinfo=BOOKING_TIMEZONE)
 
