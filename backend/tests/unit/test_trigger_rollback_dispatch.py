@@ -128,3 +128,24 @@ def test_parse_alertmanager_webhook():
     assert extracted["alert_name"] == "BookingHighHttpErrorRate"
     assert extracted["severity"] == "critical"
     assert "More than 5%" in extracted["reason"]
+
+
+def test_send_rollback_dispatch_network_error():
+    payload = build_dispatch_payload(now=T0)
+    with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("timed out")):
+        with pytest.raises(RuntimeError, match="timed out"):
+            send_rollback_dispatch(
+                repo="owner/repo",
+                token="ghp_test12345",
+                payload=payload,
+                dry_run=False,
+            )
+
+
+def test_parse_alertmanager_webhook_empty_alerts():
+    from scripts.trigger_rollback_dispatch import parse_alertmanager_webhook
+
+    extracted = parse_alertmanager_webhook({"alerts": []})
+    assert isinstance(extracted, dict)
+    assert "alert_name" in extracted
+    assert "reason" in extracted
