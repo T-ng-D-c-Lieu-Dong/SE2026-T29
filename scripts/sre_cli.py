@@ -38,11 +38,12 @@ def cmd_status(args: argparse.Namespace) -> int:
         print("Active Release:     None (current-manifest.json absent)")
 
     lock = DeploymentLock(lock_dir=state_dir / ".deploy.lock")
-    lock_info = lock._inspect_existing_lock()
-    if lock_info:
-        op = lock_info.get("operation")
-        at = lock_info.get("acquired_at")
-        print(f"Deployment Lock:    LOCKED (by {op} since {at})")
+    lock_info = lock.inspect_status()
+    if lock_info.get("locked"):
+        op = lock_info.get("operation", "unknown")
+        at = lock_info.get("acquired_at", "unknown")
+        stale_flag = " [STALE]" if lock_info.get("stale") else ""
+        print(f"Deployment Lock:    LOCKED{stale_flag} (by {op} since {at})")
     else:
         print("Deployment Lock:    UNLOCKED (Ready)")
 
@@ -96,6 +97,43 @@ def cmd_budget(args: argparse.Namespace) -> int:
     return 1 if res.is_violating else 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    import shutil
+    from scripts.deploy_lock import DeploymentLock
+    from scripts.rollback_guard import RollbackGuard
+
+    state_dir = Path(args.state_dir)
+    guard = RollbackGuard(state_dir=state_dir)
+    disk = guard.check_disk_space()
+    writable = guard.check_state_dir_writable(dry_run=True)
+    lock_status = DeploymentLock(lock_dir=state_dir / ".deploy.lock").inspect_status()
+
+    checks = [
+        ("disk_space", disk.passed, disk.detail),
+        ("state_dir", writable.passed, writable.detail),
+        (
+            "deploy_lock",
+            not lock_status.get("stale", False),
+            "Stale lock detected" if lock_status.get("stale") else "Lock state healthy",
+        ),
+        ("tool:python3", shutil.which("python3") is not None, "python3 available"),
+        ("tool:docker", shutil.which("docker") is not None, "docker CLI check"),
+        ("tool:k6", shutil.which("k6") is not None, "k6 loadtest CLI check"),
+    ]
+
+    print("=" * 60)
+    print("SE2026-T29 SRE Environment Doctor")
+    print("=" * 60)
+    critical_ok = True
+    for name, ok, detail in checks:
+        tag = "OK" if ok else ("WARN" if name.startswith("tool:") else "FAIL")
+        print(f"[{tag:<4}] {name:<15} {detail}")
+        if not ok and not name.startswith("tool:"):
+            critical_ok = False
+    print("=" * 60)
+    return 0 if critical_ok else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sre",
@@ -108,6 +146,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # status
     sub.add_parser("status", help="Show system release and lock status")
+
+    # doctor
+    sub.add_parser("doctor", help="Run SRE environment and pre-flight diagnostics")
 
     # health
     sub.add_parser("health", help="Run health and smoke tests")
@@ -135,6 +176,7 @@ def main() -> None:
 
     handlers = {
         "status": cmd_status,
+        "doctor": cmd_doctor,
         "health": cmd_health,
         "rollback": cmd_rollback,
         "budget": cmd_budget,
