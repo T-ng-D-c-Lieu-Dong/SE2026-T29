@@ -1,8 +1,11 @@
 # Runtime view — Hệ thống khi chạy
 
-Đối chiếu ngày 25/10/2026: sơ đồ bên dưới mô tả luồng ứng dụng và đích triển khai single-VM.
-Local Compose đã có `web`, `backend`, `db` và job `migrate`; production Compose hiện có
-`backend` và `db`. Phần web/CI phát hành frontend lên máy demo chưa hoàn thiện; xem mục 4.
+Đối chiếu ngày 29/11/2026: sơ đồ bên dưới mô tả luồng ứng dụng và đích triển khai single-VM.
+Local Compose (`deploy/compose.yaml`) có `web`, `backend`, `db` và job `migrate`; production
+Compose (`deploy/compose.production.yaml`) có `web` (Nginx), `backend`, `db` và job `migrate`,
+chỉ public cổng web. `release.yml` build/push cả image backend lẫn frontend lên GHCR và ghi cả
+hai digest vào manifest; `deploy.yml` kéo đúng digest rồi dựng stack trên máy demo, kèm overlay
+observability khi máy demo có `observability.env`. Xem mục 4.
 
 ## 1. Luồng đặt lịch và xử lý cạnh tranh
 
@@ -94,14 +97,19 @@ Metrics cần đầy đủ cho SLI, không suy ra tỷ lệ thành công từ t�
 Phần đang có:
 
 - `ci.yml` kiểm tra backend, frontend lint/test/build, E2E qua Compose, smoke test, dữ liệu qua
-  recreate và cấu hình observability.
-- `release.yml` kiểm tra backend rồi build/push **backend** và sinh manifest. Công cụ manifest có
-  trường frontend tùy chọn, nhưng workflow này chưa build/push frontend.
-- `scripts/deploy.py` và `rollback.py` chọn backend theo digest, ghi release/SHA, dùng lock,
-  readiness và smoke test. `deploy.py` chạy Alembic từ môi trường Python trên host; local Compose
-  dùng job `migrate` để chạy migration trước API.
-- `rollback.yml` hiện dùng `ubuntu-latest`; chưa có `deploy.yml` và chưa chứng minh workflow
-  tác động tới máy demo có state/manifest được lưu bền vững.
+  recreate và cấu hình observability (`promtool`, `amtool`, `otelcol validate`, blackbox, Tempo,
+  Loki). Build image dùng cache GitHub Actions; Trivy quét image backend và **chặn build** khi có
+  lỗ hổng CRITICAL vá được.
+- `release.yml` kiểm tra backend rồi build/push **cả backend lẫn frontend** lên GHCR (có cache) và
+  sinh manifest ghi cả hai digest cùng migration revision.
+- `scripts/deploy.py` và `rollback.py` chọn image theo digest, ghi release/SHA, dùng lock,
+  readiness và smoke test; nhận `--compose-overlay` để dựng kèm stack observability. `deploy.py`
+  chạy Alembic từ job `migrate` của image release; local Compose cũng dùng job `migrate`.
+- `deploy.yml` chạy trên self-hosted runner nhãn `demo`, qua GitHub Environment `demo` có duyệt,
+  kéo manifest từ GitHub Release, deploy theo digest và lưu evidence. `rollback.yml` chạy trên
+  cùng runner, chia sẻ `concurrency: deploy-demo` để không bao giờ deploy và rollback đồng thời.
+  State/manifest lưu bền ở `/opt/booking/state` ngoài workspace runner. Deploy thật `v0.2.1` đạt
+  E08 (28/10) và rollback trên máy demo đạt E12 (04/11).
 
 Luồng đích khi hoàn thiện triển khai demo:
 
