@@ -153,6 +153,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     report_p = subparsers.add_parser("report", help="Display summary and markdown table")
     report_p.add_argument("--file", help="Path to timeline JSON file")
+    report_p.add_argument("--json", action="store_true", help="Output report as JSON")
+    report_p.add_argument(
+        "--fail-on-slo",
+        action="store_true",
+        help="Exit non-zero if rollback target (<300s) is not met",
+    )
 
     clear_p = subparsers.add_parser("clear", help="Clear or reset timeline")
     clear_p.add_argument("--file", help="Path to timeline JSON file")
@@ -179,14 +185,21 @@ def main() -> None:
             print(f"No timeline found at: {timeline_file}")
             return
         timeline = DrillTimeline.load(timeline_file)
-        print(f"Drill ID: {timeline.drill_id} (Events: {len(timeline.events)})")
-        rb = timeline.rollback_duration_seconds()
-        mttr = timeline.mttr_seconds()
-        print(f"Rollback duration: {rb:.2f}s" if rb is not None else "Rollback duration: N/A")
-        print(f"MTTR: {mttr:.2f}s" if mttr is not None else "MTTR: N/A")
-        print(f"Rollback target (<300s): {'PASS' if timeline.meets_rollback_target() else 'FAIL'}")
-        print("\nMarkdown Table:\n")
-        print(timeline.to_markdown_table())
+        if args.json:
+            print(json.dumps(timeline.to_dict(), indent=2))
+        else:
+            print(f"Drill ID: {timeline.drill_id} (Events: {len(timeline.events)})")
+            rb = timeline.rollback_duration_seconds()
+            mttr = timeline.mttr_seconds()
+            print(f"Rollback duration: {rb:.2f}s" if rb is not None else "Rollback duration: N/A")
+            print(f"MTTR: {mttr:.2f}s" if mttr is not None else "MTTR: N/A")
+            print(
+                f"Rollback target (<300s): {'PASS' if timeline.meets_rollback_target() else 'FAIL'}"
+            )
+            print("\nMarkdown Table:\n")
+            print(timeline.to_markdown_table())
+        if args.fail_on_slo and not timeline.meets_rollback_target():
+            raise SystemExit(1)
 
     elif args.command == "clear":
         if timeline_file.is_file():
