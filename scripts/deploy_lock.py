@@ -224,12 +224,7 @@ class DeploymentLock(AbstractContextManager["DeploymentLock"]):
         pid_alive = status.get("pid_alive", False)
         is_stale = bool(status.get("stale", False))
 
-        if (
-            not is_stale
-            and pid_alive
-            and isinstance(age, (int, float))
-            and age < min_age_seconds
-        ):
+        if not is_stale and pid_alive and isinstance(age, (int, float)) and age < min_age_seconds:
             raise DeploymentLockError(
                 f"Lock is active (age {age:.1f}s < min_age_seconds {min_age_seconds:.1f}s)."
             )
