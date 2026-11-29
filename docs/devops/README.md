@@ -1,7 +1,8 @@
 # DevOps — Kế hoạch CI/CD, deployment và observability
 
-- Trạng thái: **Đang thực hiện** — Giai đoạn A (CI), B (CD lên demo host) và C (observability)
-  đã chạy end-to-end; còn lại là siết CI và phần drill chung (TASK-007). Xem [Hiện trạng](#2-hiện-trạng).
+- Trạng thái: **Done** — Giai đoạn A (CI), B (CD lên demo host) và C (observability) đã chạy
+  end-to-end và được xác nhận trong diễn tập chính thức 23/11; chỉ còn thao tác admin bật required
+  reviewer cho GitHub Environment `demo`. Xem [Hiện trạng](#2-hiện-trạng).
 - Người phụ trách: **Nguyễn Mai Hoàng Anh** (DevOps)
 - Task liên quan: [TASK-004](../tasks/TASK-004-container-ci.md), [TASK-005](../tasks/TASK-005-release-deploy.md), [TASK-006](../tasks/TASK-006-observability.md), [TASK-007](../tasks/TASK-007-reliability-demo.md)
 - Ngày: 19/10/2026 (cập nhật hiện trạng 29/11/2026)

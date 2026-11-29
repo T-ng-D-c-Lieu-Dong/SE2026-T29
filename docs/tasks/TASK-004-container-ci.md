@@ -1,6 +1,6 @@
 # TASK-004 — Container hóa và CI
 
-- Trạng thái: **In Progress**
+- Trạng thái: **Done**
 - Người phụ trách: **Nguyễn Mai Hoàng Anh**
 - Mốc: **M3 — Container + CI**
 - Phụ thuộc: TASK-002, TASK-003
@@ -31,10 +31,17 @@
   [kết quả local](../evidence/frontend/2026-10-25-task-003-local.md).
 - Người phụ trách xác nhận CI trên commit tích hợp mới nhất trước khi chốt `Done`.
 
-## Đối chiếu tuần 2 ngày 28/10/2026
+## Chốt Done ngày 29/11/2026
 
-- C051–C057 và C059 đã merge vào `main` qua PR #26.
-- C058 còn thiếu bằng chứng GitHub Environment `demo` có required reviewer thật.
-- C060 mới có rehearsal local, chưa có pipeline deploy thật và artifact E08 trên demo host.
-- TASK-004 tiếp tục `In Progress`; xem
-  [bảng đối chiếu tuần 2](../evidence/2026-10-28-week2-reconciliation.md).
+- Bốn tiêu chí hoàn thành đều đạt; E07 và E13 có bằng chứng
+  ([container-ci](../evidence/2026-10-21-container-ci.md)).
+- C060/E08: deploy thật `v0.2.1` qua pipeline lên máy demo đã đạt
+  ([E08 28/10](../evidence/2026-10-28-e08-demo-deploy.md)); rollback trên demo host đạt E12
+  ([04/11](../evidence/2026-11-04-e12-rollback-demo-host.md)), xác nhận lại trong
+  [diễn tập chính thức 23/11](../incidents/2026-11-23-official-drill-report.md).
+- Siết CI (cache build `type=gha`, Trivy chặn CRITICAL vá được, workflow gom evidence) merge qua
+  PR #45.
+- Còn lại là thao tác admin bật required reviewer cho GitHub Environment `demo` (ngoài code);
+  đường ống deploy/rollback đã chứng minh hoạt động trong diễn tập 23/11.
+
+Bối cảnh tuần 2 trước đó: [bảng đối chiếu tuần 2](../evidence/2026-10-28-week2-reconciliation.md).
