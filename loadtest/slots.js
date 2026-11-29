@@ -90,6 +90,36 @@ export function queryAvailableSlots(baseUrl = BASE_URL, dateStr = getTargetDate(
 }
 
 /**
+ * Build a compact structured summary for E15 evidence reporting.
+ */
+export function buildSlotsSummary(data = {}) {
+  const metrics = data.metrics || {};
+  const durationP95 = metrics.slots_duration?.values?.['p(95)'] ?? null;
+  const successRate = metrics.slots_success_rate?.values?.rate ?? null;
+  const serverErrRate = metrics.http_server_errors?.values?.rate ?? 0;
+
+  return {
+    scenario: 'slots_read',
+    p95_ms: durationP95,
+    success_rate: successRate,
+    server_error_rate: serverErrRate,
+    e15_passed:
+      (durationP95 === null || durationP95 < 500) &&
+      (successRate === null || successRate > 0.99),
+  };
+}
+
+export function handleSummary(data) {
+  const summaryPath = __ENV.SUMMARY_PATH || '';
+  const summary = buildSlotsSummary(data);
+  const serialized = JSON.stringify(summary, null, 2);
+  if (summaryPath) {
+    return { [summaryPath]: serialized, stdout: `${serialized}\n` };
+  }
+  return { stdout: `${serialized}\n` };
+}
+
+/**
  * Default scenario execution loop
  */
 export default function () {

@@ -69,3 +69,23 @@ def test_deploy_lock_stale_lock_cleanup(tmp_path: Path):
     meta = LockMetadata.from_json((lock_path / "lock_metadata.json").read_text(encoding="utf-8"))
     assert meta.operation == "recovery_deploy"
     new_lock.release()
+
+
+def test_deploy_lock_inspect_status_and_force_release(tmp_path: Path):
+    lock_path = tmp_path / "test_inspect.lock"
+    lock = DeploymentLock(lock_dir=lock_path, operation="deploy_v1")
+
+    assert lock.inspect_status()["locked"] is False
+    assert lock.force_release() is False
+
+    lock.acquire()
+    status = lock.inspect_status()
+    assert status["locked"] is True
+    assert status["operation"] == "deploy_v1"
+    assert status["stale"] is False
+
+    with pytest.raises(DeploymentLockError, match="Lock is active"):
+        lock.force_release(min_age_seconds=300.0)
+
+    assert lock.force_release(min_age_seconds=0.0) is True
+    assert not lock_path.exists()

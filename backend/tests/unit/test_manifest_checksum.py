@@ -38,3 +38,25 @@ def test_tampered_commit_sha_detected():
 
     assert manifest.compute_checksum() != original_checksum
     assert manifest.verify_checksum(original_checksum) is False
+
+
+def test_tampered_release_and_empty_checksum_rejected():
+    manifest = ReleaseManifest.load(Path("docs/releases/v0.2.1.json"))
+    original_checksum = manifest.compute_checksum()
+
+    assert manifest.verify_checksum("") is False
+    assert manifest.verify_checksum("not-a-valid-hex") is False
+
+    manifest.release = "v9.9.9"
+    assert manifest.verify_checksum(original_checksum) is False
+
+
+def test_checksum_preserved_across_json_roundtrip(tmp_path: Path):
+    manifest = ReleaseManifest.load(Path("docs/releases/v0.2.1.json"))
+    expected = manifest.compute_checksum()
+
+    saved = tmp_path / "roundtrip.json"
+    saved.write_text(manifest.to_json(), encoding="utf-8")
+
+    reloaded = ReleaseManifest.load(saved)
+    assert reloaded.verify_checksum(expected) is True

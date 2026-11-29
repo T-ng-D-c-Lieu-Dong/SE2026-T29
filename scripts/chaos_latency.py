@@ -9,7 +9,10 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
+
+MAX_DURATION_SECONDS = 300
 
 
 @dataclass
@@ -31,6 +34,11 @@ class NetworkChaosController:
         jitter_ms: int = 30,
         loss_percent: float = 0.0,
     ) -> bool:
+        if delay_ms < 0 or jitter_ms < 0:
+            raise ValueError("delay_ms and jitter_ms must be non-negative")
+        if not (0.0 <= loss_percent <= 100.0):
+            raise ValueError("loss_percent must be between 0.0 and 100.0")
+
         cmd = [
             "tc",
             "qdisc",
@@ -82,6 +90,33 @@ class NetworkChaosController:
         except FileNotFoundError:
             return True
 
+    def run_timed(
+        self,
+        delay_ms: int = 150,
+        jitter_ms: int = 30,
+        loss_percent: float = 0.0,
+        duration_seconds: float = 30.0,
+    ) -> bool:
+        if duration_seconds <= 0 or duration_seconds > MAX_DURATION_SECONDS:
+            raise ValueError(
+                f"duration_seconds must be in (0, {MAX_DURATION_SECONDS}], got {duration_seconds}"
+            )
+        applied = self.apply_latency(
+            delay_ms=delay_ms,
+            jitter_ms=jitter_ms,
+            loss_percent=loss_percent,
+        )
+        if not applied:
+            return False
+        try:
+            if not self.dry_run:
+                time.sleep(duration_seconds)
+            else:
+                print(f"[CHAOS DRY-RUN] Would hold chaos for {duration_seconds}s then clear")
+        finally:
+            self.clear_latency()
+        return True
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Chaos Network Latency Injector")
@@ -92,6 +127,12 @@ def main() -> None:
     inject_parser.add_argument("--delay-ms", type=int, default=200)
     inject_parser.add_argument("--jitter-ms", type=int, default=50)
     inject_parser.add_argument("--loss", type=float, default=0.0)
+    inject_parser.add_argument(
+        "--duration",
+        type=float,
+        default=None,
+        help=f"Optional auto-clear duration in seconds (max {MAX_DURATION_SECONDS}s)",
+    )
     inject_parser.add_argument("--dry-run", action="store_true")
 
     clear_parser = subparsers.add_parser("clear", help="Clear injected network rules")
@@ -102,11 +143,19 @@ def main() -> None:
     controller = NetworkChaosController(interface=args.interface, dry_run=args.dry_run)
 
     if args.action == "inject":
-        ok = controller.apply_latency(
-            delay_ms=args.delay_ms,
-            jitter_ms=args.jitter_ms,
-            loss_percent=args.loss,
-        )
+        if args.duration is not None:
+            ok = controller.run_timed(
+                delay_ms=args.delay_ms,
+                jitter_ms=args.jitter_ms,
+                loss_percent=args.loss,
+                duration_seconds=args.duration,
+            )
+        else:
+            ok = controller.apply_latency(
+                delay_ms=args.delay_ms,
+                jitter_ms=args.jitter_ms,
+                loss_percent=args.loss,
+            )
         sys.exit(0 if ok else 1)
     elif args.action == "clear":
         controller.clear_latency()

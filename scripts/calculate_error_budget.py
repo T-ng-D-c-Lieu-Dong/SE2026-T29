@@ -11,8 +11,9 @@ Implements multi-window multi-burn-rate alerting logic per Google SRE Workbook:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 
 @dataclass
@@ -28,6 +29,11 @@ class BurnRateResult:
     @property
     def is_violating(self) -> bool:
         return self.status in ("CRITICAL", "WARNING")
+
+    def to_dict(self) -> dict[str, object]:
+        data = asdict(self)
+        data["is_violating"] = self.is_violating
+        return data
 
 
 class ErrorBudgetCalculator:
@@ -45,6 +51,8 @@ class ErrorBudgetCalculator:
     ) -> BurnRateResult:
         if total_requests < 0 or error_requests < 0:
             raise ValueError("Requests cannot be negative")
+        if window_hours <= 0:
+            raise ValueError("window_hours must be positive")
         if error_requests > total_requests:
             raise ValueError("Error requests cannot exceed total requests")
 
@@ -91,21 +99,28 @@ def main() -> None:
     parser.add_argument("--total", type=int, required=True, help="Total requests in window")
     parser.add_argument("--errors", type=int, required=True, help="5xx/failed requests in window")
     parser.add_argument("--window-hours", type=float, default=1.0, help="Window duration in hours")
-    parser.add_argument("--slo", type=float, default=0.99, help="SLO target (e.g. 0.99 for 99%)")
+    parser.add_argument("--slo", type=float, default=0.99, help="SLO target (e.g. 0.99 for 99%%)")
+    parser.add_argument("--json", action="store_true", help="Output result as JSON")
 
     args = parser.parse_args()
     calc = ErrorBudgetCalculator(slo_target=args.slo)
     res = calc.calculate(args.total, args.errors, window_hours=args.window_hours)
 
-    print("=" * 60)
-    print(f"SLO Target: {res.slo_target * 100:.1f}%")
-    print(
-        f"Window: {args.window_hours}h | Total: {res.total_requests} | Errors: {res.error_requests}"
-    )
-    print(f"Observed Error Rate: {res.observed_error_rate * 100:.2f}%")
-    print(f"Burn Rate: {res.burn_rate}x (Budget consumed: {res.consumed_budget_percent}%)")
-    print(f"Status: [{res.status}]")
-    print("=" * 60)
+    if args.json:
+        payload = res.to_dict()
+        payload["window_hours"] = args.window_hours
+        print(json.dumps(payload, indent=2))
+    else:
+        print("=" * 60)
+        print(f"SLO Target: {res.slo_target * 100:.1f}%")
+        print(
+            f"Window: {args.window_hours}h | Total: {res.total_requests} | "
+            f"Errors: {res.error_requests}"
+        )
+        print(f"Observed Error Rate: {res.observed_error_rate * 100:.2f}%")
+        print(f"Burn Rate: {res.burn_rate}x (Budget consumed: {res.consumed_budget_percent}%)")
+        print(f"Status: [{res.status}]")
+        print("=" * 60)
 
     if res.is_violating:
         sys.exit(1)

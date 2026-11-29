@@ -77,5 +77,29 @@ def test_full_guard_pipeline(tmp_path: Path):
     report = guard.validate(target_manifest_path=target)
 
     assert report.passed is True
-    assert len(report.checks) == 4
+    assert len(report.checks) == 5
     assert all(c.passed for c in report.checks)
+
+
+def test_guard_dry_run_and_to_dict(tmp_path: Path):
+    guard = RollbackGuard(min_free_disk_mb=100, state_dir=tmp_path)
+    target = Path("docs/releases/v0.2.1.json")
+    report = guard.validate(target_manifest_path=target, dry_run=True)
+
+    assert report.passed is True
+    assert not (tmp_path / ".guard_write_probe").exists()
+    as_dict = report.to_dict()
+    assert as_dict["passed"] is True
+    assert len(as_dict["checks"]) == 5
+
+
+def test_guard_rejects_unpinned_digest():
+    from scripts.release_manifest import ReleaseManifest
+
+    manifest = ReleaseManifest.load(Path("docs/releases/v0.2.1.json"))
+    manifest.images["backend"].digest = "latest"
+
+    guard = RollbackGuard(min_free_disk_mb=100)
+    check = guard.check_target_digests(manifest)
+    assert check.passed is False
+    assert "backend" in check.detail

@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
+import pytest
+from scripts.deploy_lock import DeploymentLock, LockMetadata
 from scripts.release_manifest import ReleaseManifest
-from scripts.sre_cli import build_parser, cmd_budget, cmd_status
+from scripts.sre_cli import build_parser, cmd_budget, cmd_doctor, cmd_status
 
 
 def test_sre_cli_parser_commands():
@@ -54,3 +56,45 @@ def test_cmd_budget_nominal_and_violation(capsys):
     assert code_crit == 1
     out_crit = capsys.readouterr().out
     assert "Status: [CRITICAL]" in out_crit
+
+
+def test_cmd_status_with_active_lock(tmp_path: Path, capsys):
+    lock = DeploymentLock(lock_dir=tmp_path / ".deploy.lock", operation="drill_deploy")
+    lock.acquire()
+    try:
+        parser = build_parser()
+        args = parser.parse_args(["--state-dir", str(tmp_path), "status"])
+        code = cmd_status(args)
+        assert code == 0
+        out = capsys.readouterr().out
+        assert "LOCKED" in out
+        assert "drill_deploy" in out
+    finally:
+        lock.release()
+
+
+def test_cmd_doctor_healthy_and_stale_lock(tmp_path: Path, capsys):
+    parser = build_parser()
+    args = parser.parse_args(["--state-dir", str(tmp_path), "doctor"])
+    assert cmd_doctor(args) == 0
+    out = capsys.readouterr().out
+    assert "SRE Environment Doctor" in out
+
+    # Simulate stale lock
+    lock_dir = tmp_path / ".deploy.lock"
+    lock_dir.mkdir()
+    stale_meta = LockMetadata(
+        pid=99999999,
+        operation="crashed",
+        acquired_at="2026-01-01T00:00:00Z",
+    )
+    (lock_dir / "lock_metadata.json").write_text(stale_meta.to_json(), encoding="utf-8")
+    assert cmd_doctor(args) == 1
+    out_stale = capsys.readouterr().out
+    assert "Stale lock detected" in out_stale
+
+
+def test_sre_cli_invalid_subcommand():
+    parser = build_parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["unknown-cmd"])

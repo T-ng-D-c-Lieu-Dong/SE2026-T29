@@ -177,6 +177,65 @@ class DeploymentLock(AbstractContextManager["DeploymentLock"]):
         finally:
             self.is_acquired = False
 
+    def inspect_status(self) -> dict[str, object]:
+        """Return structured status of the current deployment lock."""
+        if not self.lock_dir.exists():
+            return {"locked": False, "lock_dir": str(self.lock_dir)}
+
+        meta = self._inspect_existing_lock()
+        if meta is None:
+            return {
+                "locked": True,
+                "lock_dir": str(self.lock_dir),
+                "stale": True,
+                "reason": "unreadable_metadata",
+            }
+
+        age_seconds: float | None = None
+        try:
+            acquired_dt = datetime.fromisoformat(meta.acquired_at)
+            age_seconds = max(0.0, (datetime.now(UTC) - acquired_dt).total_seconds())
+        except (ValueError, TypeError):
+            pass
+
+        pid_alive = self._is_pid_alive(meta.pid)
+        stale = (not pid_alive) or (
+            age_seconds is not None and age_seconds > self.stale_timeout_seconds
+        )
+        return {
+            "locked": True,
+            "lock_dir": str(self.lock_dir),
+            "pid": meta.pid,
+            "pid_alive": pid_alive,
+            "operation": meta.operation,
+            "target_release": meta.target_release,
+            "acquired_at": meta.acquired_at,
+            "age_seconds": round(age_seconds, 2) if age_seconds is not None else None,
+            "stale": stale,
+        }
+
+    def force_release(self, min_age_seconds: float = 0.0) -> bool:
+        """Force-remove a lock if it is stale or older than min_age_seconds."""
+        if not self.lock_dir.exists():
+            return False
+
+        status = self.inspect_status()
+        age = status.get("age_seconds")
+        pid_alive = status.get("pid_alive", False)
+        is_stale = bool(status.get("stale", False))
+
+        if not is_stale and pid_alive and isinstance(age, (int, float)) and age < min_age_seconds:
+            raise DeploymentLockError(
+                f"Lock is active (age {age:.1f}s < min_age_seconds {min_age_seconds:.1f}s)."
+            )
+
+        if self.metadata_file.exists():
+            self.metadata_file.unlink()
+        if self.lock_dir.exists():
+            self.lock_dir.rmdir()
+        self.is_acquired = False
+        return True
+
     def __enter__(self) -> Self:
         self.acquire()
         return self
