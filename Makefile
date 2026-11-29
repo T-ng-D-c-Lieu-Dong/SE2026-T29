@@ -1,4 +1,4 @@
-.PHONY: help loadtest loadtest-e15 loadtest-conflict smoke-test deploy rollback drill-start drill-alert drill-rollback drill-complete drill-report snapshot-bookings snapshot-db verify-integrity test
+.PHONY: help loadtest loadtest-e15 loadtest-conflict smoke-test deploy rollback drill-start drill-alert drill-rollback drill-complete drill-report snapshot-bookings snapshot-db snapshot-prune verify-integrity sre-status sre-doctor test
 
 BASE_URL ?= http://localhost:8000
 DURATION ?= 30s
@@ -20,7 +20,10 @@ help:
 	@echo "  make drill-complete     Record rollback finished milestone"
 	@echo "  make drill-report       Generate and display drill timeline report"
 	@echo "  make snapshot-bookings  Capture bookings snapshot before drill"
+	@echo "  make snapshot-prune     Prune old DB snapshots (keep newest 5)"
 	@echo "  make verify-integrity   Verify bookings integrity after rollback"
+	@echo "  make sre-status         Show active release manifest and lock status"
+	@echo "  make sre-doctor         Run SRE environment diagnostics"
 	@echo "  make rollback           Execute rollback to previous release manifest"
 	@echo "  make smoke-test         Run smoke test verification"
 	@echo ""
@@ -41,6 +44,15 @@ snapshot-bookings:
 
 snapshot-db:
 	python3 -m scripts.db_snapshot dump --prefix pre-rollback
+
+snapshot-prune:
+	python3 -m scripts.db_snapshot prune --keep 5
+
+sre-status:
+	python3 -m scripts.sre_cli status
+
+sre-doctor:
+	python3 -m scripts.sre_cli doctor
 
 verify-integrity:
 	python3 -m scripts.booking_integrity verify --baseline $(SNAPSHOT_FILE) --base-url $(BASE_URL)
@@ -67,5 +79,5 @@ smoke-test:
 	python3 -m scripts.smoke_test
 
 test:
-	node --experimental-vm-modules --test loadtest/tests/booking.test.mjs
-	PYTHONPATH=. pytest backend/tests/unit/test_drill_timeline.py backend/tests/unit/test_booking_integrity.py
+	node --experimental-vm-modules --test loadtest/tests/*.test.mjs
+	PYTHONPATH=. pytest backend/tests/unit/test_drill_timeline.py backend/tests/unit/test_booking_integrity.py backend/tests/unit/test_sre_cli.py backend/tests/unit/test_rollback_guard.py backend/tests/unit/test_error_budget.py backend/tests/unit/test_db_snapshot.py backend/tests/unit/test_deploy_lock.py backend/tests/unit/test_manifest_checksum.py backend/tests/unit/test_trigger_rollback_dispatch.py -q
