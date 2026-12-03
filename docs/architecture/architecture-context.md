@@ -58,19 +58,33 @@ UI/API và dữ liệu booking thuộc hệ thống nghiệp vụ. GitHub Action
 
 | API | Mục đích | Kết quả chính |
 | --- | --- | --- |
-| `GET /api/slots?date=YYYY-MM-DD` | Xem slot trống trong ngày theo múi giờ UI | `200`, danh sách slot có timestamp/offset |
-| `GET /api/appointments` | Xem lịch đã đặt, có phân trang | `200` |
-| `POST /api/appointments` | Tạo booking | `201`; `409` khi slot đã được đặt; `422` khi đầu vào sai |
-| `DELETE /api/appointments/{id}` | Chuyển booking sang `cancelled` | `204`; gọi lại booking đã hủy vẫn `204`; ID không tồn tại trả `404` |
+| `GET /api/slots?date=YYYY-MM-DD` | Xem slot trống trong ngày theo múi giờ UI | `200`, danh sách slot có timestamp/offset; rỗng với ngày đã qua hoặc quá `BOOKING_MAX_DAYS_AHEAD`; `422` với ngày sát năm 1 hoặc 9999 |
+| `GET /api/appointments` | Xem lịch của chính người gọi, có phân trang | `200` |
+| `POST /api/appointments` | Tạo booking cho người gọi | `201`; `409` khi slot đã được đặt; `422` khi đầu vào sai, slot đã qua hoặc quá `BOOKING_MAX_DAYS_AHEAD` ngày |
+| `GET /api/appointments/{id}` | Xem một booking của người gọi | `200`; `404` khi không tồn tại hoặc thuộc người khác |
+| `GET /api/appointments/trash` | Xem lịch đã xóa mềm của người gọi | `200` |
+| `PATCH /api/appointments/{id}/soft-delete` | Xóa mềm booking | `200`, gọi lại vẫn `200`; `403` khi không phải chủ; `404` |
+| `PATCH /api/appointments/{id}/restore` | Khôi phục booking đã xóa mềm | `200`; `409` khi slot đã có người đặt lại; `422` khi slot đã qua |
+| `DELETE /api/appointments/{id}` | Chuyển booking sang `cancelled` | `204`; gọi lại booking đã hủy vẫn `204`; `403` khi không phải chủ; `404` |
+| `GET /api/exports/appointments?from=&to=` | Xuất CSV theo vai trò trong `X-API-Key` | `200` CSV; `401`, `403`, `422`; `503` khi DB lỗi |
 | `GET /health/live` | Kiểm tra tiến trình API đáp ứng | `200`; không truy vấn DB |
 | `GET /health/ready` | Kiểm tra API truy cập được DB và schema cần thiết | `200` hoặc `503` với timeout hữu hạn |
 | `GET /api/version` | Xem phiên bản đang chạy | `200`, release và commit SHA |
 
+Mọi route `/api/appointments` cần header `X-User-Id` (thiếu hoặc giá trị dành riêng trả `401`) và
+chỉ thấy booking của danh tính đó. Header này là định danh do client gửi, không phải xác thực; xem
+[ADR-002](adr/002-caller-identity-at-the-edge.md). Khi mất kết nối PostgreSQL, các route booking và
+slot trả `503` với message cố định.
+
 Ví dụ dữ liệu tạo booking: `{"customer_name":"Cuong","starts_at":"2026-10-10T10:00:00+07:00"}`. Kết quả lưu thời điểm tương ứng `2026-10-10T03:00:00Z`.
 
-Schema hiện tại: `appointments(id UUID, customer_name VARCHAR(100), starts_at TIMESTAMPTZ, status VARCHAR(16), created_at TIMESTAMPTZ, cancelled_at TIMESTAMPTZ NULL)`; các cột trừ `cancelled_at` đều bắt buộc.
+Schema hiện tại (revision `20261109_0003`): `appointments(id UUID, customer_name VARCHAR(100),
+owner_id VARCHAR(100), owner_access_enabled BOOLEAN, starts_at TIMESTAMPTZ, status VARCHAR(16),
+is_deleted BOOLEAN, created_at TIMESTAMPTZ, cancelled_at TIMESTAMPTZ NULL, deleted_at TIMESTAMPTZ NULL)`.
 
-Database phải kiểm soát trạng thái hợp lệ và uniqueness của `starts_at` khi `status = 'booked'` bằng partial unique index. Chỉ kiểm tra slot trước khi INSERT trong Python chưa đủ khi hai request chạy đồng thời.
+Database phải kiểm soát trạng thái hợp lệ và uniqueness của `starts_at` khi `status = 'booked' AND
+is_deleted = false` bằng partial unique index. Chỉ kiểm tra slot trước khi INSERT trong Python chưa
+đủ khi hai request chạy đồng thời.
 
 ## 7. Thuộc tính chất lượng và tiêu chí đo
 
