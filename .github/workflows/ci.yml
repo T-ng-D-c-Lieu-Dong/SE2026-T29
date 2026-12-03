@@ -121,6 +121,38 @@ jobs:
             reports/coverage.xml
           if-no-files-found: ignore
 
+  backend-unit-image-python:
+    name: Backend Unit Tests (Dockerfile Python)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # The job above tests the oldest Python pyproject allows; the image ships the one in the
+      # Dockerfile, so read it from there and Dependabot's base-image bumps are tested too.
+      - name: Read the backend image's Python version
+        id: image-python
+        run: |
+          version=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' backend/Dockerfile | head -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.image-python.outputs.version }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./backend[dev]"
+
+      - name: Run unit tests
+        run: |
+          pytest -v backend/tests/unit
+
   frontend-checks:
     name: Frontend Lint, Test and Build
     runs-on: ubuntu-latest
