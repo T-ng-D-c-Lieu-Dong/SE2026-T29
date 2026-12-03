@@ -103,6 +103,24 @@ async def test_invalid_slot_returns_422(client) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "starts_at",
+    ["0001-01-01T00:00:00+07:00", "9999-12-31T23:30:00+00:00"],
+)
+async def test_start_outside_datetime_range_returns_422(
+    client, test_session_factory, starts_at: str
+) -> None:
+    response = await client.post(
+        "/api/appointments",
+        json={"customer_name": "Cuong", "starts_at": starts_at},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "starts_at is outside the supported date range"
+    async with test_session_factory() as session:
+        assert await session.scalar(select(func.count()).select_from(Appointment)) == 0
+
+
 async def test_cancel_is_idempotent_and_allows_rebooking(client) -> None:
     starts_at = future_slot()
     create_response = await client.post(

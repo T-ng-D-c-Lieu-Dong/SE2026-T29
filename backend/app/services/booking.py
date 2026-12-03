@@ -35,11 +35,15 @@ def normalize_start_time(starts_at: datetime, now: datetime) -> datetime:
     if starts_at.tzinfo is None or starts_at.utcoffset() is None:
         raise InvalidSlot("starts_at must include a UTC offset")
 
-    local_start = starts_at.astimezone(BOOKING_TIMEZONE)
+    try:
+        local_start = starts_at.astimezone(BOOKING_TIMEZONE)
+        normalized = local_start.astimezone(UTC)
+    except OverflowError as exc:
+        # Near year 1 or 9999 the local or UTC time leaves the range datetime can represent.
+        raise InvalidSlot("starts_at is outside the supported date range") from exc
     if local_start.minute not in (0, 30) or local_start.second != 0 or local_start.microsecond != 0:
         raise InvalidSlot("starts_at must be on a 30-minute boundary")
 
-    normalized = local_start.astimezone(UTC)
     if normalized <= now.astimezone(UTC):
         raise InvalidSlot("starts_at must be in the future")
     return normalized

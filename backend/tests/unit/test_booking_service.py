@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import cast
 from uuid import uuid4
@@ -82,6 +82,23 @@ def test_normalize_start_time_converts_to_utc() -> None:
 )
 def test_normalize_start_time_rejects_invalid_slots(starts_at: datetime) -> None:
     with pytest.raises(InvalidSlot):
+        normalize_start_time(starts_at, NOW)
+
+
+@pytest.mark.parametrize(
+    "starts_at",
+    [
+        # Year 1 at +07:00 is still year 0 in UTC; the API parses offsets like this one.
+        datetime(1, 1, 1, 0, 0, tzinfo=timezone(timedelta(hours=7))),
+        # Already in the booking zone, so only the conversion to UTC overflows.
+        datetime(1, 1, 1, 0, 0, tzinfo=BOOKING_TIMEZONE),
+        # Late on 9999-12-31 UTC is already year 10000 in the booking zone.
+        datetime(9999, 12, 31, 23, 30, tzinfo=UTC),
+    ],
+    ids=["year-1-fixed-offset", "year-1-booking-zone", "year-9999-utc"],
+)
+def test_normalize_start_time_rejects_times_outside_datetime_range(starts_at: datetime) -> None:
+    with pytest.raises(InvalidSlot, match="outside the supported date range"):
         normalize_start_time(starts_at, NOW)
 
 
