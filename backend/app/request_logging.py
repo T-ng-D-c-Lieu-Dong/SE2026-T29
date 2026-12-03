@@ -86,7 +86,11 @@ def configure_request_logger(
 
 
 class RequestLoggingMiddleware:
-    """Log one sanitized JSON event after each HTTP request completes."""
+    """Log one sanitized JSON event after each HTTP request completes.
+
+    When an OpenTelemetry span is active the response also carries its ``traceparent``, so a
+    client (the UI shows it on error banners) can quote the trace of a failed request.
+    """
 
     def __init__(
         self,
@@ -150,6 +154,12 @@ class RequestLoggingMiddleware:
                     trace_id = active_trace_id
                 if active_span_id is not None:
                     span_id = active_span_id
+                traceparent = _active_traceparent()
+                headers = list(message.get("headers", []))
+                if traceparent is not None and all(
+                    name.lower() != b"traceparent" for name, _ in headers
+                ):
+                    message["headers"] = [*headers, (b"traceparent", traceparent)]
             await send(message)
             if message["type"] == "http.response.body" and not message.get("more_body", False):
                 # Emit while the inner OpenTelemetry server span is still current so
@@ -209,6 +219,22 @@ def _active_opentelemetry_context() -> tuple[str | None, str | None]:
     if not span_context.is_valid:
         return None, None
     return f"{span_context.trace_id:032x}", f"{span_context.span_id:016x}"
+
+
+def _active_traceparent() -> bytes | None:
+    """W3C traceparent of the current span; never an echo of the request's own header."""
+    try:
+        from opentelemetry import trace
+    except ImportError:
+        return None
+
+    span_context = trace.get_current_span().get_span_context()
+    if not span_context.is_valid:
+        return None
+    return (
+        f"00-{span_context.trace_id:032x}-{span_context.span_id:016x}-"
+        f"{int(span_context.trace_flags):02x}"
+    ).encode("ascii")
 
 
 def _traceparent_context(

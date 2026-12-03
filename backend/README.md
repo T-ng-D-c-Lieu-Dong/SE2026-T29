@@ -103,6 +103,10 @@ counter `booking_conflicts_total` khi trả HTTP 409. Export dùng batch queue h
 ngắn để Collector lỗi không chặn luồng đặt lịch. Các giới hạn có thể chỉnh bằng nhóm biến
 `BOOKING_TELEMETRY_*` trong `.env.example`.
 
+Khi telemetry bật, mọi response có header `traceparent` của server span (định dạng W3C). UI hiện
+trace ID này trên thông báo lỗi, nên từ một request lỗi có thể mở đúng trace trong Tempo. API
+không trả lại `traceparent` do client gửi lên.
+
 Hai file Compose của repository chỉ cấu hình ứng dụng để gửi OTLP, chưa khởi chạy Collector.
 Khi bật telemetry, `BOOKING_OTLP_ENDPOINT` phải trỏ tới một Collector bên ngoài mà container
 backend truy cập được; tên `otel-collector` chỉ dùng khi Collector đó cùng Docker network.

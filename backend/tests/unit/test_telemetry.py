@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -263,6 +263,46 @@ def test_real_request_correlates_log_and_trace_without_leaking_url_data() -> Non
         assert "private-appointment-id" not in exported_span_text
         assert "QuerySecret" not in exported_span_text
         assert "customer_name" not in exported_span_text
+    finally:
+        runtime.shutdown()
+
+
+def test_response_carries_the_server_span_traceparent() -> None:
+    span_exporter = InMemorySpanExporter()
+    application = FastAPI()
+    runtime = configure_telemetry(
+        TelemetryConfig(enabled=True, export_logs=False, schedule_delay_millis=1),
+        application=application,
+        span_exporter=span_exporter,
+        metric_reader=InMemoryMetricReader(),
+    )
+    install_request_logging(
+        application,
+        release="v0.2.0",
+        commit_sha="abc1234",
+        logger=configure_request_logger(
+            stream=StringIO(), logger_name=f"{REQUEST_LOGGER_NAME}.traceparent-test"
+        ),
+    )
+
+    @application.get("/api/broken")
+    async def broken() -> None:
+        raise HTTPException(status_code=503, detail="unavailable")
+
+    try:
+        with TestClient(application) as client:
+            response = client.get("/api/broken")
+
+        assert runtime.tracer_provider is not None
+        assert runtime.tracer_provider.force_flush()
+        server_span = next(
+            span for span in span_exporter.get_finished_spans() if span.kind is SpanKind.SERVER
+        )
+        # The UI shows this trace id on error banners, so an operator can open the trace.
+        context = server_span.context
+        assert response.headers["traceparent"] == (
+            f"00-{context.trace_id:032x}-{context.span_id:016x}-{int(context.trace_flags):02x}"
+        )
     finally:
         runtime.shutdown()
 

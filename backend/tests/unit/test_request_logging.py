@@ -156,3 +156,22 @@ def test_invalid_traceparent_is_not_logged() -> None:
     event = json.loads(stream.getvalue())
     assert "trace_id" not in event
     assert "span_id" not in event
+
+
+def test_traceparent_is_not_echoed_without_an_active_span() -> None:
+    middleware = RequestLoggingMiddleware(
+        _responding_app(),
+        release="dev",
+        commit_sha="unknown",
+        logger=_json_logger(StringIO()),
+    )
+
+    messages = _run_request(
+        middleware,
+        path="/health",
+        route_template="/health",
+        headers=[(b"traceparent", b"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")],
+    )
+
+    start = next(message for message in messages if message["type"] == "http.response.start")
+    assert all(name != b"traceparent" for name, _ in start["headers"])
