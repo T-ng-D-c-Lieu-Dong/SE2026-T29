@@ -37,3 +37,14 @@ Thống nhất phạm vi, giả định, các view kiến trúc và quyết đ�
 Quyết định của người phụ trách được ghi theo yêu cầu chốt TASK-001. Tài liệu này không thay cho
 approval của thành viên khác trên GitHub hoặc một biên bản họp nhóm chưa diễn ra. TASK-007 cần
 được nhóm xác nhận người phụ trách trước khi bắt đầu drill chung.
+
+## Bảo trì ngày 03/12/2026 — downgrade migration 0002
+
+- `downgrade()` của `20261109_0002` thất bại khi slot của một lịch đã xóa mềm được đặt lại; trường
+  hợp còn lại làm lịch đã xóa mềm hoạt động trở lại. Nay downgrade chuyển các lịch đó sang
+  `cancelled` trước khi tạo lại index.
+- Thêm 3 integration test chạy file migration thật trên database tạm, gồm `alembic check`;
+  2 test thất bại trên migration cũ.
+- Kiểm chứng cục bộ: PostgreSQL 16 theo thứ tự CI (264 passed, 1 xfailed; 89 passed) và
+  PostgreSQL 18.7 (89 passed). Xem [evidence](../evidence/2026-12-03-migration-downgrade.md).
+- Rollback production vẫn không chạy downgrade, theo migration policy.

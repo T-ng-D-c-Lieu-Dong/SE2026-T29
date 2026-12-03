@@ -48,6 +48,10 @@ Trên PowerShell, dùng `$env:TEST_DATABASE_URL=...`; trên Linux/macOS, dùng `
 
 Database integration test bắt buộc có tên kết thúc bằng `_test`. Test sẽ từ chối chạy nếu URL trỏ tới database khác.
 
+`tests/integration/test_migrations.py` chạy các file migration thật trên database tạm
+`<tên>_migrations_test` cùng server, tạo và xóa trong từng test, nên user test cần quyền
+`CREATEDB`. User trong `compose.test.yaml` và CI đã có quyền này.
+
 ## Phản hồi lỗi validation
 
 Request sai schema, JSON, query hoặc path nhận HTTP `422` với `detail` là danh sách lỗi.

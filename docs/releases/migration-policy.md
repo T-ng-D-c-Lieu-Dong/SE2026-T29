@@ -62,3 +62,12 @@ Ngày 25/10/2026, Phạm Minh Cương (23001840) đối chiếu migration `20261
 repository và code đã bàn giao. Hiện chỉ có migration khởi tạo; fault injection, request logging
 và OpenTelemetry không thêm/đổi/xóa cột hoặc index. Không cần migration mới cho phần việc này.
 Chi tiết và giới hạn E14: [Architecture review](../evidence/2026-10-25-architecture-review.md).
+
+Ngày 03/12/2026, Phạm Minh Cương review `20261109_0002` và `20261109_0003`. Phần upgrade theo
+quy tắc expand: cột mới nullable hoặc có server default, unique index được nới để bỏ qua lịch đã
+xóa mềm chứ không bị siết. `downgrade()` của `0002` được sửa để lịch đã xóa mềm không hoạt động
+trở lại; downgrade vẫn chỉ dùng khi phát triển hoặc khôi phục thủ công.
+`backend/tests/integration/test_migrations.py` chạy file migration thật trong CI: upgrade,
+`alembic check`, downgrade và upgrade lại. Rollback ứng dụng về release trước `0002`, ví dụ
+`v0.2.1`, chưa được kiểm chứng bằng hai image thật. Chi tiết:
+[evidence ngày 03/12/2026](../evidence/2026-12-03-migration-downgrade.md).
