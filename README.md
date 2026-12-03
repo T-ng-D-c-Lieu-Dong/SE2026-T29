@@ -1,9 +1,10 @@
 # Production Readiness Lab — Dịch vụ đặt lịch (Booking API & Platform)
 
 Dự án triển khai dịch vụ đặt lịch để thực hành **CI/CD, container, release và rollback, khóa
-triển khai, quan sát hệ thống và diễn tập sự cố**. Đã có UI, API, scripts và bằng chứng cục bộ;
-triển khai trên máy demo, load test E15 và drill toàn trình vẫn cần hoàn thiện. Mô hình một VM
-có thể gián đoạn khi recreate container; chưa có bằng chứng zero-downtime.
+triển khai, quan sát hệ thống và diễn tập sự cố**. Theo [Evidence](docs/evidence.md), UI, API,
+triển khai trên máy demo, load test E15 và drill chính thức đã có bằng chứng; trạng thái từng
+task ở mục 3. Mô hình một VM có thể gián đoạn khi recreate container; chưa có bằng chứng
+zero-downtime.
 
 ---
 
@@ -93,10 +94,15 @@ SE2026-T29/
 | **TASK-003** | [Xây dựng React UI](docs/tasks/TASK-003-react-ui.md) | M2 | **Done** | Lê Văn Cường | Giao diện đặt lịch, xem slot và quản lý lịch hẹn |
 | **TASK-004** | [Container hóa và CI](docs/tasks/TASK-004-container-ci.md) | M3 | **Done** | Nguyễn Mai Hoàng Anh | Dockerfile tối ưu multi-stage, CI workflow kiểm tra lint & test |
 | **TASK-005** | [Release, deploy và rollback](docs/tasks/TASK-005-release-deploy.md) | M4 | **Done** | Nguyễn Việt Anh | Release manifest, deploy/rollback automation, deploy lock, smoke test |
-| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **Done** | Vũ Thành Công | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection |
+| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **In Progress** | Vũ Thành Công | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection |
 | **TASK-007** | [Reliability demo và evidence](docs/tasks/TASK-007-reliability-demo.md) | M6 | **Done** | Nguyễn Việt Anh | Kịch bản diễn tập sự cố, bằng chứng cảnh báo và khôi phục hệ thống |
 
-Nghiệm thu toàn diện mốc M0–M6 (26/11/2026): **Toàn bộ 7/7 Task đã hoàn thành 100% (Done)**. Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`), hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút và lưu trữ đầy đủ 16/16 bằng chứng [E01–E16](docs/evidence.md).
+Nghiệm thu mốc M0–M6 (26/11/2026): **6/7 task Done**; TASK-006 vẫn **In Progress** theo
+[file task](docs/tasks/TASK-006-observability.md) và [backlog](docs/tasks/README.md). Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`), hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút và lưu trữ đầy đủ 16/16 bằng chứng [E01–E16](docs/evidence.md).
+
+**Vấn đề đã biết (03/12/2026):** UI chạy trong trình duyệt thật không gửi `X-User-Id`, nên
+danh sách và thao tác đặt lịch nhận `401`; E2E chỉ pass vì Playwright tự chèn header. Xem
+[ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md) (Proposed).
 
 ---
 
