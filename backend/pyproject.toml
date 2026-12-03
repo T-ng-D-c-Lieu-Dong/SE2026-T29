@@ -46,6 +46,18 @@ markers = [
     "unit: isolated unit tests",
 ]
 
+[tool.coverage.run]
+branch = true
+# SQLAlchemy asyncio runs database calls through greenlet. Without it coverage loses the lines
+# that run after a database await and under-reports routes, services and repositories.
+concurrency = ["greenlet", "thread"]
+source_pkgs = ["app"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

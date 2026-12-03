@@ -88,7 +88,8 @@ jobs:
 
       - name: Run unit tests
         run: |
-          pytest -v backend/tests/unit --junitxml=reports/junit-unit.xml
+          coverage run --rcfile=backend/pyproject.toml -m pytest -v backend/tests/unit \
+            --junitxml=reports/junit-unit.xml
 
       - name: Run database migration
         working-directory: ./backend
@@ -101,14 +102,23 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://booking:booking@127.0.0.1:55432/booking_test
         run: |
-          pytest -v backend/tests/integration --junitxml=reports/junit-integration.xml
+          coverage run --rcfile=backend/pyproject.toml --append -m pytest -v \
+            backend/tests/integration --junitxml=reports/junit-integration.xml
+
+      # Threshold and greenlet tracing live in backend/pyproject.toml ([tool.coverage.*]).
+      - name: Check backend coverage
+        run: |
+          coverage xml --rcfile=backend/pyproject.toml --fail-under=0 -o reports/coverage.xml
+          coverage report --rcfile=backend/pyproject.toml
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: backend-test-reports
-          path: reports/junit-*.xml
+          path: |
+            reports/junit-*.xml
+            reports/coverage.xml
           if-no-files-found: ignore
 
   frontend-checks:

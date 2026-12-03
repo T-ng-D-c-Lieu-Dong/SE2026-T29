@@ -160,6 +160,13 @@ export TEST_DATABASE_URL="postgresql+asyncpg://booking:booking@localhost:55432/b
 pytest
 ```
 
+CI đo coverage của `backend/app` và chặn PR khi tổng dưới 90%. Đo giống CI (cần `TEST_DATABASE_URL`):
+
+```bash
+coverage run --rcfile=backend/pyproject.toml -m pytest backend/tests
+coverage report --rcfile=backend/pyproject.toml
+```
+
 ### 4.4. Khởi chạy Observability Stack
 
 Khởi chạy đồng thời Booking API cùng toàn bộ hệ thống thu thập logs, metrics, traces:
