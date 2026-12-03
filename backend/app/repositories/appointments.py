@@ -22,13 +22,12 @@ class AppointmentRepository:
         self,
         customer_name: str,
         starts_at: datetime,
-        owner_id: str | None = None,
+        owner_id: str,
     ) -> Appointment:
-        effective_owner = owner_id or customer_name
         appointment = Appointment(
             customer_name=customer_name,
             starts_at=starts_at,
-            owner_id=effective_owner,
+            owner_id=owner_id,
         )
         self.session.add(appointment)
         try:

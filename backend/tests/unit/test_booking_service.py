@@ -14,6 +14,7 @@ from app.services.fault_injection import BookingFaultInjector, InjectedBookingFa
 from app.telemetry import TelemetryRuntime
 
 NOW = datetime(2026, 10, 7, 3, 0, tzinfo=UTC)
+OWNER = "owner-1"
 
 
 class FakeRepository:
@@ -22,15 +23,19 @@ class FakeRepository:
         self.appointment = None
         self.commits = 0
 
-    async def create(self, customer_name: str, starts_at: datetime):
+    async def create(self, customer_name: str, starts_at: datetime, owner_id: str):
         self.created = (customer_name, starts_at)
         self.appointment = SimpleNamespace(
             id=uuid4(),
             customer_name=customer_name,
+            owner_id=owner_id,
+            owner_access_enabled=True,
             starts_at=starts_at,
             status=AppointmentStatus.BOOKED.value,
+            is_deleted=False,
             created_at=NOW,
             cancelled_at=None,
+            deleted_at=None,
         )
         return self.appointment
 
@@ -40,10 +45,10 @@ class FakeRepository:
     async def refresh(self, appointment) -> None:
         return None
 
-    async def get(self, appointment_id):
+    async def get(self, appointment_id, include_deleted: bool = False):
         return self.appointment
 
-    async def list(self, limit: int, offset: int):
+    async def list(self, limit: int, offset: int, owner_id: str | None = None):
         items = [] if self.appointment is None else [self.appointment]
         return items[offset : offset + limit], len(items)
 
@@ -114,12 +119,36 @@ async def test_create_uses_normalized_time_and_commits() -> None:
     appointment = await service.create(
         "Cuong",
         datetime(2026, 10, 10, 10, 0, tzinfo=BOOKING_TIMEZONE),
+        owner_id=OWNER,
     )
 
     assert repository.created == ("Cuong", datetime(2026, 10, 10, 3, 0, tzinfo=UTC))
     assert repository.commits == 1
     assert appointment.status == AppointmentStatus.BOOKED.value
     assert telemetry.operations == ["create"]
+
+
+async def test_create_surfaces_repository_type_errors_instead_of_retrying() -> None:
+    repository = FakeRepository()
+    attempts: list[str] = []
+
+    async def broken_create(customer_name: str, starts_at: datetime, owner_id: str):
+        attempts.append(owner_id)
+        raise TypeError("bug inside the repository")
+
+    repository.create = broken_create  # type: ignore[method-assign]
+    service = BookingService(cast(AppointmentRepository, repository), now_provider=lambda: NOW)
+
+    with pytest.raises(TypeError, match="bug inside the repository"):
+        await service.create(
+            "Cuong",
+            datetime(2026, 10, 10, 10, 0, tzinfo=BOOKING_TIMEZONE),
+            owner_id=OWNER,
+        )
+
+    # A retry without owner_id made the repository fall back to the customer's name as owner.
+    assert attempts == [OWNER]
+    assert repository.commits == 0
 
 
 async def test_create_injects_error_before_repository_write() -> None:
@@ -140,6 +169,7 @@ async def test_create_injects_error_before_repository_write() -> None:
         await service.create(
             "Cuong",
             datetime(2026, 10, 10, 10, 0, tzinfo=BOOKING_TIMEZONE),
+            owner_id=OWNER,
         )
 
     assert repository.created is None
@@ -157,10 +187,11 @@ async def test_cancel_is_idempotent() -> None:
     appointment = await service.create(
         "Cuong",
         datetime(2026, 10, 10, 10, 0, tzinfo=BOOKING_TIMEZONE),
+        owner_id=OWNER,
     )
 
-    await service.cancel(appointment.id)
-    await service.cancel(appointment.id)
+    await service.cancel(appointment.id, caller_id=OWNER)
+    await service.cancel(appointment.id, caller_id=OWNER)
 
     assert appointment.status == AppointmentStatus.CANCELLED.value
     assert appointment.cancelled_at == NOW
@@ -173,7 +204,7 @@ async def test_cancel_unknown_appointment() -> None:
     service = BookingService(cast(AppointmentRepository, repository), now_provider=lambda: NOW)
 
     with pytest.raises(AppointmentNotFound):
-        await service.cancel(uuid4())
+        await service.cancel(uuid4(), caller_id=OWNER)
 
 
 async def test_available_slots_excludes_booked_slot() -> None:
@@ -182,6 +213,7 @@ async def test_available_slots_excludes_booked_slot() -> None:
     booked = await service.create(
         "Cuong",
         datetime(2026, 10, 10, 10, 0, tzinfo=BOOKING_TIMEZONE),
+        owner_id=OWNER,
     )
 
     slots = await service.available_slots(date(2026, 10, 10))

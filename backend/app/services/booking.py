@@ -5,14 +5,13 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.domain import AccessDeniedError, AppointmentNotFound, InvalidSlot, SlotAlreadyBooked
 from app.models import Appointment, AppointmentStatus
 from app.ownership import is_quarantined_owner
-from app.repositories import AppointmentRepository
 from app.services.fault_injection import BookingFaultInjector
 from app.services.notifications import (
     DEFAULT_NOTIFICATION_TIMEOUT_SECONDS,
@@ -49,6 +48,41 @@ def normalize_start_time(starts_at: datetime, now: datetime) -> datetime:
     return normalized
 
 
+class AppointmentStore(Protocol):
+    """Storage the booking service relies on; AppointmentRepository implements it."""
+
+    async def create(
+        self, customer_name: str, starts_at: datetime, owner_id: str
+    ) -> Appointment: ...
+
+    async def get(
+        self, appointment_id: UUID, include_deleted: bool = False
+    ) -> Appointment | None: ...
+
+    async def list(
+        self, limit: int, offset: int, owner_id: str | None = None
+    ) -> tuple[builtins.list[Appointment], int]: ...
+
+    async def list_trash(
+        self, owner_id: str, limit: int, offset: int
+    ) -> tuple[builtins.list[Appointment], int]: ...
+
+    async def is_slot_booked(self, starts_at: datetime, exclude_id: UUID | None = None) -> bool: ...
+
+    async def booked_starts_between(self, start: datetime, end: datetime) -> set[datetime]: ...
+
+    async def commit(self) -> None: ...
+
+    async def refresh(self, appointment: Appointment) -> None: ...
+
+
+def _require_owner(appointment: Appointment, caller_id: str, action: str) -> None:
+    if not appointment.owner_access_enabled or is_quarantined_owner(appointment.owner_id):
+        raise AccessDeniedError("Historical ownership has not been verified")
+    if appointment.owner_id != caller_id:
+        raise AccessDeniedError(f"You do not have permission to {action} this appointment")
+
+
 @dataclass(frozen=True, slots=True)
 class CreatedBooking:
     appointment: Appointment
@@ -58,7 +92,7 @@ class CreatedBooking:
 class BookingService:
     def __init__(
         self,
-        repository: AppointmentRepository,
+        repository: AppointmentStore,
         now_provider: Callable[[], datetime] = utc_now,
         fault_injector: BookingFaultInjector | None = None,
         telemetry: TelemetryRuntime | None = None,
@@ -77,43 +111,21 @@ class BookingService:
             return nullcontext()
         return self.telemetry.booking_span(operation)
 
-    async def _get_appointment(
-        self,
-        appointment_id: UUID,
-        include_deleted: bool = False,
-    ) -> Appointment | None:
-        try:
-            return await self.repository.get(appointment_id, include_deleted=include_deleted)
-        except TypeError:
-            return await self.repository.get(appointment_id)
-
-    async def create(
-        self,
-        customer_name: str,
-        starts_at: datetime,
-        owner_id: str = "anonymous",
-    ) -> Appointment:
+    async def create(self, customer_name: str, starts_at: datetime, owner_id: str) -> Appointment:
         with self._booking_span("create"):
             normalized_start = normalize_start_time(starts_at, self.now_provider())
             await self.fault_injector.before_create()
-            try:
-                appointment = await self.repository.create(
-                    customer_name=customer_name,
-                    starts_at=normalized_start,
-                    owner_id=owner_id,
-                )
-            except TypeError:
-                appointment = await self.repository.create(
-                    customer_name=customer_name,
-                    starts_at=normalized_start,
-                )
-            if hasattr(self.repository, "refresh"):
-                await self.repository.refresh(appointment)
+            appointment = await self.repository.create(
+                customer_name=customer_name,
+                starts_at=normalized_start,
+                owner_id=owner_id,
+            )
+            await self.repository.refresh(appointment)
             await self.repository.commit()
             return appointment
 
     async def create_and_notify(
-        self, customer_name: str, starts_at: datetime, owner_id: str = "anonymous"
+        self, customer_name: str, starts_at: datetime, owner_id: str
     ) -> CreatedBooking:
         """Book, then notify once; the notification outcome never changes the booking outcome."""
         appointment = await self.create(customer_name, starts_at, owner_id=owner_id)
@@ -124,19 +136,17 @@ class BookingService:
         )
         return CreatedBooking(appointment=appointment, notification=notification)
 
-    async def get(self, appointment_id: UUID, caller_id: str | None = None) -> Appointment:
-        appointment = await self._get_appointment(appointment_id, include_deleted=False)
-        if appointment is None or getattr(appointment, "is_deleted", False):
-            raise AppointmentNotFound("Appointment was not found")
-
-        owner = getattr(appointment, "owner_id", None)
-        if getattr(appointment, "owner_access_enabled", True) is False or (
-            owner is not None and is_quarantined_owner(owner)
+    async def get(self, appointment_id: UUID, caller_id: str) -> Appointment:
+        appointment = await self.repository.get(appointment_id)
+        # A booking the caller may not see is reported as missing, not as forbidden.
+        if (
+            appointment is None
+            or appointment.is_deleted
+            or not appointment.owner_access_enabled
+            or is_quarantined_owner(appointment.owner_id)
+            or appointment.owner_id != caller_id
         ):
             raise AppointmentNotFound("Appointment was not found")
-        if caller_id is not None and owner is not None and owner != caller_id:
-            raise AppointmentNotFound("Appointment was not found")
-
         return appointment
 
     async def list(
@@ -144,103 +154,63 @@ class BookingService:
         limit: int,
         offset: int,
         owner_id: str | None = None,
-    ) -> tuple[list[Appointment], int]:
-        try:
-            return await self.repository.list(limit, offset, owner_id=owner_id)
-        except TypeError:
-            return await self.repository.list(limit, offset)
+    ) -> tuple[builtins.list[Appointment], int]:
+        return await self.repository.list(limit, offset, owner_id=owner_id)
 
     async def list_trash(
         self,
         caller_id: str,
         limit: int = 20,
         offset: int = 0,
-    ) -> tuple[list[Appointment], int]:
+    ) -> tuple[builtins.list[Appointment], int]:
         return await self.repository.list_trash(owner_id=caller_id, limit=limit, offset=offset)
 
     async def soft_delete(self, appointment_id: UUID, caller_id: str) -> Appointment:
         with self._booking_span("soft_delete"):
-            appointment = await self._get_appointment(appointment_id, include_deleted=True)
+            appointment = await self.repository.get(appointment_id, include_deleted=True)
             if appointment is None:
                 raise AppointmentNotFound("Appointment was not found")
-
-            owner = getattr(appointment, "owner_id", "anonymous")
-            if getattr(appointment, "owner_access_enabled", True) is False or is_quarantined_owner(
-                owner
-            ):
-                raise AccessDeniedError("Historical ownership has not been verified")
-            if owner != caller_id:
-                raise AccessDeniedError("You do not have permission to delete this appointment")
-
-            if getattr(appointment, "is_deleted", False):
+            _require_owner(appointment, caller_id, "delete")
+            if appointment.is_deleted:
                 return appointment
 
             appointment.is_deleted = True
             appointment.deleted_at = self.now_provider().astimezone(UTC)
             await self.repository.commit()
-            if hasattr(self.repository, "refresh"):
-                await self.repository.refresh(appointment)
+            await self.repository.refresh(appointment)
             return appointment
 
     async def restore(self, appointment_id: UUID, caller_id: str) -> Appointment:
         with self._booking_span("restore"):
-            appointment = await self._get_appointment(appointment_id, include_deleted=True)
+            appointment = await self.repository.get(appointment_id, include_deleted=True)
             if appointment is None:
                 raise AppointmentNotFound("Appointment was not found")
-
-            owner = getattr(appointment, "owner_id", "anonymous")
-            if getattr(appointment, "owner_access_enabled", True) is False or is_quarantined_owner(
-                owner
-            ):
-                raise AccessDeniedError("Historical ownership has not been verified")
-            if owner != caller_id:
-                raise AccessDeniedError("You do not have permission to restore this appointment")
-
-            if not getattr(appointment, "is_deleted", False):
+            _require_owner(appointment, caller_id, "restore")
+            if not appointment.is_deleted:
                 return appointment
 
             now = self.now_provider().astimezone(UTC)
             if appointment.starts_at.astimezone(UTC) <= now:
                 raise InvalidSlot("Cannot restore an appointment with a slot in the past")
-
-            if appointment.status == AppointmentStatus.BOOKED.value:
-                is_conflict = False
-                if hasattr(self.repository, "is_slot_booked"):
-                    is_conflict = await self.repository.is_slot_booked(
-                        appointment.starts_at,
-                        exclude_id=appointment.id,
-                    )
-                else:
-                    booked = await self.repository.booked_starts_between(
-                        appointment.starts_at,
-                        appointment.starts_at + timedelta(minutes=1),
-                    )
-                    is_conflict = appointment.starts_at in booked
-
-                if is_conflict:
-                    raise SlotAlreadyBooked("This slot already has an active booking")
+            if appointment.status == AppointmentStatus.BOOKED.value and (
+                await self.repository.is_slot_booked(
+                    appointment.starts_at, exclude_id=appointment.id
+                )
+            ):
+                raise SlotAlreadyBooked("This slot already has an active booking")
 
             appointment.is_deleted = False
             appointment.deleted_at = None
             await self.repository.commit()
-            if hasattr(self.repository, "refresh"):
-                await self.repository.refresh(appointment)
+            await self.repository.refresh(appointment)
             return appointment
 
-    async def cancel(self, appointment_id: UUID, caller_id: str | None = None) -> None:
+    async def cancel(self, appointment_id: UUID, caller_id: str) -> None:
         with self._booking_span("cancel"):
-            appointment = await self._get_appointment(appointment_id, include_deleted=True)
-            if appointment is None or getattr(appointment, "is_deleted", False):
+            appointment = await self.repository.get(appointment_id, include_deleted=True)
+            if appointment is None or appointment.is_deleted:
                 raise AppointmentNotFound("Appointment was not found")
-
-            owner = getattr(appointment, "owner_id", None)
-            if getattr(appointment, "owner_access_enabled", True) is False or (
-                owner is not None and is_quarantined_owner(owner)
-            ):
-                raise AccessDeniedError("Historical ownership has not been verified")
-            if caller_id is not None and owner is not None and owner != caller_id:
-                raise AccessDeniedError("You do not have permission to cancel this appointment")
-
+            _require_owner(appointment, caller_id, "cancel")
             if appointment.status == AppointmentStatus.CANCELLED.value:
                 return
 

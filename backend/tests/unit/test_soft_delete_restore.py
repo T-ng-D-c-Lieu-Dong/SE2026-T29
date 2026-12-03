@@ -30,6 +30,15 @@ class InMemoryAppointmentRepository:
     async def get_raw(self, appointment_id):
         return self.items.get(appointment_id)
 
+    async def is_slot_booked(self, starts_at, exclude_id=None):
+        return any(
+            item.starts_at == starts_at
+            and item.status == AppointmentStatus.BOOKED.value
+            and not item.is_deleted
+            and item.id != exclude_id
+            for item in self.items.values()
+        )
+
     async def booked_starts_between(self, start, end):
         return {
             item.starts_at
@@ -62,6 +71,7 @@ async def test_unit_soft_delete_success():
         starts_at=now_dt + timedelta(days=1),
         status=AppointmentStatus.BOOKED.value,
         owner_id="UserA",
+        owner_access_enabled=True,
         is_deleted=False,
     )
     service = make_service({apt_id: apt}, now_dt)
@@ -81,6 +91,7 @@ async def test_unit_soft_delete_unauthorized():
         starts_at=now_dt + timedelta(days=1),
         status=AppointmentStatus.BOOKED.value,
         owner_id="UserA",
+        owner_access_enabled=True,
         is_deleted=False,
     )
     service = make_service({apt_id: apt}, now_dt)
@@ -99,6 +110,7 @@ async def test_unit_restore_success():
         starts_at=now_dt + timedelta(days=1),
         status=AppointmentStatus.BOOKED.value,
         owner_id="UserA",
+        owner_access_enabled=True,
         is_deleted=True,
         deleted_at=now_dt - timedelta(hours=1),
     )
@@ -120,6 +132,7 @@ async def test_unit_restore_conflict_when_slot_rebooked():
         starts_at=slot_time,
         status=AppointmentStatus.BOOKED.value,
         owner_id="UserA",
+        owner_access_enabled=True,
         is_deleted=True,
     )
     apt_b_id = uuid4()
@@ -129,6 +142,7 @@ async def test_unit_restore_conflict_when_slot_rebooked():
         starts_at=slot_time,
         status=AppointmentStatus.BOOKED.value,
         owner_id="UserB",
+        owner_access_enabled=True,
         is_deleted=False,
     )
     service = make_service({apt_a_id: apt_a, apt_b_id: apt_b}, now_dt)
