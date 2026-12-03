@@ -62,6 +62,11 @@ Vì dữ liệu bị từ chối không được lặp lại trong response, tê
 Đây là xử lý phản hồi validation, không phải giới hạn kích thước request tại lớp HTTP.
 Xem [kiểm chứng ngày 25/11/2026](../docs/evidence/2026-11-25-backend-validation.md).
 
+Lỗi nghiệp vụ như slot không hợp lệ cũng trả `422`, nhưng `detail` là một chuỗi. Ngày sát năm 1
+hoặc năm 9999 (`starts_at`, `date` của `/api/slots`, khoảng `from`/`to` của export) nhận `422`
+thay vì `500`, ví dụ `{"detail":"date is outside the supported date range"}`.
+Xem [kiểm chứng ngày 03/12/2026](../docs/evidence/2026-12-03-backend-date-range.md).
+
 ## Fault injection cho reliability drill
 
 Fault injection mặc định tắt và chỉ áp dụng cho thao tác tạo booking, trước khi ghi dữ liệu:
