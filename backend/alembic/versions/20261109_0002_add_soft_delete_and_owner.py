@@ -66,6 +66,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 0001 has no soft delete. Without is_deleted a soft-deleted booking would be active again,
+    # and one whose slot was booked again would break the narrower unique index below.
+    # Cancelled is the 0001 state that keeps the row but frees its slot.
+    op.execute(
+        "UPDATE appointments SET status = 'cancelled', cancelled_at = COALESCE(deleted_at, now()) "
+        "WHERE is_deleted AND status = 'booked'"
+    )
     op.drop_index("uq_appointments_active_starts_at", table_name="appointments")
     op.create_index(
         "uq_appointments_active_starts_at",
