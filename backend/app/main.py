@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api import appointments, exports, health, slots, version
+from app.api.errors import install_error_handlers
 from app.config import get_settings
 from app.db import engine
 from app.request_logging import (
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
         commit_sha=settings.commit_sha,
         logger=request_logger,
     )
+    install_error_handlers(application)
     application.include_router(health.router)
     application.include_router(version.router)
     application.include_router(slots.router)

@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.domain import AccessDeniedError, AppointmentNotFound, InvalidSlot, SlotAlreadyBooked
 from app.ownership import is_quarantined_owner
 from app.repositories import AppointmentRepository
 from app.schemas import (
@@ -16,7 +15,7 @@ from app.schemas import (
     AppointmentRead,
     NotificationStatus,
 )
-from app.services import BookingFaultInjector, BookingService, InjectedBookingFault
+from app.services import BookingFaultInjector, BookingService
 from app.services.notifications import BookingNotifier, NotificationOutcome
 from app.telemetry import TelemetryRuntime
 
@@ -86,22 +85,11 @@ async def create_appointment(
 ) -> AppointmentCreated:
     if payload.owner_id is not None and payload.owner_id != caller_id:
         raise HTTPException(status_code=422, detail="owner_id must match the asserted caller")
-    try:
-        created = await booking_service(session, telemetry, notifier).create_and_notify(
-            customer_name=payload.customer_name,
-            starts_at=payload.starts_at,
-            owner_id=caller_id,
-        )
-    except InvalidSlot as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except SlotAlreadyBooked as exc:
-        telemetry.record_booking_conflict()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except InjectedBookingFault as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
-        ) from exc
+    created = await booking_service(session, telemetry, notifier).create_and_notify(
+        customer_name=payload.customer_name,
+        starts_at=payload.starts_at,
+        owner_id=caller_id,
+    )
     appointment = AppointmentRead.model_validate(created.appointment)
     return AppointmentCreated(
         **appointment.model_dump(),
@@ -157,13 +145,10 @@ async def get_appointment(
     telemetry: TelemetryDependency,
     caller_id: AuthenticatedCallerDependency,
 ) -> AppointmentRead:
-    try:
-        appointment = await booking_service(session, telemetry).get(
-            appointment_id,
-            caller_id=caller_id,
-        )
-    except AppointmentNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    appointment = await booking_service(session, telemetry).get(
+        appointment_id,
+        caller_id=caller_id,
+    )
     return AppointmentRead.model_validate(appointment)
 
 
@@ -174,15 +159,10 @@ async def soft_delete_appointment(
     telemetry: TelemetryDependency,
     caller_id: AuthenticatedCallerDependency,
 ) -> AppointmentRead:
-    try:
-        appointment = await booking_service(session, telemetry).soft_delete(
-            appointment_id,
-            caller_id=caller_id,
-        )
-    except AppointmentNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except AccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    appointment = await booking_service(session, telemetry).soft_delete(
+        appointment_id,
+        caller_id=caller_id,
+    )
     return AppointmentRead.model_validate(appointment)
 
 
@@ -193,19 +173,10 @@ async def restore_appointment(
     telemetry: TelemetryDependency,
     caller_id: AuthenticatedCallerDependency,
 ) -> AppointmentRead:
-    try:
-        appointment = await booking_service(session, telemetry).restore(
-            appointment_id,
-            caller_id=caller_id,
-        )
-    except AppointmentNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except AccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except SlotAlreadyBooked as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except InvalidSlot as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    appointment = await booking_service(session, telemetry).restore(
+        appointment_id,
+        caller_id=caller_id,
+    )
     return AppointmentRead.model_validate(appointment)
 
 
@@ -216,10 +187,5 @@ async def cancel_appointment(
     telemetry: TelemetryDependency,
     caller_id: AuthenticatedCallerDependency,
 ) -> Response:
-    try:
-        await booking_service(session, telemetry).cancel(appointment_id, caller_id=caller_id)
-    except AppointmentNotFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except AccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    await booking_service(session, telemetry).cancel(appointment_id, caller_id=caller_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
