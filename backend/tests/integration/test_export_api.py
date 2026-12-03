@@ -139,6 +139,8 @@ async def test_staff_cannot_widen_scope_to_cancelled(client, test_session_factor
     [
         {"from": "2026-11-21", "to": "2026-11-20"},
         {"from": "2026-11-01", "to": "2026-12-02"},
+        {"from": "0001-01-01", "to": "0001-01-01"},
+        {"from": "9999-12-31", "to": "9999-12-31"},
         {"from": "not-a-date", "to": "2026-11-20"},
         {"to": "2026-11-20"},
         {},
