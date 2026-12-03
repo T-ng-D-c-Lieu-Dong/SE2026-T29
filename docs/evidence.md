@@ -9,6 +9,8 @@ toàn bộ kiểm thử backend với PostgreSQL 16 đạt **259 passed, 1 xfail
 Bổ sung backend ngày 03/12/2026: ngày sát năm 1 hoặc năm 9999 không còn làm booking, slots và
 export trả `500`; toàn bộ kiểm thử backend với PostgreSQL 16 đạt **363 passed, 1 xfailed**. Xem
 [kết quả và lệnh tái lập](evidence/2026-12-03-backend-date-range.md).
+Cùng ngày, service backend bỏ các nhánh dự phòng theo kiểu, mất DB trả `503` và có giới hạn
+ngày đặt trước; xem [kiểm chứng](evidence/2026-12-03-backend-service-cleanup.md).
 
 ## 1. Cấu trúc repository hiện tại
 
