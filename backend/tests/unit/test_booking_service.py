@@ -5,11 +5,18 @@ from typing import cast
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
+from app.config import Settings
 from app.domain import AppointmentNotFound, InvalidSlot
 from app.models import AppointmentStatus
 from app.repositories import AppointmentRepository
-from app.services.booking import BOOKING_TIMEZONE, BookingService, normalize_start_time
+from app.services.booking import (
+    BOOKING_TIMEZONE,
+    DEFAULT_MAX_DAYS_AHEAD,
+    BookingService,
+    normalize_start_time,
+)
 from app.services.fault_injection import BookingFaultInjector, InjectedBookingFault
 from app.telemetry import TelemetryRuntime
 
@@ -105,6 +112,24 @@ def test_normalize_start_time_rejects_invalid_slots(starts_at: datetime) -> None
 def test_normalize_start_time_rejects_times_outside_datetime_range(starts_at: datetime) -> None:
     with pytest.raises(InvalidSlot, match="outside the supported date range"):
         normalize_start_time(starts_at, NOW)
+
+
+def test_normalize_start_time_accepts_the_last_slot_of_the_horizon() -> None:
+    starts_at = NOW + timedelta(days=30)
+
+    assert normalize_start_time(starts_at, NOW, max_days_ahead=30) == starts_at
+
+
+def test_normalize_start_time_rejects_slots_beyond_the_horizon() -> None:
+    with pytest.raises(InvalidSlot, match="at most 30 days ahead"):
+        normalize_start_time(NOW + timedelta(days=30, minutes=30), NOW, max_days_ahead=30)
+
+
+def test_booking_horizon_defaults_to_a_year_and_is_bounded() -> None:
+    assert Settings().max_days_ahead == DEFAULT_MAX_DAYS_AHEAD == 365
+    for invalid in (0, 3651):
+        with pytest.raises(ValidationError):
+            Settings(max_days_ahead=invalid)
 
 
 async def test_create_uses_normalized_time_and_commits() -> None:
@@ -229,3 +254,16 @@ async def test_available_slots_rejects_days_outside_datetime_range(day: date) ->
 
     with pytest.raises(InvalidSlot, match="outside the supported date range"):
         await service.available_slots(day)
+
+
+async def test_available_slots_stop_at_the_booking_horizon() -> None:
+    repository = FakeRepository()
+    service = BookingService(
+        cast(AppointmentRepository, repository), now_provider=lambda: NOW, max_days_ahead=1
+    )
+
+    last_day = await service.available_slots(date(2026, 10, 8))
+    beyond = await service.available_slots(date(2026, 10, 9))
+
+    assert last_day[-1] == datetime(2026, 10, 8, 10, 0, tzinfo=BOOKING_TIMEZONE)
+    assert beyond == []

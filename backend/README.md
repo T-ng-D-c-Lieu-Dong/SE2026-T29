@@ -67,6 +67,10 @@ hoặc năm 9999 (`starts_at`, `date` của `/api/slots`, khoảng `from`/`to` c
 thay vì `500`, ví dụ `{"detail":"date is outside the supported date range"}`.
 Xem [kiểm chứng ngày 03/12/2026](../docs/evidence/2026-12-03-backend-date-range.md).
 
+Chỉ đặt được lịch trong `BOOKING_MAX_DAYS_AHEAD` ngày tới (mặc định 365, từ 1 đến 3650).
+Lịch xa hơn nhận `422` (`starts_at must be at most 365 days ahead`), còn `/api/slots` trả
+danh sách rỗng cho những ngày ngoài khoảng này, như với ngày đã qua.
+
 ## Fault injection cho reliability drill
 
 Fault injection mặc định tắt và chỉ áp dụng cho thao tác tạo booking, trước khi ghi dữ liệu:

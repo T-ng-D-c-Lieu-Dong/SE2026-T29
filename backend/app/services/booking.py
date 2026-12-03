@@ -24,13 +24,16 @@ from app.telemetry import TelemetryRuntime
 
 BOOKING_TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 SLOT_MINUTES = 30
+DEFAULT_MAX_DAYS_AHEAD = 365
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def normalize_start_time(starts_at: datetime, now: datetime) -> datetime:
+def normalize_start_time(
+    starts_at: datetime, now: datetime, max_days_ahead: int = DEFAULT_MAX_DAYS_AHEAD
+) -> datetime:
     if starts_at.tzinfo is None or starts_at.utcoffset() is None:
         raise InvalidSlot("starts_at must include a UTC offset")
 
@@ -43,8 +46,11 @@ def normalize_start_time(starts_at: datetime, now: datetime) -> datetime:
     if local_start.minute not in (0, 30) or local_start.second != 0 or local_start.microsecond != 0:
         raise InvalidSlot("starts_at must be on a 30-minute boundary")
 
-    if normalized <= now.astimezone(UTC):
+    now_utc = now.astimezone(UTC)
+    if normalized <= now_utc:
         raise InvalidSlot("starts_at must be in the future")
+    if normalized > now_utc + timedelta(days=max_days_ahead):
+        raise InvalidSlot(f"starts_at must be at most {max_days_ahead} days ahead")
     return normalized
 
 
@@ -98,6 +104,7 @@ class BookingService:
         telemetry: TelemetryRuntime | None = None,
         notifier: BookingNotifier | None = None,
         notification_timeout_seconds: float = DEFAULT_NOTIFICATION_TIMEOUT_SECONDS,
+        max_days_ahead: int = DEFAULT_MAX_DAYS_AHEAD,
     ) -> None:
         self.repository = repository
         self.now_provider = now_provider
@@ -105,6 +112,7 @@ class BookingService:
         self.telemetry = telemetry
         self.notifier = notifier or LoggingBookingNotifier()
         self.notification_timeout_seconds = notification_timeout_seconds
+        self.max_days_ahead = max_days_ahead
 
     def _booking_span(self, operation: str) -> Any:
         if self.telemetry is None:
@@ -113,7 +121,9 @@ class BookingService:
 
     async def create(self, customer_name: str, starts_at: datetime, owner_id: str) -> Appointment:
         with self._booking_span("create"):
-            normalized_start = normalize_start_time(starts_at, self.now_provider())
+            normalized_start = normalize_start_time(
+                starts_at, self.now_provider(), self.max_days_ahead
+            )
             await self.fault_injector.before_create()
             appointment = await self.repository.create(
                 customer_name=customer_name,
@@ -227,14 +237,17 @@ class BookingService:
         except OverflowError as exc:
             # date.min starts before year 1 in UTC and date.max ends after year 9999.
             raise InvalidSlot("date is outside the supported date range") from exc
-        booked_starts = await self.repository.booked_starts_between(utc_start, utc_end)
         now = self.now_provider().astimezone(UTC)
+        latest = now + timedelta(days=self.max_days_ahead)
+        if utc_end <= now or utc_start > latest:
+            return []
+        booked_starts = await self.repository.booked_starts_between(utc_start, utc_end)
 
         slots: list[datetime] = []
         cursor = local_start
         while cursor < local_end:
             cursor_utc = cursor.astimezone(UTC)
-            if cursor_utc > now and cursor_utc not in booked_starts:
+            if now < cursor_utc <= latest and cursor_utc not in booked_starts:
                 slots.append(cursor)
             cursor += timedelta(minutes=SLOT_MINUTES)
         return slots

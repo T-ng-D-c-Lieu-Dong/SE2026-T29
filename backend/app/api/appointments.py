@@ -72,6 +72,7 @@ def booking_service(
         telemetry=telemetry,
         notifier=notifier,
         notification_timeout_seconds=settings.notification_timeout_seconds,
+        max_days_ahead=settings.max_days_ahead,
     )
 
 
