@@ -188,3 +188,12 @@ async def test_available_slots_excludes_booked_slot() -> None:
 
     assert booked.starts_at.astimezone(BOOKING_TIMEZONE) not in slots
     assert len(slots) == 47
+
+
+@pytest.mark.parametrize("day", [date.min, date.max], ids=["first-day", "last-day"])
+async def test_available_slots_rejects_days_outside_datetime_range(day: date) -> None:
+    repository = FakeRepository()
+    service = BookingService(cast(AppointmentRepository, repository), now_provider=lambda: NOW)
+
+    with pytest.raises(InvalidSlot, match="outside the supported date range"):
+        await service.available_slots(day)

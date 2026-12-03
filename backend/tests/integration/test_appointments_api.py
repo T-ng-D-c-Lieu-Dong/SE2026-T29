@@ -198,3 +198,11 @@ async def test_slots_exclude_active_booking(client) -> None:
     assert response.status_code == 200
     returned = {datetime.fromisoformat(item["starts_at"]) for item in response.json()}
     assert starts_at not in returned
+
+
+@pytest.mark.parametrize("day", ["0001-01-01", "9999-12-31"])
+async def test_slots_for_date_outside_datetime_range_returns_422(client, day: str) -> None:
+    response = await client.get("/api/slots", params={"date": day})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "date is outside the supported date range"

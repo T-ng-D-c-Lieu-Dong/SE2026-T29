@@ -250,9 +250,13 @@ class BookingService:
 
     async def available_slots(self, day: date) -> builtins.list[datetime]:
         local_start = datetime.combine(day, time(0, 0), tzinfo=BOOKING_TIMEZONE)
-        local_end = local_start + timedelta(days=1)
-        utc_start = local_start.astimezone(UTC)
-        utc_end = local_end.astimezone(UTC)
+        try:
+            local_end = local_start + timedelta(days=1)
+            utc_start = local_start.astimezone(UTC)
+            utc_end = local_end.astimezone(UTC)
+        except OverflowError as exc:
+            # date.min starts before year 1 in UTC and date.max ends after year 9999.
+            raise InvalidSlot("date is outside the supported date range") from exc
         booked_starts = await self.repository.booked_starts_between(utc_start, utc_end)
         now = self.now_provider().astimezone(UTC)
 
