@@ -17,12 +17,15 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends curl && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy dependency definition
-COPY pyproject.toml README.md ./
+# Copy dependency definitions; requirements.txt pins every package with its hashes
+COPY pyproject.toml README.md requirements.txt ./
 
-# Install production dependencies
+# Install the pinned, hash-checked dependencies. The project itself adds no dependency, and
+# pip check fails the build if the pins no longer satisfy the ranges in pyproject.toml.
 RUN pip install --upgrade pip && \
-    pip install .
+    pip install --require-hashes -r requirements.txt && \
+    pip install --no-deps . && \
+    pip check
 
 # Copy application and migration code
 COPY alembic.ini ./

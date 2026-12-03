@@ -20,6 +20,23 @@ Trên Linux hoặc macOS, dùng `source .venv/bin/activate` thay cho lệnh kíc
 
 Sao chép `.env.example` thành `.env` hoặc khai báo các biến môi trường tương ứng. Không commit file `.env`.
 
+### Khóa phiên bản dependency
+
+`requirements.txt` ghim mọi gói backend kèm hash. Image Docker và CI cài từ file này trước, nên
+build lại cùng một commit cho ra cùng phiên bản. Muốn dùng đúng phiên bản đó ở máy dev, chạy
+`python -m pip install --require-hashes -r requirements.txt` trước lệnh cài ở trên.
+
+Sau khi sửa `dependencies` trong `pyproject.toml`, tạo lại file bằng
+[uv](https://docs.astral.sh/uv/) (ví dụ `pip install uv`):
+
+```bash
+cd backend
+uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.txt
+```
+
+Build image chạy `pip check` và thất bại nếu file ghim không còn khớp khoảng phiên bản trong
+`pyproject.toml`.
+
 ## Khởi tạo database và chạy API
 
 ```bash
