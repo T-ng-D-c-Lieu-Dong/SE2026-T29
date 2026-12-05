@@ -3,8 +3,10 @@
 Dự án triển khai dịch vụ đặt lịch để thực hành **CI/CD, container, release và rollback, khóa
 triển khai, quan sát hệ thống và diễn tập sự cố**. Ngoài máy demo Docker Compose, môi trường
 `dev` còn chạy trên **AWS EKS theo GitOps** (xem [mục 5](#5-môi-trường-aws-eks-gitops)).
-Đã có UI, API, scripts và bằng chứng cục bộ; triển khai trên máy demo, load test E15 và drill toàn trình vẫn cần hoàn thiện. Mô hình một VM
-có thể gián đoạn khi recreate container; chưa có bằng chứng zero-downtime.
+Hệ thống đã chạy trên máy demo (`booking-demo`), đạt load test E15 (p95 35,8 ms ở 10 RPS
+trong 10 phút) và [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md)
+với MTTR 4 phút 30 giây; đủ 16/16 bằng chứng [E01–E16](docs/evidence.md). Giới hạn còn lại: mô
+hình một VM có thể gián đoạn khi recreate container, chưa có bằng chứng zero-downtime.
 
 ---
 
