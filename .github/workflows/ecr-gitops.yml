@@ -1,0 +1,151 @@
+name: ecr-gitops
+
+# GitOps delivery to EKS (dev). Runs alongside the existing GHCR/Compose release flow and
+# does not change it.
+#   1. Build backend + frontend, push to Amazon ECR (OIDC, no static AWS keys).
+#   2. Commit the new image digests to SE2026-T29-gitops clusters/dev/values/booking.yaml.
+#   3. Argo CD notices the commit and syncs: ExternalSecret -> migration Job -> Deployments.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/ecr-gitops.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ecr-gitops-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  GITOPS_REPO: T-ng-D-c-Lieu-Dong/SE2026-T29-gitops
+  GITOPS_VALUES: clusters/dev/values/booking.yaml
+
+jobs:
+  build-push:
+    # Inert until the AWS environment exists and the role ARN variable is set.
+    if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    outputs:
+      backend_digest: ${{ steps.backend.outputs.digest }}
+      frontend_digest: ${{ steps.frontend.outputs.digest }}
+      release: ${{ steps.meta.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: meta
+        run: echo "release=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push backend
+        id: backend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/se2026/booking-backend:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/se2026/booking-backend:${{ steps.meta.outputs.release }}
+          cache-from: type=gha,scope=ecr-booking-backend
+          cache-to: type=gha,mode=max,scope=ecr-booking-backend
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push frontend
+        id: frontend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/se2026/booking-frontend:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/se2026/booking-frontend:${{ steps.meta.outputs.release }}
+          cache-from: type=gha,scope=ecr-booking-frontend
+          cache-to: type=gha,mode=max,scope=ecr-booking-frontend
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  bump-gitops:
+    needs: build-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout gitops repo (write deploy key)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.GITOPS_REPO }}
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+          path: gitops
+
+      - name: Update image digests
+        working-directory: gitops
+        env:
+          BACKEND_DIGEST: ${{ needs.build-push.outputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ needs.build-push.outputs.frontend_digest }}
+          RELEASE: ${{ needs.build-push.outputs.release }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for d in "$BACKEND_DIGEST" "$FRONTEND_DIGEST"; do
+            [[ "$d" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "bad digest: $d"; exit 1; }
+          done
+          # strenv keeps values as strings (an all-digit short SHA must not become a number).
+          yq -i '
+            .backend.image.digest = strenv(BACKEND_DIGEST) |
+            .frontend.image.digest = strenv(FRONTEND_DIGEST) |
+            .global.release = strenv(RELEASE) |
+            .global.commitSha = strenv(COMMIT_SHA)
+          ' "$GITOPS_VALUES"
+          git diff --stat
+
+      - name: Commit and push
+        working-directory: gitops
+        env:
+          RELEASE: ${{ needs.build-push.outputs.release }}
+        run: |
+          set -euo pipefail
+          git config user.name  "se2026-gitops-bot"
+          git config user.email "se2026-gitops-bot@users.noreply.github.com"
+          if git diff --quiet; then
+            echo "values unchanged"; exit 0
+          fi
+          git commit -am "deploy(dev): booking $RELEASE" \
+            -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}" \
+            -m "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          for i in 1 2 3; do
+            git push && exit 0
+            git pull --rebase
+          done
+          exit 1
+
+      - name: Summary
+        run: |
+          {
+            echo "### booking ${{ needs.build-push.outputs.release }} -> dev (GitOps)"
+            echo "- backend \`${{ needs.build-push.outputs.backend_digest }}\`"
+            echo "- frontend \`${{ needs.build-push.outputs.frontend_digest }}\`"
+            echo "Argo CD app \`booking\` syncs within ~2 minutes."
+          } >> "$GITHUB_STEP_SUMMARY"
