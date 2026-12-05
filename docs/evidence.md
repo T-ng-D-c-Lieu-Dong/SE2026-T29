@@ -6,6 +6,10 @@ Bổ sung backend ngày 25/11/2026: khắc phục phản hồi `422` lặp lại
 toàn bộ kiểm thử backend với PostgreSQL 16 đạt **259 passed, 1 xfailed**. Xem
 [kết quả và lệnh tái lập](evidence/2026-11-25-backend-validation.md).
 
+Bổ sung backend ngày 03/12/2026: ngày sát năm 1 hoặc năm 9999 không còn làm booking, slots và
+export trả `500`; toàn bộ kiểm thử backend với PostgreSQL 16 đạt **363 passed, 1 xfailed**. Xem
+[kết quả và lệnh tái lập](evidence/2026-12-03-backend-date-range.md).
+
 ## 1. Cấu trúc repository hiện tại
 
 | Nhóm | Các đường dẫn chính | Liên hệ thiết kế |
