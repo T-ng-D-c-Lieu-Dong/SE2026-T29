@@ -12,10 +12,13 @@ hình một VM có thể gián đoạn khi recreate container, chưa có bằng 
 
 ## 1. Kiến trúc hệ thống
 
-Kiến trúc đích dùng Docker Compose trên một Linux VM theo
-[ADR-001 đã Accepted](docs/architecture/adr/001-use-docker-compose.md). Local đã có
-web/API/DB và observability overlay; production Compose hiện mới có API/DB. Sơ đồ dưới đây
-mô tả đích triển khai, không phải kết quả xác nhận toàn bộ dịch vụ đã chạy trên máy demo:
+Máy demo dùng Docker Compose trên một Linux VM theo
+[ADR-001 đã Accepted](docs/architecture/adr/001-use-docker-compose.md).
+`deploy/compose.production.yaml` chạy web, API, migration và PostgreSQL bằng image digest cố
+định. Observability overlay (`deploy/compose.observability.yaml`) được `deploy.yml` và
+`rollback.yml` bật khi state dir trên máy có `observability.env`. Toàn bộ sơ đồ dưới đây đã chạy
+trên máy demo ([đo tài nguyên](docs/evidence/observability/2026-11-15-demo-host-observability.md),
+[diễn tập chính thức](docs/incidents/2026-11-23-official-drill-report.md)):
 
 ```mermaid
 flowchart TB
@@ -33,16 +36,17 @@ flowchart TB
             Loki["Loki<br/>Lưu trữ structured logs"]
             Blackbox["Blackbox Exporter<br/>Thăm dò trạng thái /health/ready"]
             Grafana["Grafana<br/>Dashboard tương quan Traces ↔ Logs ↔ Metrics"]
-            AM["Alertmanager<br/>Discord cần webhook thật"]
+            AM["Alertmanager<br/>Gửi cảnh báo vào Discord"]
         end
 
-        Runner["Deploy & Rollback Runner<br/>(Scripts có khóa chống chạy đồng thời)"]
+        Runner["Self-hosted runner (demo)<br/>Deploy & Rollback scripts, khóa chống chạy đồng thời<br/>State: /opt/booking/state"]
     end
 
     subgraph CICD["GitHub Actions"]
         CI["CI Workflow<br/>Lint, Format, Test, Smoke Test, Build"]
         Release["Release Workflow<br/>Gắn Git tag, build image & tạo manifest"]
-        Rollback["Rollback Workflow<br/>Cần kết nối máy demo và state bền vững"]
+        Deploy["Deploy Workflow<br/>Chạy tay theo tag, trên runner của máy demo"]
+        Rollback["Rollback Workflow<br/>Khôi phục manifest trước, verify SLO ≤ 5 phút"]
     end
 
     User -->|HTTP| Web
@@ -52,9 +56,12 @@ flowchart TB
     Collector --> Prom
     Collector --> Tempo
     Collector --> Loki
-    Blackbox --> API
+    Blackbox -->|"/health/ready qua Nginx"| Web
     Prom --> AM
     AM --> Discord["Discord Webhook"]
+    Release -.->|"tag, chạy tay"| Deploy
+    Deploy --> Runner
+    Rollback --> Runner
 ```
 
 ---
