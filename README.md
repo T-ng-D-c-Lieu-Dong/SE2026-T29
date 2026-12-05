@@ -1,8 +1,9 @@
 # Production Readiness Lab — Dịch vụ đặt lịch (Booking API & Platform)
 
 Dự án triển khai dịch vụ đặt lịch để thực hành **CI/CD, container, release và rollback, khóa
-triển khai, quan sát hệ thống và diễn tập sự cố**. Đã có UI, API, scripts và bằng chứng cục bộ;
-triển khai trên máy demo, load test E15 và drill toàn trình vẫn cần hoàn thiện. Mô hình một VM
+triển khai, quan sát hệ thống và diễn tập sự cố**. Ngoài máy demo Docker Compose, môi trường
+`dev` còn chạy trên **AWS EKS theo GitOps** (xem [mục 5](#5-môi-trường-aws-eks-gitops)).
+Đã có UI, API, scripts và bằng chứng cục bộ; triển khai trên máy demo, load test E15 và drill toàn trình vẫn cần hoàn thiện. Mô hình một VM
 có thể gián đoạn khi recreate container; chưa có bằng chứng zero-downtime.
 
 ---
@@ -64,6 +65,7 @@ SE2026-T29/
 │   ├── app/                       # Ứng dụng chính: API routers, Models, Services, Telemetry
 │   ├── alembic/                   # Database migrations; review tương thích rollback
 │   └── tests/                     # Unit tests & Integration tests
+├── .github/workflows/             # CI, release, rollback; ecr-gitops.yml: build → ECR → repo gitops
 ├── deploy/                        # Cấu hình triển khai Docker Compose
 │   ├── compose.yaml               # Cấu hình cơ sở cho development
 │   ├── compose.production.yaml    # Cấu hình production (immutable image digest)
@@ -93,7 +95,7 @@ SE2026-T29/
 | **TASK-003** | [Xây dựng React UI](docs/tasks/TASK-003-react-ui.md) | M2 | **Done** | Lê Văn Cường | Giao diện đặt lịch, xem slot và quản lý lịch hẹn |
 | **TASK-004** | [Container hóa và CI](docs/tasks/TASK-004-container-ci.md) | M3 | **Done** | Nguyễn Mai Hoàng Anh | Dockerfile tối ưu multi-stage, CI workflow kiểm tra lint & test |
 | **TASK-005** | [Release, deploy và rollback](docs/tasks/TASK-005-release-deploy.md) | M4 | **Done** | Nguyễn Việt Anh | Release manifest, deploy/rollback automation, deploy lock, smoke test |
-| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **Done** | Vũ Thành Công | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection |
+| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **Done** | Vũ Thành Công; bản EKS: Nguyễn Mai Hoàng Anh | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection; port lên EKS (12/2026) |
 | **TASK-007** | [Reliability demo và evidence](docs/tasks/TASK-007-reliability-demo.md) | M6 | **Done** | Nguyễn Việt Anh | Kịch bản diễn tập sự cố, bằng chứng cảnh báo và khôi phục hệ thống |
 
 Nghiệm thu toàn diện mốc M0–M6 (26/11/2026): **Toàn bộ 7/7 Task đã hoàn thành 100% (Done)**. Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`), hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút và lưu trữ đầy đủ 16/16 bằng chứng [E01–E16](docs/evidence.md).
@@ -176,7 +178,53 @@ Các cổng dịch vụ mặc định:
 
 ---
 
-## 5. Tài liệu tham chiếu chi tiết
+## 5. Môi trường AWS EKS (GitOps)
+
+Môi trường `dev` trên AWS (`ap-southeast-2`) tách thành 4 repo. Repo này chỉ chứa mã nguồn và
+CI; hạ tầng và trạng thái cluster nằm ở các repo còn lại:
+
+| Repo | Vai trò |
+| --- | --- |
+| **SE2026-T29** (repo này) | Mã nguồn, CI. Workflow `ecr-gitops.yml` build image → ECR → ghi digest vào repo gitops |
+| [SE2026-T29-helm-charts](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-helm-charts) | Helm chart `booking`, publish dạng OCI lên ECR |
+| [SE2026-T29-gitops](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-gitops) | Argo CD Applications + values; observability trên EKS |
+| [SE2026-T29-infra](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-infra) | Terraform: VPC, EKS, RDS, ECR, IAM/OIDC, Secrets Manager, Cloudflare/ACM |
+
+```mermaid
+flowchart LR
+    Dev["Merge vào main"] --> GHA["GitHub Actions<br/>ecr-gitops.yml"]
+    GHA -->|"OIDC, push image"| ECR[("Amazon ECR")]
+    GHA -->|"commit digest"| GitOps["Repo gitops"]
+    GitOps --> Argo["Argo CD"]
+    ECR --> Argo
+    Argo --> EKS["EKS: booking<br/>(migration Job → Deployments)"]
+    EKS -->|OTLP| OTel["OTel Collector"] --> Obs["Prometheus · Loki · Tempo<br/>(S3) · Grafana"]
+    Obs --> AM["Alertmanager → Discord"]
+```
+
+| Dịch vụ | URL | Đăng nhập |
+| --- | --- | --- |
+| Booking | https://booking.mhgamingpc.id.vn | — |
+| Argo CD | https://argocd.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
+| Grafana | https://grafana.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
+
+Điểm khác so với Compose:
+
+- **Release:** merge vào `main` là đủ; không dùng `scripts/deploy.py` trên EKS. Rollback bằng
+  `git revert` commit digest trong repo gitops.
+- **Secrets:** nằm trong AWS Secrets Manager, External Secrets Operator đồng bộ vào cluster.
+- **Observability:** cùng pipeline OTel, cùng alert rules và dashboard như `deploy/observability`
+  (bản sao nằm ở `clusters/dev/observability-config` của repo gitops; sửa ở đây thì chép sang
+  đó). Thêm dashboard tổng thể **SE2026 — Platform Overview** (cluster, app, traces, logs, Argo CD).
+- **Telemetry:** OpenTelemetry SDK ≥ 1.46 (`LogRecordExporter`); trace có cả span SQL
+  (SQLAlchemy). Test `test_database_queries_produce_client_spans` bảo vệ việc này.
+
+Hướng dẫn dựng, vận hành và hủy môi trường: README của repo infra và gitops. Môi trường tốn
+khoảng 13–14 USD/ngày nên được hủy khi không dùng.
+
+---
+
+## 6. Tài liệu tham chiếu chi tiết
 
 1. [Tài liệu kiến trúc tổng thể](docs/architecture/README.md)
 2. [Quy trình phát hành và triển khai (Release & Deploy Process)](docs/releases/release-process.md)
@@ -184,3 +232,4 @@ Các cổng dịch vụ mặc định:
 4. [Hướng dẫn vận hành Observability cục bộ](docs/devops/observability-local.md)
 5. [Runbook xử lý cảnh báo](docs/runbooks/observability-alerts.md)
 6. [Bảng kiểm chứng Evidence (M0–M6)](docs/evidence.md)
+7. Môi trường EKS: README của [SE2026-T29-infra](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-infra) và [SE2026-T29-gitops](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-gitops)
