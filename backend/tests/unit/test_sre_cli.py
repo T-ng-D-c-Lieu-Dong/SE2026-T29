@@ -98,3 +98,38 @@ def test_sre_cli_invalid_subcommand():
     parser = build_parser()
     with pytest.raises(SystemExit):
         parser.parse_args(["unknown-cmd"])
+
+
+def test_cmd_history_filtering_limit_and_json(tmp_path: Path, capsys):
+    import json
+
+    from scripts.deploy_history import DeploymentHistory, HistoryEntry
+    from scripts.sre_cli import cmd_history
+
+    parser = build_parser()
+    empty_args = parser.parse_args(["--state-dir", str(tmp_path), "history"])
+    assert cmd_history(empty_args) == 0
+    assert "No deployment/rollback history entries found." in capsys.readouterr().out
+
+    history = DeploymentHistory(state_dir=tmp_path)
+    for i, op in enumerate(("deploy", "rollback", "deploy")):
+        history.append_entry(
+            HistoryEntry(
+                operation=op,
+                release=f"v0.1.{i}",
+                commit_sha=f"sha{i}",
+                status="success",
+                started_at="2026-12-06T08:00:00+00:00",
+                ended_at="2026-12-06T08:00:05+00:00",
+                duration_seconds=5.0 + i,
+            )
+        )
+
+    args = parser.parse_args(
+        ["--state-dir", str(tmp_path), "history", "--operation", "deploy", "--limit", "1", "--json"]
+    )
+    assert cmd_history(args) == 0
+    items = json.loads(capsys.readouterr().out)
+    assert len(items) == 1
+    assert items[0]["release"] == "v0.1.2"
+

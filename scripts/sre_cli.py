@@ -135,6 +135,38 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if critical_ok else 1
 
 
+def cmd_history(args: argparse.Namespace) -> int:
+    import json
+
+    from scripts.deploy_history import DeploymentHistory
+
+    history = DeploymentHistory(state_dir=args.state_dir)
+    entries = history.filter_by_operation(operation=args.operation)
+    if args.limit > 0:
+        entries = entries[-args.limit :]
+
+    if args.json:
+        print(json.dumps(entries, indent=2))
+        return 0
+
+    if not entries:
+        print("No deployment/rollback history entries found.")
+        return 0
+
+    print("=" * 60)
+    print(f"SE2026-T29 Deployment History (showing {len(entries)})")
+    print("=" * 60)
+    for item in entries:
+        op = str(item.get("operation", "?")).upper()
+        rel = item.get("release", "unknown")
+        status = item.get("status", "unknown")
+        dur = item.get("duration_seconds", "?")
+        ended = item.get("ended_at", "")
+        print(f"- [{op:<8}] {rel:<14} status={status:<7} duration={dur}s ({ended})")
+    print("=" * 60)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sre",
@@ -168,6 +200,12 @@ def build_parser() -> argparse.ArgumentParser:
     bg.add_argument("--window-hours", type=float, default=1.0)
     bg.add_argument("--slo", type=float, default=0.99)
 
+    # history
+    hs = sub.add_parser("history", help="Show recent deployment and rollback history")
+    hs.add_argument("--operation", choices=["deploy", "rollback"], default=None)
+    hs.add_argument("--limit", type=int, default=10)
+    hs.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -181,6 +219,7 @@ def main() -> None:
         "health": cmd_health,
         "rollback": cmd_rollback,
         "budget": cmd_budget,
+        "history": cmd_history,
     }
     handler = handlers.get(args.command)
     if handler:
