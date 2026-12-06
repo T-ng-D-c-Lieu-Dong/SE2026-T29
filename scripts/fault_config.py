@@ -62,6 +62,14 @@ class FaultConfig:
             and datetime.fromisoformat(self.until) > (now or datetime.now(UTC))
         )
 
+    def remaining_seconds(self, now: datetime | None = None) -> float:
+        """Return remaining active fault duration in seconds, or 0.0 if inactive/expired."""
+        if not self.is_active(now=now):
+            return 0.0
+        assert self.until is not None
+        delta = datetime.fromisoformat(self.until) - (now or datetime.now(UTC))
+        return round(max(0.0, delta.total_seconds()), 2)
+
     def to_environment(self) -> dict[str, str]:
         if errors := self.validate():
             raise ValueError("; ".join(errors))

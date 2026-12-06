@@ -53,3 +53,35 @@ def test_verify_fails_when_booking_cancelled():
         res = check.verify(BOOKING_ID)
     assert not res.success
     assert "cancelled" in res.message
+
+
+def test_cli_verify_handles_missing_and_corrupt_state_file(tmp_path, monkeypatch, capsys):
+    import json
+
+    import pytest
+    from scripts.persistence_check import main
+
+    missing_file = tmp_path / "missing.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["persistence_check.py", "verify", "--state-file", str(missing_file), "--json"],
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["success"] is False
+    assert "State file not found" in payload["message"]
+
+    corrupt_file = tmp_path / "corrupt.json"
+    corrupt_file.write_text("{not-json", encoding="utf-8")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["persistence_check.py", "verify", "--state-file", str(corrupt_file), "--json"],
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["success"] is False
+    assert "Invalid state file" in payload["message"]

@@ -69,6 +69,11 @@ class IntegrityReport:
     def is_valid(self) -> bool:
         return len(self.missing_ids) == 0 and len(self.corrupted_ids) == 0
 
+    def to_dict(self) -> dict[str, Any]:
+        payload = asdict(self)
+        payload["is_valid"] = self.is_valid
+        return payload
+
 
 def fetch_bookings(
     base_url: str,
@@ -184,6 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
     ver_p.add_argument("--base-url", default="http://localhost:8000", help="Base API URL")
     ver_p.add_argument("--baseline", required=True, help="Path to baseline snapshot JSON")
     ver_p.add_argument("--report", help="Optional path to output verification report JSON")
+    ver_p.add_argument("--json", action="store_true", help="Print verification report as JSON")
 
     return parser
 
@@ -209,8 +215,14 @@ def main() -> None:
 
             if args.report:
                 Path(args.report).write_text(
-                    json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8"
+                    json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8"
                 )
+
+            if args.json:
+                print(json.dumps(report.to_dict(), indent=2))
+                if not report.is_valid:
+                    sys.exit(1)
+                return
 
             print(f"Baseline bookings : {report.baseline_count}")
             print(f"Current bookings  : {report.current_count}")

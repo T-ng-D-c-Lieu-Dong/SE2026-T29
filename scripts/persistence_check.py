@@ -15,7 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,9 @@ class PersistenceResult:
     success: bool
     message: str
     details: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 class PersistenceCheck:
@@ -109,6 +112,7 @@ def main() -> None:
     parser.add_argument(
         "--user-id", default=None, help="Probe identity (defaults to BOOKING_PROBE_USER_ID)"
     )
+    parser.add_argument("--json", action="store_true", help="Print result as JSON")
     args = parser.parse_args()
 
     check = PersistenceCheck(base_url=args.base_url, user_id=args.user_id)
@@ -117,12 +121,32 @@ def main() -> None:
     if args.action == "seed":
         result = check.seed()
         if result.success:
+            state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(json.dumps(result.details), encoding="utf-8")
     else:
-        state = json.loads(state_file.read_text(encoding="utf-8"))
-        result = check.verify(state["id"])
+        if not state_file.is_file():
+            result = PersistenceResult(
+                False,
+                f"State file not found: {state_file}",
+                {"state_file": str(state_file)},
+            )
+        else:
+            try:
+                state = json.loads(state_file.read_text(encoding="utf-8"))
+                appointment_id = str(state["id"])
+            except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+                result = PersistenceResult(
+                    False,
+                    f"Invalid state file {state_file}: {exc}",
+                    {"state_file": str(state_file)},
+                )
+            else:
+                result = check.verify(appointment_id)
 
-    print(f"[{'PASS' if result.success else 'FAIL'}] {args.action}: {result.message}")
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(f"[{'PASS' if result.success else 'FAIL'}] {args.action}: {result.message}")
     if not result.success:
         sys.exit(1)
 

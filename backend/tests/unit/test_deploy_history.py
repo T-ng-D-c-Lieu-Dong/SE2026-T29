@@ -89,3 +89,38 @@ def test_track_operation_context_manager_handles_exception(tmp_path: Path):
     assert entries[0]["status"] == "failed"
     assert "Deployment failure test" in entries[0]["error"]
     assert entries[0]["slo_met"] is False
+
+
+def test_filter_by_operation_and_latest_entry(tmp_path: Path):
+    history = DeploymentHistory(state_dir=tmp_path)
+    assert history.latest_entry() is None
+    assert history.filter_by_operation("deploy") == []
+
+    history.append_entry(
+        HistoryEntry(
+            operation="deploy",
+            release="v0.1.0",
+            commit_sha="1111",
+            status="success",
+            started_at="2026-10-23T08:00:00+00:00",
+            ended_at="2026-10-23T08:00:02+00:00",
+            duration_seconds=2.0,
+        )
+    )
+    history.append_entry(
+        HistoryEntry(
+            operation="rollback",
+            release="v0.0.9",
+            commit_sha="0000",
+            status="success",
+            started_at="2026-10-23T08:05:00+00:00",
+            ended_at="2026-10-23T08:05:01+00:00",
+            duration_seconds=1.0,
+        )
+    )
+
+    assert len(history.filter_by_operation()) == 2
+    assert len(history.filter_by_operation("deploy")) == 1
+    assert len(history.filter_by_operation("rollback")) == 1
+    assert history.latest_entry()["operation"] == "rollback"
+    assert history.latest_entry("deploy")["release"] == "v0.1.0"

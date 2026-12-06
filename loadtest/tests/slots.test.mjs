@@ -123,3 +123,22 @@ test('buildSlotsSummary and handleSummary format E15 report and custom path', as
   assert.ok('stdout' in outputs);
 });
 
+test('pickTargetDate spans configured DATE_WINDOW_DAYS and buildSlotsSummary fails on 5xx >= 1%', async () => {
+  const { mod } = await loadSlots([], { DATE_WINDOW_DAYS: '7' });
+  const day1 = mod.pickTargetDate(() => 0.0);
+  const day7 = mod.pickTargetDate(() => 0.99);
+  assert.match(day1, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(day7, /^\d{4}-\d{2}-\d{2}$/);
+  assert.notEqual(day1, day7);
+
+  const failedSummary = mod.buildSlotsSummary({
+    metrics: {
+      slots_duration: { values: { 'p(95)': 100 } },
+      slots_success_rate: { values: { rate: 0.995 } },
+      http_server_errors: { values: { rate: 0.02 } },
+    },
+  });
+  assert.equal(failedSummary.e15_passed, false);
+});
+
+

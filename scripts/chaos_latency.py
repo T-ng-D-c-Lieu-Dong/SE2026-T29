@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass
 
 MAX_DURATION_SECONDS = 300
+MAX_DELAY_MS = 10000
+MAX_JITTER_MS = 5000
 
 
 @dataclass
@@ -36,6 +38,10 @@ class NetworkChaosController:
     ) -> bool:
         if delay_ms < 0 or jitter_ms < 0:
             raise ValueError("delay_ms and jitter_ms must be non-negative")
+        if delay_ms > MAX_DELAY_MS:
+            raise ValueError(f"delay_ms must not exceed {MAX_DELAY_MS}ms, got {delay_ms}")
+        if jitter_ms > MAX_JITTER_MS:
+            raise ValueError(f"jitter_ms must not exceed {MAX_JITTER_MS}ms, got {jitter_ms}")
         if not (0.0 <= loss_percent <= 100.0):
             raise ValueError("loss_percent must be between 0.0 and 100.0")
 

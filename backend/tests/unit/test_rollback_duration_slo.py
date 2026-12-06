@@ -154,3 +154,9 @@ def test_cli_fail_on_violation_exits(tmp_path: Path, monkeypatch):
     with pytest.raises(SystemExit) as exc_info:
         main()
     assert exc_info.value.code == 1
+
+
+@pytest.mark.parametrize("bad_target", [0.0, -10.0, float("nan"), float("inf")])
+def test_evaluate_slo_rejects_invalid_target_seconds(tmp_path: Path, bad_target: float):
+    with pytest.raises(ValueError, match="target_seconds must be a positive finite number"):
+        evaluate_rollback_slo(state_dir=tmp_path, target_seconds=bad_target)
