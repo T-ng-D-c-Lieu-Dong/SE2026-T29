@@ -39,3 +39,18 @@ least 100 requests in the same window.
 2. Open a slow trace to separate database time from application time.
 3. Check whether latency fault injection is active and note its expiry time.
 4. Remove the fault or roll back the release, then confirm p95 returns below 500 ms.
+
+## Alert Webhook & Chaos Safety Verification
+
+Before running automated alert-driven drills or network latency injection:
+
+1. Validate Alertmanager webhook payloads with `scripts.validate_alert_webhook`:
+   ```bash
+   python3 -m scripts.validate_alert_webhook --payload-file /tmp/alert-payload.json --json
+   ```
+   Only `firing` payloads containing critical alerts (`HighErrorRate`, `ApiProbeDown`) trigger automated rollback.
+2. When using `scripts.chaos_latency`, stay within enforced safety bounds (`delay_ms <= 10000`, `jitter_ms <= 5000`, `duration_seconds <= 300`) and always run `--dry-run` before live injection:
+   ```bash
+   python3 -m scripts.chaos_latency inject --interface eth0 --delay-ms 200 --duration 30 --dry-run
+   ```
+
