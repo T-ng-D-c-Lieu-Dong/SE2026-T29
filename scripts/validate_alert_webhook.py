@@ -63,8 +63,8 @@ def validate_alertmanager_payload(
             firing_alerts.append(str(labels["alertname"]))
 
     valid = len(errors) == 0
-    should_trigger = valid and status == "firing" and any(
-        name in critical_alerts for name in firing_alerts
+    should_trigger = (
+        valid and status == "firing" and any(name in critical_alerts for name in firing_alerts)
     )
     return WebhookValidationResult(
         valid=valid,

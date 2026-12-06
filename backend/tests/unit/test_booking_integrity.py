@@ -231,4 +231,3 @@ def test_cli_verify_json_output_and_exit_code(tmp_path: Path, monkeypatch, capsy
     payload = json.loads(capsys.readouterr().out)
     assert payload["is_valid"] is True
     assert payload["intact_count"] == 1
-

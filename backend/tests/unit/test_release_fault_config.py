@@ -236,4 +236,3 @@ def test_fault_config_remaining_seconds():
     assert active.remaining_seconds(now=now) == 120.0
     assert active.remaining_seconds(now=now + timedelta(seconds=45)) == 75.0
     assert active.remaining_seconds(now=now + timedelta(seconds=120)) == 0.0
-

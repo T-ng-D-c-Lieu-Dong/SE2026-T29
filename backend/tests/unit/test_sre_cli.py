@@ -145,11 +145,7 @@ def test_cmd_preflight_ready_and_blocked(tmp_path: Path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["ready"] is True
 
-    bad_args = parser.parse_args(
-        ["--state-dir", str(tmp_path / "missing"), "preflight", "--json"]
-    )
+    bad_args = parser.parse_args(["--state-dir", str(tmp_path / "missing"), "preflight", "--json"])
     assert cmd_preflight(bad_args) == 1
     bad_payload = json.loads(capsys.readouterr().out)
     assert bad_payload["ready"] is False
-
-

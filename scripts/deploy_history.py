@@ -145,4 +145,3 @@ class DeploymentHistory:
         """Return the most recent history entry, optionally filtered by operation."""
         entries = self.filter_by_operation(operation=operation)
         return entries[-1] if entries else None
-

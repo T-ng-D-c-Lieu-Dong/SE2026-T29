@@ -85,4 +85,3 @@ def test_cli_verify_handles_missing_and_corrupt_state_file(tmp_path, monkeypatch
     payload = json.loads(capsys.readouterr().out)
     assert payload["success"] is False
     assert "Invalid state file" in payload["message"]
-

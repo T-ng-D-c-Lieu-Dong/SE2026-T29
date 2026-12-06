@@ -124,4 +124,3 @@ def test_filter_by_operation_and_latest_entry(tmp_path: Path):
     assert len(history.filter_by_operation("rollback")) == 1
     assert history.latest_entry()["operation"] == "rollback"
     assert history.latest_entry("deploy")["release"] == "v0.1.0"
-
