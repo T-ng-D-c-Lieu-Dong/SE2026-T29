@@ -89,4 +89,28 @@ python3 -m scripts.smoke_test --base-url http://localhost:8000
 - [ ] Các slot thời gian hiển thị đúng múi giờ `Asia/Ho_Chi_Minh`.
 - [ ] Cảnh báo trên Prometheus / Alertmanager tự động chuyển sang trạng thái `Resolved`.
 - [ ] Báo cáo dòng thời gian sự cố được ghi lại bằng `scripts.drill_timeline`.
+- [ ] Thời gian rollback đạt chuẩn SLO (≤ 300s) khi kiểm tra bằng `make verify-slo`.
+
+---
+
+## 4. Công cụ Chẩn đoán & Báo cáo Nhanh (SRE CLI & Preflight)
+
+Sử dụng các lệnh hợp nhất qua `Makefile` hoặc `scripts.sre_cli` trong quá trình ứng cứu và hậu kiểm:
+
+```bash
+# Kiểm tra điều kiện sẵn sàng trước khi triển khai hoặc khôi phục
+make sre-preflight
+
+# Xem lịch sử deploy và rollback gần nhất
+make sre-history
+python3 -m scripts.sre_cli history --operation rollback --limit 5 --json
+
+# Xác minh thời gian rollback đạt SLO 5 phút (<= 300s)
+make verify-slo
+python3 -m scripts.verify_rollback_slo --json --fail-on-violation
+
+# Xuất báo cáo tổng hợp SLO (Error Budget + Rollback SLO + History)
+make slo-report
+```
+
 
