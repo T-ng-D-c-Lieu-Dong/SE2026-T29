@@ -226,3 +226,14 @@ def test_generated_env_matches_backend_fault_settings(tmp_path, monkeypatch):
     assert settings.fault_rate == 0.25
     assert settings.fault_latency_seconds == 1.5
     assert settings.fault_until == datetime.fromisoformat(manifest.fault.until)
+
+
+def test_fault_config_remaining_seconds():
+    now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=UTC)
+    assert FaultConfig(mode="off").remaining_seconds(now=now) == 0.0
+
+    active = FaultConfig(mode="error", duration_seconds=120).activate(now=now)
+    assert active.remaining_seconds(now=now) == 120.0
+    assert active.remaining_seconds(now=now + timedelta(seconds=45)) == 75.0
+    assert active.remaining_seconds(now=now + timedelta(seconds=120)) == 0.0
+
