@@ -49,6 +49,8 @@ OK_FROM, OK_TO = date(2026, 11, 10), date(2026, 11, 12)
             False,
             InvalidExportRange,
         ),
+        ("R3-first-date", "k-staff", date.min, date.min, False, InvalidExportRange),
+        ("R3-last-date", "k-staff", date.max, date.max, False, InvalidExportRange),
         ("R4-staff", "k-staff", OK_FROM, OK_TO, False, False),
         ("R4-admin", "k-admin", OK_FROM, OK_TO, False, False),
         ("R4-boundary-31-days", "k-staff", date(2026, 11, 1), date(2026, 12, 1), False, False),
