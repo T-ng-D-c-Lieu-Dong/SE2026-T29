@@ -1,4 +1,4 @@
-.PHONY: help loadtest loadtest-e15 loadtest-conflict smoke-test deploy rollback drill-start drill-alert drill-rollback drill-complete drill-report snapshot-bookings snapshot-db snapshot-prune verify-integrity sre-status sre-doctor test
+.PHONY: help loadtest loadtest-e15 loadtest-conflict smoke-test deploy rollback drill-start drill-alert drill-rollback drill-complete drill-report snapshot-bookings snapshot-db snapshot-prune verify-integrity verify-slo slo-report sre-status sre-doctor sre-history sre-preflight test
 
 BASE_URL ?= http://localhost:8000
 DURATION ?= 30s
@@ -22,8 +22,12 @@ help:
 	@echo "  make snapshot-bookings  Capture bookings snapshot before drill"
 	@echo "  make snapshot-prune     Prune old DB snapshots (keep newest 5)"
 	@echo "  make verify-integrity   Verify bookings integrity after rollback"
+	@echo "  make verify-slo         Verify last rollback duration against 300s SLO"
+	@echo "  make slo-report         Generate aggregated SRE SLO compliance report"
 	@echo "  make sre-status         Show active release manifest and lock status"
 	@echo "  make sre-doctor         Run SRE environment diagnostics"
+	@echo "  make sre-history        Show recent deploy and rollback history"
+	@echo "  make sre-preflight      Run pre-release readiness checks"
 	@echo "  make rollback           Execute rollback to previous release manifest"
 	@echo "  make smoke-test         Run smoke test verification"
 	@echo ""
@@ -54,6 +58,18 @@ sre-status:
 sre-doctor:
 	python3 -m scripts.sre_cli doctor
 
+sre-history:
+	python3 -m scripts.sre_cli history
+
+sre-preflight:
+	python3 -m scripts.sre_cli preflight
+
+verify-slo:
+	python3 -m scripts.verify_rollback_slo
+
+slo-report:
+	python3 -m scripts.slo_report
+
 verify-integrity:
 	python3 -m scripts.booking_integrity verify --baseline $(SNAPSHOT_FILE) --base-url $(BASE_URL)
 
@@ -80,4 +96,4 @@ smoke-test:
 
 test:
 	node --experimental-vm-modules --test loadtest/tests/*.test.mjs
-	PYTHONPATH=. pytest backend/tests/unit/test_drill_timeline.py backend/tests/unit/test_booking_integrity.py backend/tests/unit/test_sre_cli.py backend/tests/unit/test_rollback_guard.py backend/tests/unit/test_error_budget.py backend/tests/unit/test_db_snapshot.py backend/tests/unit/test_deploy_lock.py backend/tests/unit/test_manifest_checksum.py backend/tests/unit/test_trigger_rollback_dispatch.py -q
+	PYTHONPATH=. pytest backend/tests/unit/test_drill_timeline.py backend/tests/unit/test_booking_integrity.py backend/tests/unit/test_sre_cli.py backend/tests/unit/test_rollback_guard.py backend/tests/unit/test_error_budget.py backend/tests/unit/test_db_snapshot.py backend/tests/unit/test_deploy_lock.py backend/tests/unit/test_manifest_checksum.py backend/tests/unit/test_trigger_rollback_dispatch.py backend/tests/unit/test_deploy_history.py backend/tests/unit/test_rollback_duration_slo.py backend/tests/unit/test_persistence_check.py backend/tests/unit/test_chaos_latency.py backend/tests/unit/test_preflight_check.py backend/tests/unit/test_slo_report.py backend/tests/unit/test_validate_alert_webhook.py -q
