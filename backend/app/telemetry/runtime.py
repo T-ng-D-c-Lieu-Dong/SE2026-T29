@@ -10,15 +10,15 @@ from typing import Any
 
 from fastapi import FastAPI
 from opentelemetry import metrics, trace
-from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
+from opentelemetry.exporter.otlp.proto.grpc.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.metrics import Counter, Histogram, Meter
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogExporter
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, LogRecordExporter
 from opentelemetry.sdk.metrics import MeterProvider, TraceBasedExemplarFilter
 from opentelemetry.sdk.metrics.export import (
     MetricExporter,
@@ -247,7 +247,7 @@ def _build_meter_provider(
 def _build_logger_provider(
     config: TelemetryConfig,
     resource: Resource,
-    exporter: LogExporter,
+    exporter: LogRecordExporter,
 ) -> tuple[LoggerProvider, logging.Handler]:
     provider = LoggerProvider(resource=resource)
     provider.add_log_record_processor(
@@ -270,7 +270,7 @@ def configure_telemetry(
     span_exporter: SpanExporter | None = None,
     metric_exporter: MetricExporter | None = None,
     metric_reader: MetricReader | None = None,
-    log_exporter: LogExporter | None = None,
+    log_exporter: LogRecordExporter | None = None,
     log_handler_logger: logging.Logger | None = None,
 ) -> TelemetryRuntime:
     """Configure isolated OTel providers; no network call occurs on the request path.
@@ -329,7 +329,7 @@ def _configure_enabled_telemetry(
     span_exporter: SpanExporter | None,
     metric_exporter: MetricExporter | None,
     metric_reader: MetricReader | None,
-    log_exporter: LogExporter | None,
+    log_exporter: LogRecordExporter | None,
     log_handler_logger: logging.Logger | None,
 ) -> TelemetryRuntime:
     if engine is not None:
