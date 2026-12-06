@@ -64,9 +64,15 @@ def resolve_window(date_from: date, date_to: date) -> tuple[datetime, datetime]:
         raise InvalidExportRange("'from' must not be after 'to'")
     if (date_to - date_from).days + 1 > MAX_WINDOW_DAYS:
         raise InvalidExportRange(f"export window must not exceed {MAX_WINDOW_DAYS} days")
-    local_start = datetime.combine(date_from, time(0, 0), tzinfo=BOOKING_TIMEZONE)
-    local_end = datetime.combine(date_to + timedelta(days=1), time(0, 0), tzinfo=BOOKING_TIMEZONE)
-    return local_start.astimezone(UTC), local_end.astimezone(UTC)
+    try:
+        local_start = datetime.combine(date_from, time(0, 0), tzinfo=BOOKING_TIMEZONE)
+        local_end = datetime.combine(
+            date_to + timedelta(days=1), time(0, 0), tzinfo=BOOKING_TIMEZONE
+        )
+        return local_start.astimezone(UTC), local_end.astimezone(UTC)
+    except OverflowError as exc:
+        # date.min starts before year 1 in UTC and date.max has no following day.
+        raise InvalidExportRange("export window is outside the supported date range") from exc
 
 
 def authorize_scope(role: str, include_cancelled: bool) -> None:
