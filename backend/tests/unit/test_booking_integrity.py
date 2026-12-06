@@ -175,3 +175,59 @@ def test_fetch_bookings_retry_on_network_glitch():
         assert len(records) == 1
         assert records[0].id == "b-1"
         assert mock_urlopen.call_count == 2
+
+
+def test_integrity_report_to_dict_and_empty_baseline():
+    baseline = IntegritySnapshot(
+        captured_at=T0.isoformat(),
+        base_url="http://localhost:8000",
+        count=0,
+        bookings={},
+    )
+    current = [
+        BookingRecord(
+            id="b-new", customer_name="Alice", starts_at="2026-11-03T11:00:00", status="CONFIRMED"
+        )
+    ]
+    report = verify_integrity(baseline, current, now=T0)
+    data = report.to_dict()
+    assert data["is_valid"] is True
+    assert data["baseline_count"] == 0
+    assert data["new_ids"] == ["b-new"]
+
+
+def test_cli_verify_json_output_and_exit_code(tmp_path: Path, monkeypatch, capsys):
+    import json
+
+    from scripts.booking_integrity import main
+
+    baseline_path = tmp_path / "baseline.json"
+    IntegritySnapshot(
+        captured_at=T0.isoformat(),
+        base_url="http://localhost:8000",
+        count=1,
+        bookings={
+            "b-1": {
+                "id": "b-1",
+                "customer_name": "Bob",
+                "starts_at": "2026-11-03T09:00:00",
+                "status": "CONFIRMED",
+            }
+        },
+    ).save(baseline_path)
+
+    current = [
+        BookingRecord(
+            id="b-1", customer_name="Bob", starts_at="2026-11-03T09:00:00", status="CONFIRMED"
+        )
+    ]
+    monkeypatch.setattr("scripts.booking_integrity.fetch_bookings", lambda _url: current)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["booking_integrity.py", "verify", "--baseline", str(baseline_path), "--json"],
+    )
+    main()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["is_valid"] is True
+    assert payload["intact_count"] == 1
+
