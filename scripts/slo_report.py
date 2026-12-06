@@ -57,7 +57,10 @@ class SloAggregateReport:
                 [
                     f"- Status: **{'PASS' if rb.slo_met else 'FAIL'}**",
                     f"- Last Release Restored: `{rb.release}` (`{rb.commit_sha[:8]}`)",
-                    f"- Duration: `{rb.duration_seconds:.2f}s` (margin `{rb.margin_seconds:+.2f}s`)",
+                    (
+                        f"- Duration: `{rb.duration_seconds:.2f}s` "
+                        f"(margin `{rb.margin_seconds:+.2f}s`)"
+                    ),
                 ]
             )
         else:
