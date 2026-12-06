@@ -133,3 +133,23 @@ def test_cmd_history_filtering_limit_and_json(tmp_path: Path, capsys):
     assert len(items) == 1
     assert items[0]["release"] == "v0.1.2"
 
+
+def test_cmd_preflight_ready_and_blocked(tmp_path: Path, capsys):
+    import json
+
+    from scripts.sre_cli import cmd_preflight
+
+    parser = build_parser()
+    ok_args = parser.parse_args(["--state-dir", str(tmp_path), "preflight", "--json"])
+    assert cmd_preflight(ok_args) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ready"] is True
+
+    bad_args = parser.parse_args(
+        ["--state-dir", str(tmp_path / "missing"), "preflight", "--json"]
+    )
+    assert cmd_preflight(bad_args) == 1
+    bad_payload = json.loads(capsys.readouterr().out)
+    assert bad_payload["ready"] is False
+
+
