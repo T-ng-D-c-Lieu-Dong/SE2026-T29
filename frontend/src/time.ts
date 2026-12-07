@@ -21,6 +21,13 @@ const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
   year: "numeric",
 });
 
+// hourCycle h23 so midnight is 0, never 24.
+const hourFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: BOOKING_TIME_ZONE,
+  hour: "numeric",
+  hourCycle: "h23",
+});
+
 function readPart(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
   return parts.find((part) => part.type === type)?.value ?? "";
 }
@@ -55,6 +62,15 @@ export function formatDate(value: string | Date): string {
 /** "DD/MM/YYYY HH:mm" of an ISO timestamp in the booking timezone. */
 export function formatDateTime(value: string | Date): string {
   return `${formatDate(value)} ${formatTime(value)}`;
+}
+
+/** Hour of day (0–23) of an ISO timestamp in the booking timezone. */
+export function hourInBookingZone(value: string | Date): number {
+  const hour = readPart(hourFormatter.formatToParts(new Date(value)), "hour");
+  if (!hour) {
+    throw new Error("Không thể xác định giờ theo múi giờ Asia/Ho_Chi_Minh");
+  }
+  return Number(hour);
 }
 
 /** Adds whole days to a YYYY-MM-DD calendar date without timezone drift. */

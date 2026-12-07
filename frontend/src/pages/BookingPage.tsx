@@ -12,6 +12,7 @@ import { AppointmentList } from "../components/AppointmentList";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
 import { BookingForm } from "../components/BookingForm";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { CalendarCheckIcon, ClipboardListIcon, ClockIcon, UserIcon } from "../components/Icons";
 import { SlotList } from "../components/SlotList";
 import { EnvironmentBadge, VersionFooter } from "../components/VersionFooter";
 import { todayInBookingZone } from "../time";
@@ -92,20 +93,37 @@ export function BookingPage(): ReactNode {
   const environment = versionQuery.data?.environment;
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div>
-          <p className="eyebrow">Booking API</p>
-          <h1>Đặt lịch hẹn</h1>
-          <p className="subtitle">Chọn ngày, chọn slot trống và giữ chỗ trong vài giây.</p>
+    <div className="app">
+      <header className="hero">
+        <div className="container hero__inner">
+          <div className="hero__top">
+            <div className="brand">
+              <span className="brand__mark" aria-hidden="true">
+                <CalendarCheckIcon />
+              </span>
+              <p className="eyebrow">Booking API</p>
+            </div>
+            <EnvironmentBadge environment={environment} />
+          </div>
+          <div className="hero__intro">
+            <h1>Đặt lịch hẹn</h1>
+            <p className="subtitle">Chọn ngày, chọn slot trống và giữ chỗ trong vài giây.</p>
+          </div>
         </div>
-        <EnvironmentBadge environment={environment} />
       </header>
 
-      <main className="layout">
+      <main className="container layout">
         <section className="panel" aria-labelledby="slots-heading">
           <div className="panel__header">
-            <h2 id="slots-heading">Slot trống</h2>
+            <div className="panel__title">
+              <span className="panel__icon" aria-hidden="true">
+                <ClockIcon />
+              </span>
+              <div>
+                <h2 id="slots-heading">Slot trống</h2>
+                <p className="panel__subtitle">Giờ hiển thị theo múi giờ Việt Nam (GMT+7)</p>
+              </div>
+            </div>
             <label className="field field--inline">
               <span>Ngày</span>
               <input
@@ -123,11 +141,6 @@ export function BookingPage(): ReactNode {
             </label>
           </div>
 
-          <div className="feedback">
-            {notice ? <StatusBanner message={notice} /> : null}
-            {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
-          </div>
-
           <SlotList
             slots={slotsQuery.data}
             isLoading={slotsQuery.isPending}
@@ -143,47 +156,76 @@ export function BookingPage(): ReactNode {
               void slotsQuery.refetch();
             }}
           />
-
-          <BookingForm
-            selectedSlot={selectedSlot}
-            customerName={customerName}
-            isPending={bookingMutation.isPending}
-            onNameChange={setCustomerName}
-            onSubmit={() => {
-              if (!selectedSlot) {
-                return;
-              }
-              setNotice(null);
-              setError(null);
-              bookingMutation.mutate({
-                customer_name: customerName.trim(),
-                starts_at: selectedSlot,
-              });
-            }}
-          />
         </section>
 
-        <section className="panel" aria-labelledby="appointments-heading">
-          <div className="panel__header">
-            <h2 id="appointments-heading">Lịch đã đặt</h2>
-          </div>
-          <AppointmentList
-            data={appointmentsQuery.data}
-            isLoading={appointmentsQuery.isPending}
-            error={appointmentsError}
-            page={page}
-            pageSize={PAGE_SIZE}
-            onPageChange={setPage}
-            onRequestCancel={(appointment) => {
-              setNotice(null);
-              setError(null);
-              setCancelTarget(appointment);
-            }}
-            onRetry={() => {
-              void appointmentsQuery.refetch();
-            }}
-          />
-        </section>
+        <div className="side-column">
+          <section className="panel" aria-labelledby="booking-heading">
+            <div className="panel__header">
+              <div className="panel__title">
+                <span className="panel__icon" aria-hidden="true">
+                  <UserIcon />
+                </span>
+                <div>
+                  <h2 id="booking-heading">Thông tin đặt lịch</h2>
+                  <p className="panel__subtitle">Chọn slot, nhập tên rồi xác nhận</p>
+                </div>
+              </div>
+            </div>
+
+            <BookingForm
+              selectedSlot={selectedSlot}
+              customerName={customerName}
+              isPending={bookingMutation.isPending}
+              onNameChange={setCustomerName}
+              onSubmit={() => {
+                if (!selectedSlot) {
+                  return;
+                }
+                setNotice(null);
+                setError(null);
+                bookingMutation.mutate({
+                  customer_name: customerName.trim(),
+                  starts_at: selectedSlot,
+                });
+              }}
+            />
+
+            <div className="feedback">
+              {notice ? <StatusBanner message={notice} /> : null}
+              {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
+            </div>
+          </section>
+
+          <section className="panel panel--appointments" aria-labelledby="appointments-heading">
+            <div className="panel__header">
+              <div className="panel__title">
+                <span className="panel__icon" aria-hidden="true">
+                  <ClipboardListIcon />
+                </span>
+                <div>
+                  <h2 id="appointments-heading">Lịch đã đặt</h2>
+                  <p className="panel__subtitle">Các lịch hẹn bạn đã đặt</p>
+                </div>
+              </div>
+            </div>
+            <AppointmentList
+              data={appointmentsQuery.data}
+              isLoading={appointmentsQuery.isPending}
+              error={appointmentsError}
+              page={page}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPage}
+              onRequestCancel={(appointment) => {
+                setNotice(null);
+                setError(null);
+                setCancelTarget(appointment);
+              }}
+              onRetry={() => {
+                void appointmentsQuery.refetch();
+              }}
+            />
+          </section>
+        </div>
       </main>
 
       <VersionFooter
