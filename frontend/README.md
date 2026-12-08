@@ -115,7 +115,7 @@ docker run --rm -p 8080:80 --network booking_local_net booking-frontend:local
 frontend/
 ├── e2e/                     # Playwright specs + helper
 ├── src/
-│   ├── api/                 # HTTP client (typed errors, retry), endpoint functions
+│   ├── api/                 # HTTP client (typed errors, retry, X-User-Id), endpoint functions
 │   ├── components/          # Slot list, form, danh sách, dialog, footer
 │   ├── pages/BookingPage.tsx
 │   ├── test/setup.ts
@@ -126,6 +126,19 @@ frontend/
 ├── playwright.config.ts
 └── vite.config.ts
 ```
+
+## Danh tính trình duyệt (`X-User-Id`)
+
+API chỉ trả và chỉ cho thao tác trên lịch của danh tính trong header `X-User-Id` (VT-116). Chưa có
+tài khoản, nên theo [ADR-002](../docs/architecture/adr/002-caller-identity-at-the-edge.md) UI tự tạo
+một UUID ngẫu nhiên, lưu trong `localStorage` (khóa `booking.userId`) và gửi kèm mọi request `/api`
+(`src/api/identity.ts`). Mỗi trình duyệt chỉ thấy lịch của chính nó, ở local, máy demo hay
+production, không cần cấu hình thêm.
+
+Đây là định danh của trình duyệt, không phải xác thực: xóa dữ liệu trang là mất quyền với các lịch
+cũ, và ai có được giá trị này thì thao tác được như trình duyệt đó. Muốn hai trình duyệt dùng chung
+một danh tính khi thử, chép giá trị `booking.userId` từ trình duyệt này sang trình duyệt kia.
+`e2e/identity.spec.ts` kiểm tra UI trong một context không được Playwright chèn header.
 
 ## Trạng thái E06
 
