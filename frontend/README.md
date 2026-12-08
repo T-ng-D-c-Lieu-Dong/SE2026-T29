@@ -29,12 +29,35 @@ $env:VITE_PROXY_TARGET = "http://localhost:8000"   # PowerShell
 npm run dev
 ```
 
+### Identity khi chạy local
+
+API `/api/appointments` chỉ nhận request có header `X-User-Id`. Production lấy header này từ tầng
+xác thực phía trước. Chạy local thì chưa có tầng đó, nên "Lịch đã đặt" báo `401` và không đặt được
+lịch. Đặt `DEV_USER_ID` để proxy local gắn identity này cho request chưa có header; request đã có
+header thì giữ nguyên:
+
+```bash
+$env:DEV_USER_ID = "dev-user"   # PowerShell
+npm run dev
+```
+
+Stack Compose (UI ở `http://localhost:8080`) dùng cùng biến, chạy từ thư mục gốc repository:
+
+```bash
+$env:DEV_USER_ID = "dev-user"   # PowerShell
+docker compose -f deploy/compose.yaml up -d --build --wait
+```
+
+Muốn tắt thì chạy `Remove-Item Env:DEV_USER_ID` rồi chạy lại lệnh. Chỉ dùng khi phát triển: mọi
+request tới proxy này mà không có header đều được coi là identity đó.
+
 ## Biến môi trường
 
-| Biến                | Nơi dùng        | Mặc định                | Ý nghĩa                                            |
-| ------------------- | --------------- | ----------------------- | -------------------------------------------------- |
-| `VITE_PROXY_TARGET` | Vite dev server | `http://localhost:8000` | Backend nhận request `/api` khi chạy `npm run dev` |
-| `E2E_BASE_URL`      | Playwright      | `http://localhost:8080` | URL của UI đã build (Nginx/Compose) khi chạy E2E   |
+| Biến                | Nơi dùng                         | Mặc định                | Ý nghĩa                                                          |
+| ------------------- | -------------------------------- | ----------------------- | ---------------------------------------------------------------- |
+| `VITE_PROXY_TARGET` | Vite dev server                  | `http://localhost:8000` | Backend nhận request `/api` khi chạy `npm run dev`               |
+| `DEV_USER_ID`       | Vite dev server, Nginx (Compose) | (trống)                 | Identity gắn cho request `/api` thiếu `X-User-Id` khi chạy local |
+| `E2E_BASE_URL`      | Playwright                       | `http://localhost:8080` | URL của UI đã build (Nginx/Compose) khi chạy E2E                 |
 
 Không commit file `.env.local` hay bất kỳ secret nào.
 
@@ -70,7 +93,8 @@ có thể đổi bằng `E2E_USER_ID`). Ca tranh slot dùng hai identity riêng;
 phải nhận 401. Đây là assertion cho kiểm thử trong môi trường kiểm soát. UI production
 vẫn cần tầng xác thực phía trước cung cấp identity; cấu hình này không thêm đăng nhập cho UI.
 
-E2E chạy trên UI đã build phục vụ bởi Nginx trong stack Compose:
+E2E chạy trên UI đã build phục vụ bởi Nginx trong stack Compose. Khởi động stack khi chưa đặt
+`DEV_USER_ID`: nếu đặt, request không có identity cũng được gắn identity dev và ca 401 sẽ fail.
 
 ```bash
 # từ thư mục gốc repository
@@ -105,6 +129,9 @@ docker run --rm -p 8080:80 --network booking_local_net booking-frontend:local
 
 - Multi-stage: `node:22.20.0-alpine` build → `nginx:1.27-alpine` serve.
 - Nginx phục vụ SPA (`try_files ... /index.html`), proxy `/api/` tới `backend:8000`.
+- `X-User-Id` của request được chuyển nguyên sang backend. Map trong `/etc/nginx/identity.d/`
+  chỉ có khi `deploy/compose.yaml` mount vào cho `DEV_USER_ID`; image không chứa map nào, nên
+  production không đổi hành vi.
 - Log access dạng JSON để Loki đọc được; `gzip` bật; asset có hash được cache 1 năm,
   `index.html` dùng `no-cache`.
 - Healthcheck nội bộ: `GET /healthz`.

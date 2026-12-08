@@ -48,6 +48,15 @@ services:
         condition: service_healthy
     ports:
       - "${WEB_PORT:-8080}:80"
+    # Local stand-in for the trusted ingress: with DEV_USER_ID set, /api requests that carry
+    # no X-User-Id get that identity. Unset (the default, and in CI) changes nothing.
+    configs:
+      - source: web_dev_identity
+        target: /etc/nginx/identity.d/dev-identity.map
+    labels:
+      # Compose does not notice when inline config content changes. The label does change,
+      # so `up` recreates the container with the new identity.
+      booking.dev-user-id: ${DEV_USER_ID:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
       interval: 10s
@@ -106,3 +115,9 @@ networks:
 
 volumes:
   postgres_local_data:
+
+configs:
+  # Nginx map entry: an empty or missing X-User-Id becomes DEV_USER_ID ("" when unset).
+  web_dev_identity:
+    content: |
+      "" "${DEV_USER_ID:-}";
