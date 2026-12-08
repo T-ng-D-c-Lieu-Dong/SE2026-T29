@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Appointment } from "../types";
 import { formatDateTime } from "../time";
+import { AlertTriangleIcon } from "./Icons";
 
 interface ConfirmDialogProps {
   appointment: Appointment | null;
@@ -43,6 +44,9 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-description"
       >
+        <span className="dialog__icon" aria-hidden="true">
+          <AlertTriangleIcon />
+        </span>
         <h2 id="confirm-dialog-title">Huỷ lịch này?</h2>
         <p id="confirm-dialog-description">
           Lịch của <strong>{appointment.customer_name}</strong> lúc{" "}

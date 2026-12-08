@@ -34,3 +34,19 @@ The dashboard consumes:
 If the infrastructure owner changes the exporter translation strategy, update the metric names
 in this dashboard and the Prometheus rules together. Never replace `http_target` with a raw path,
 appointment UUID or trace ID.
+
+## EKS copy
+
+The same dashboard, Prometheus rules (`prometheus/rules/booking-alerts.yml`) and blackbox module
+also run on EKS from the SE2026-T29-gitops repo (`clusters/dev/observability-config/`, as a
+ConfigMap, a `PrometheusRule` and a `Probe`). They are copies: when you change a file here,
+copy the change there too.
+
+Differences on EKS:
+
+- The "Container CPU by service" and "Container memory by service" panels stay empty, because
+  they group by the Docker Compose label `container_label_com_docker_compose_service`. On EKS,
+  use the "Workloads" section of the **SE2026 — Platform Overview** dashboard (per namespace /
+  pod) instead.
+- The readiness probe targets `http://booking-frontend.booking.svc/health/ready` (same path
+  through Nginx, job name unchanged).

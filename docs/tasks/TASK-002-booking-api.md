@@ -48,3 +48,12 @@ Xây dựng FastAPI và PostgreSQL cho luồng xem slot, tạo, xem và hủy bo
 - Kiểm chứng cục bộ: **259 passed, 1 xfailed**, Ruff lint/format đạt. Xem
   [evidence](../evidence/2026-11-25-backend-validation.md).
 - TASK-002 giữ trạng thái Done; thay đổi bảo trì đi qua PR để nhóm review.
+
+## Bảo trì ngày 03/12/2026 — ngày ngoài phạm vi
+
+- Ngày sát năm 1 hoặc năm 9999 làm phép đổi múi giờ tràn `datetime` và trả `500`. Booking,
+  slots và export nay trả `422` trước khi truy vấn hoặc ghi DB.
+- Thêm 13 ca hồi quy (7 unit, 6 integration với PostgreSQL thật); cả 13 thất bại trên mã cũ.
+- Kiểm chứng cục bộ: **363 passed, 1 xfailed**, Ruff lint/format đạt. Xem
+  [evidence](../evidence/2026-12-03-backend-date-range.md).
+- Chưa thêm giới hạn số ngày đặt trước; cần nhóm thống nhất trước khi đổi hợp đồng API.

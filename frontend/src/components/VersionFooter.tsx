@@ -10,7 +10,7 @@ export function EnvironmentBadge({ environment }: EnvironmentBadgeProps): ReactN
     return null;
   }
   return (
-    <span className="env-badge" title="Môi trường triển khai">
+    <span className="env-badge" data-env={environment.toLowerCase()} title="Môi trường triển khai">
       Môi trường: {environment}
     </span>
   );
