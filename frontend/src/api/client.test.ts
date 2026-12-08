@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, ApiError, ConflictError, NetworkError, RETRY_DELAYS_MS } from "./client";
+import { browserUserId } from "./identity";
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -35,6 +36,26 @@ describe("apiFetch", () => {
     await expect(apiFetch("/api/appointments", { method: "POST" })).rejects.toBeInstanceOf(
       ConflictError,
     );
+  });
+
+  it("sends the browser's identity, which the API uses to scope appointments", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiFetch("/api/appointments");
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("X-User-Id")).toBe(browserUserId());
+  });
+
+  it("keeps an identity the caller sets explicitly", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiFetch("/api/appointments", { headers: { "X-User-Id": "e2e-user" } });
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("X-User-Id")).toBe("e2e-user");
   });
 
   it("exposes the trace id from the traceparent response header", async () => {

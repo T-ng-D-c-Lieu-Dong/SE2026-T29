@@ -1,3 +1,5 @@
+import { browserUserId, USER_ID_HEADER } from "./identity";
+
 const REQUEST_TIMEOUT_MS = 10_000;
 export const RETRY_DELAYS_MS = [300, 900] as const;
 
@@ -107,6 +109,9 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
     let response: Response;
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
+    if (!headers.has(USER_ID_HEADER)) {
+      headers.set(USER_ID_HEADER, browserUserId());
+    }
     if (init.body !== undefined) {
       headers.set("Content-Type", "application/json");
     }
