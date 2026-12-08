@@ -84,8 +84,8 @@ flowchart TB
 | --- | --- | --- | --- | --- |
 | Phạm Minh Cương (23001840) | Backend + kiến trúc | TASK-001, TASK-002 | Done | API, fault injection, JSON log, OTel và review kiến trúc/migration đã bàn giao |
 | Lê Văn Cường | Frontend + E2E | TASK-003 | Done | React UI, test E2E |
-| Nguyễn Mai Hoàng Anh | DevOps — CI/CD và hạ tầng monitoring | TASK-004 (+ hạ tầng TASK-006) | In Progress | CI, CD lên máy demo, dựng stack observability |
-| Nguyễn Việt Anh | Release và độ tin cậy | TASK-005, TASK-007 | TASK-005 Done | Load test, incident drill, rollback, evidence |
+| Nguyễn Mai Hoàng Anh | DevOps — CI/CD và hạ tầng monitoring | TASK-004 (+ hạ tầng TASK-006) | TASK-004 Done; hạ tầng TASK-006 In Progress | CI, CD lên máy demo, dựng stack observability |
+| Nguyễn Việt Anh | Release và độ tin cậy | TASK-005, TASK-007 | Done | Load test, incident drill, rollback, evidence |
 | Vũ Thành Công | Observability — telemetry, dashboard, alert | TASK-006 | In Progress | Instrument OpenTelemetry, dashboard, alert rules |
 
 TASK-001 đã giao và chốt bởi Phạm Minh Cương theo yêu cầu hoàn tất phần backend/kiến trúc.
