@@ -10,7 +10,7 @@ chưa được kiểm chứng trên máy demo vẫn được ghi rõ là mục t
 2. [Module view](module-view.md) — cấu trúc mã nguồn, trách nhiệm và hướng phụ thuộc.
 3. [Runtime view](runtime-view.md) — các thành phần khi chạy, luồng request, telemetry, deploy và rollback.
 4. [ADR-001](adr/001-use-docker-compose.md) — quyết định Accepted dùng Docker Compose trên một Linux VM.
-5. [ADR-002](adr/002-caller-identity-at-the-edge.md) — đề xuất (Proposed) cho danh tính `X-User-Id` khi chưa có tài khoản; UI thật hiện nhận `401`.
+5. [ADR-002](adr/002-caller-identity-at-the-edge.md) — Accepted: UI tự gửi danh tính `X-User-Id` ngẫu nhiên theo trình duyệt khi chưa có tài khoản.
 6. [Kết quả review kiến trúc và migration](../evidence/2026-10-25-architecture-review.md) — phạm vi chốt, đối chiếu code, bằng chứng và việc bàn giao.
 
 ## Quy tắc cập nhật

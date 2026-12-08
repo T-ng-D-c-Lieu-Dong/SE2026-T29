@@ -100,9 +100,10 @@ SE2026-T29/
 Nghiệm thu mốc M0–M6 (26/11/2026): **6/7 task Done**; TASK-006 vẫn **In Progress** theo
 [file task](docs/tasks/TASK-006-observability.md) và [backlog](docs/tasks/README.md). Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`), hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút và lưu trữ đầy đủ 16/16 bằng chứng [E01–E16](docs/evidence.md).
 
-**Vấn đề đã biết (03/12/2026):** UI chạy trong trình duyệt thật không gửi `X-User-Id`, nên
-danh sách và thao tác đặt lịch nhận `401`; E2E chỉ pass vì Playwright tự chèn header. Xem
-[ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md) (Proposed).
+**Danh tính `X-User-Id` (cập nhật 08/12/2026):** trước đây UI không gửi `X-User-Id`, nên trình
+duyệt thật nhận `401` khi xem và đặt lịch; E2E vẫn pass vì Playwright tự chèn header.
+[ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md) chọn cho UI tự gửi một định
+danh ngẫu nhiên theo trình duyệt, thực hiện ở nhánh `fix/task-003-browser-identity`.
 
 ---
 

@@ -1,10 +1,11 @@
 # ADR-002 — Danh tính người gọi `X-User-Id` khi chưa có tài khoản
 
 - Ngày: 03/12/2026
-- Trạng thái: **Proposed** — cần nhóm thống nhất trước khi sửa frontend.
+- Trạng thái: **Accepted** — chọn phương án B ngày 08/12/2026, thực hiện ở nhánh
+  `fix/task-003-browser-identity`.
 - Phạm vi: hợp đồng danh tính giữa trình duyệt, Nginx và Booking API.
-- Người đề xuất: **Phạm Minh Cương (23001840)** — backend và kiến trúc.
-- Cần ý kiến: Lê Văn Cường (frontend, E2E) và nhóm làm VT-116 (API riêng tư theo chủ booking).
+- Người chịu trách nhiệm quyết định: **Phạm Minh Cương (23001840)** — backend và kiến trúc.
+- Review của Lê Văn Cường (frontend, E2E) và nhóm làm VT-116 được ghi qua pull request.
 
 ## Context
 
@@ -33,7 +34,7 @@ và ai cũng xem/hủy được booking của danh tính khác nếu biết ho�
 
 ## Decision
 
-Đề xuất phương án B dưới đây cho lab:
+Chọn phương án B dưới đây cho lab:
 
 - Trình duyệt tự tạo một định danh ngẫu nhiên (`crypto.randomUUID()`), lưu trong `localStorage`
   và gửi trong `X-User-Id` ở mọi request `/api/appointments`.
@@ -70,6 +71,11 @@ giới hạn.
 2. Một hồ sơ trình duyệt khác không thấy lịch của hồ sơ đầu.
 3. Request không có header vẫn nhận `401` (`frontend/e2e/identity.spec.ts`).
 4. Toàn bộ E2E và smoke test trong CI pass.
+
+Kết quả cục bộ ngày 08/12/2026 trên stack Compose, không đặt `DEV_USER_ID`: trình duyệt thật
+nhận `200` cho danh sách và `201` khi đặt lịch; một danh tính khác thấy `0` lịch; request không
+có header vẫn `401`; toàn bộ E2E 10 passed, gồm ca mới mở trang không được Playwright chèn
+header (ca này fail trên UI cũ). CI trên GitHub chưa chạy cho thay đổi này.
 
 ## Khi xem lại quyết định
 
