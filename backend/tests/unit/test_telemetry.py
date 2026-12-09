@@ -49,6 +49,9 @@ class BookingRepositoryStub:
         )
         return self.created
 
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        return 0
+
     async def commit(self) -> None:
         self.commits += 1
 

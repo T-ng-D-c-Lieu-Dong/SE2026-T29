@@ -9,7 +9,13 @@ from typing import Any, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from app.domain import AccessDeniedError, AppointmentNotFound, InvalidSlot, SlotAlreadyBooked
+from app.domain import (
+    AccessDeniedError,
+    AppointmentNotFound,
+    BookingLimitReached,
+    InvalidSlot,
+    SlotAlreadyBooked,
+)
 from app.models import Appointment, AppointmentStatus
 from app.ownership import is_quarantined_owner
 from app.services.fault_injection import BookingFaultInjector
@@ -25,6 +31,7 @@ from app.telemetry import TelemetryRuntime
 BOOKING_TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 SLOT_MINUTES = 30
 DEFAULT_MAX_DAYS_AHEAD = 365
+DEFAULT_MAX_UPCOMING_PER_OWNER = 5
 
 
 def utc_now() -> datetime:
@@ -73,6 +80,8 @@ class AppointmentStore(Protocol):
         self, owner_id: str, limit: int, offset: int
     ) -> tuple[builtins.list[Appointment], int]: ...
 
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int: ...
+
     async def is_slot_booked(self, starts_at: datetime, exclude_id: UUID | None = None) -> bool: ...
 
     async def booked_starts_between(self, start: datetime, end: datetime) -> set[datetime]: ...
@@ -105,6 +114,7 @@ class BookingService:
         notifier: BookingNotifier | None = None,
         notification_timeout_seconds: float = DEFAULT_NOTIFICATION_TIMEOUT_SECONDS,
         max_days_ahead: int = DEFAULT_MAX_DAYS_AHEAD,
+        max_upcoming_per_owner: int = DEFAULT_MAX_UPCOMING_PER_OWNER,
     ) -> None:
         self.repository = repository
         self.now_provider = now_provider
@@ -113,18 +123,28 @@ class BookingService:
         self.notifier = notifier or LoggingBookingNotifier()
         self.notification_timeout_seconds = notification_timeout_seconds
         self.max_days_ahead = max_days_ahead
+        self.max_upcoming_per_owner = max_upcoming_per_owner
 
     def _booking_span(self, operation: str) -> Any:
         if self.telemetry is None:
             return nullcontext()
         return self.telemetry.booking_span(operation)
 
+    async def _ensure_below_owner_limit(self, owner_id: str, now: datetime) -> None:
+        # The anti-spam cap per identity; past, cancelled and deleted bookings do not count.
+        upcoming = await self.repository.lock_and_count_upcoming(owner_id, now)
+        if upcoming >= self.max_upcoming_per_owner:
+            raise BookingLimitReached(
+                f"One identity may hold at most {self.max_upcoming_per_owner} upcoming bookings"
+            )
+
     async def create(self, customer_name: str, starts_at: datetime, owner_id: str) -> Appointment:
         with self._booking_span("create"):
-            normalized_start = normalize_start_time(
-                starts_at, self.now_provider(), self.max_days_ahead
-            )
+            now = self.now_provider()
+            normalized_start = normalize_start_time(starts_at, now, self.max_days_ahead)
+            # Before the owner lock, so injected latency never holds it.
             await self.fault_injector.before_create()
+            await self._ensure_below_owner_limit(owner_id, now)
             appointment = await self.repository.create(
                 customer_name=customer_name,
                 starts_at=normalized_start,
@@ -202,12 +222,13 @@ class BookingService:
             now = self.now_provider().astimezone(UTC)
             if appointment.starts_at.astimezone(UTC) <= now:
                 raise InvalidSlot("Cannot restore an appointment with a slot in the past")
-            if appointment.status == AppointmentStatus.BOOKED.value and (
-                await self.repository.is_slot_booked(
+            if appointment.status == AppointmentStatus.BOOKED.value:
+                # Restoring makes the booking active again, so it counts against the cap too.
+                await self._ensure_below_owner_limit(caller_id, now)
+                if await self.repository.is_slot_booked(
                     appointment.starts_at, exclude_id=appointment.id
-                )
-            ):
-                raise SlotAlreadyBooked("This slot already has an active booking")
+                ):
+                    raise SlotAlreadyBooked("This slot already has an active booking")
 
             appointment.is_deleted = False
             appointment.deleted_at = None

@@ -73,6 +73,7 @@ def booking_service(
         notifier=notifier,
         notification_timeout_seconds=settings.notification_timeout_seconds,
         max_days_ahead=settings.max_days_ahead,
+        max_upcoming_per_owner=settings.max_upcoming_per_owner,
     )
 
 

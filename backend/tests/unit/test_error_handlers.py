@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.errors import install_error_handlers
 from app.db import get_session
-from app.domain import AccessDeniedError, AppointmentNotFound, InvalidSlot, SlotAlreadyBooked
+from app.domain import (
+    AccessDeniedError,
+    AppointmentNotFound,
+    BookingLimitReached,
+    InvalidSlot,
+    SlotAlreadyBooked,
+)
 from app.main import create_app
 from app.services import InjectedBookingFault
 
@@ -75,6 +81,16 @@ async def test_every_slot_conflict_is_counted_once() -> None:
 async def test_other_domain_errors_are_not_counted_as_conflicts() -> None:
     application, _ = await get_raising(InvalidSlot("starts_at must be in the future"))
 
+    assert application.state.telemetry.conflicts == 0
+
+
+async def test_booking_limit_is_a_409_with_its_own_code_and_not_a_slot_conflict() -> None:
+    error = BookingLimitReached("One identity may hold at most 5 upcoming bookings")
+
+    application, response = await get_raising(error)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": str(error), "code": "booking_limit_reached"}
     assert application.state.telemetry.conflicts == 0
 
 

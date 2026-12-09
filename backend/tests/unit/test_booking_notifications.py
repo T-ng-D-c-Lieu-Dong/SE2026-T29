@@ -89,6 +89,10 @@ class FakeRepository:
         )
         return self.appointment
 
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        self.calls.append("count")
+        return 0
+
     async def refresh(self, appointment: SimpleNamespace) -> None:
         self.calls.append("refresh")
 

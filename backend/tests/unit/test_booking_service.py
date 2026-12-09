@@ -8,12 +8,13 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import Settings
-from app.domain import AppointmentNotFound, InvalidSlot
+from app.domain import AppointmentNotFound, BookingLimitReached, InvalidSlot
 from app.models import AppointmentStatus
 from app.repositories import AppointmentRepository
 from app.services.booking import (
     BOOKING_TIMEZONE,
     DEFAULT_MAX_DAYS_AHEAD,
+    DEFAULT_MAX_UPCOMING_PER_OWNER,
     BookingService,
     normalize_start_time,
 )
@@ -22,6 +23,7 @@ from app.telemetry import TelemetryRuntime
 
 NOW = datetime(2026, 10, 7, 3, 0, tzinfo=UTC)
 OWNER = "owner-1"
+SLOT = datetime(2026, 10, 10, 10, 0, tzinfo=BOOKING_TIMEZONE)
 
 
 class FakeRepository:
@@ -29,6 +31,12 @@ class FakeRepository:
         self.created: tuple[str, datetime] | None = None
         self.appointment = None
         self.commits = 0
+        self.upcoming = 0
+        self.counted: list[tuple[str, datetime]] = []
+
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        self.counted.append((owner_id, after))
+        return self.upcoming
 
     async def create(self, customer_name: str, starts_at: datetime, owner_id: str):
         self.created = (customer_name, starts_at)
@@ -132,6 +140,13 @@ def test_booking_horizon_defaults_to_a_year_and_is_bounded() -> None:
             Settings(max_days_ahead=invalid)
 
 
+def test_upcoming_limit_defaults_to_five_per_owner_and_is_bounded() -> None:
+    assert Settings().max_upcoming_per_owner == DEFAULT_MAX_UPCOMING_PER_OWNER == 5
+    for invalid in (0, 10_001):
+        with pytest.raises(ValidationError):
+            Settings(max_upcoming_per_owner=invalid)
+
+
 async def test_create_uses_normalized_time_and_commits() -> None:
     repository = FakeRepository()
     telemetry = FakeTelemetry()
@@ -199,6 +214,47 @@ async def test_create_injects_error_before_repository_write() -> None:
 
     assert repository.created is None
     assert repository.commits == 0
+    assert repository.counted == []
+
+
+def limited_service(repository: FakeRepository, limit: int) -> BookingService:
+    return BookingService(
+        cast(AppointmentRepository, repository),
+        now_provider=lambda: NOW,
+        max_upcoming_per_owner=limit,
+    )
+
+
+async def test_create_counts_the_owners_bookings_from_now_and_allows_the_last_one() -> None:
+    repository = FakeRepository()
+    repository.upcoming = 2
+
+    await limited_service(repository, limit=3).create("Cuong", SLOT, owner_id=OWNER)
+
+    assert repository.counted == [(OWNER, NOW)]
+    assert repository.commits == 1
+
+
+async def test_create_rejects_an_owner_at_the_limit_without_writing() -> None:
+    repository = FakeRepository()
+    repository.upcoming = 3
+
+    with pytest.raises(BookingLimitReached, match="at most 3 upcoming bookings"):
+        await limited_service(repository, limit=3).create("Cuong", SLOT, owner_id=OWNER)
+
+    assert repository.created is None
+    assert repository.commits == 0
+
+
+async def test_create_validates_the_slot_before_counting() -> None:
+    repository = FakeRepository()
+
+    with pytest.raises(InvalidSlot):
+        await limited_service(repository, limit=3).create(
+            "Cuong", NOW - timedelta(hours=1), owner_id=OWNER
+        )
+
+    assert repository.counted == []
 
 
 async def test_cancel_is_idempotent() -> None:

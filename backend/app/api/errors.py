@@ -7,7 +7,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from app.domain import AccessDeniedError, AppointmentNotFound, InvalidSlot, SlotAlreadyBooked
+from app.domain import (
+    AccessDeniedError,
+    AppointmentNotFound,
+    BookingLimitReached,
+    InvalidSlot,
+    SlotAlreadyBooked,
+)
 from app.services import InjectedBookingFault
 
 ERROR_LOGGER_NAME = "booking.errors"
@@ -17,7 +23,12 @@ DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     AppointmentNotFound: 404,
     AccessDeniedError: 403,
     SlotAlreadyBooked: 409,
+    BookingLimitReached: 409,
     InjectedBookingFault: 500,
+}
+# Clients tell these 409s apart from a slot conflict by the code.
+DOMAIN_ERROR_CODE: dict[type[Exception], str] = {
+    BookingLimitReached: "booking_limit_reached",
 }
 # Losing PostgreSQL surfaces as an OSError (refused, DNS, timeout) before a connection exists,
 # OperationalError or InterfaceError once one drops, or a pool timeout. Other database errors,
@@ -36,7 +47,11 @@ async def domain_error_response(request: Request, exc: Exception) -> JSONRespons
     status_code = next(
         code for error, code in DOMAIN_ERROR_STATUS.items() if isinstance(exc, error)
     )
-    return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+    content = {"detail": str(exc)}
+    error_code = DOMAIN_ERROR_CODE.get(type(exc))
+    if error_code is not None:
+        content["code"] = error_code
+    return JSONResponse(status_code=status_code, content=content)
 
 
 def install_error_handlers(application: FastAPI, logger: logging.Logger | None = None) -> None:
