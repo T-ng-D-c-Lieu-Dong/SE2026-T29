@@ -108,6 +108,30 @@ docker run --rm -p 8080:80 --network booking_local_net booking-frontend:local
 - Log access dạng JSON để Loki đọc được; `gzip` bật; asset có hash được cache 1 năm,
   `index.html` dùng `no-cache`.
 - Healthcheck nội bộ: `GET /healthz`.
+- Mọi response, kể cả lỗi và response proxy từ backend, mang header bảo mật trong
+  `security-headers.conf` (xem mục dưới).
+
+### Header bảo mật
+
+| Header                    | Giá trị và tác dụng                                                                                                                                                                                                                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy` | Script, style, ảnh và request chỉ được tới chính origin (ảnh thêm `data:`); cấm `<object>`, cấm nhúng trang vào `iframe`, khóa `<base>` và đích của form. Nếu có XSS, script chèn vào không chạy, và fetch, ảnh hay form không gửi được dữ liệu (kể cả `booking.userId` trong `localStorage`) tới origin khác. |
+| `X-Content-Type-Options`  | `nosniff`: trình duyệt không đoán lại kiểu nội dung, ví dụ không chạy một response text như script.                                                                                                                                                                                                            |
+| `Referrer-Policy`         | `no-referrer`: không gửi URL trang khi tải tài nguyên hay chuyển sang trang khác.                                                                                                                                                                                                                              |
+| `Permissions-Policy`      | Tắt camera, micro và định vị; UI không dùng.                                                                                                                                                                                                                                                                   |
+
+Nginx chỉ kế thừa `add_header` từ khối cha khi khối con không khai báo `add_header` nào. Vì vậy
+`nginx.conf` include file ở cấp `server` (cho `/api/`, `/health/`) và **include lại trong mọi
+`location` có `add_header` riêng**. Thêm `location` mới có `add_header` thì phải thêm dòng include,
+nếu không header sẽ mất ở đúng location đó. Dockerfile copy file vào `/etc/nginx/snippets/` chứ
+không phải `conf.d/`, vì image nạp mọi `conf.d/*.conf` ở cấp `http`.
+
+- Bản build Vite không có script hay style inline nên CSP không cần `'unsafe-inline'`. React đặt
+  `style={...}` qua CSSOM nên không bị chặn; thẻ `<style>` hay thư viện CSS-in-JS chèn style lúc
+  chạy thì bị chặn.
+- Chưa bật `Strict-Transport-Security` vì máy demo chạy HTTP thường; bật khi đã có HTTPS.
+- `e2e/security-headers.spec.ts` kiểm tra đủ 4 header trên từng location, kể cả `404`, và mở UI
+  dưới CSP thật: test fail nếu trình duyệt chặn bất kỳ tài nguyên nào.
 
 ## Cấu trúc
 
@@ -124,6 +148,7 @@ frontend/
 ├── Dockerfile
 ├── nginx.conf
 ├── playwright.config.ts
+├── security-headers.conf    # Header bảo mật, nginx.conf include ở mọi location cần
 └── vite.config.ts
 ```
 

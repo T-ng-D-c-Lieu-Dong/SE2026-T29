@@ -10,6 +10,10 @@ Bổ sung backend ngày 03/12/2026: ngày sát năm 1 hoặc năm 9999 không c�
 export trả `500`; toàn bộ kiểm thử backend với PostgreSQL 16 đạt **363 passed, 1 xfailed**. Xem
 [kết quả và lệnh tái lập](evidence/2026-12-03-backend-date-range.md).
 
+Bổ sung frontend ngày 09/12/2026: Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` và
+`Permissions-Policy` trên mọi location, kể cả response lỗi; E2E đạt **12 passed**. Xem
+[kết quả và lệnh tái lập](evidence/frontend/2026-12-09-security-headers.md).
+
 ## 1. Cấu trúc repository hiện tại
 
 | Nhóm | Các đường dẫn chính | Liên hệ thiết kế |
