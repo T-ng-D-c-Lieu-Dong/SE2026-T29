@@ -13,6 +13,9 @@ export trả `500`; toàn bộ kiểm thử backend với PostgreSQL 16 đạt *
 Bổ sung frontend ngày 09/12/2026: Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` và
 `Permissions-Policy` trên mọi location, kể cả response lỗi; E2E đạt **12 passed**. Xem
 [kết quả và lệnh tái lập](evidence/frontend/2026-12-09-security-headers.md).
+Ngày 10/12/2026, Nginx giới hạn tần suất request `/api/` theo địa chỉ client và trả `429` dạng
+JSON; E2E đạt **13 passed** ba lần liền nhau. Xem
+[kết quả và lệnh tái lập](evidence/frontend/2026-12-10-rate-limit.md).
 
 ## 1. Cấu trúc repository hiện tại
 
