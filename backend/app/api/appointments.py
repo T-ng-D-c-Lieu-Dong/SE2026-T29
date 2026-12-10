@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.ownership import is_quarantined_owner
+from app.ownership import is_account_owner, is_quarantined_owner
 from app.repositories import AppointmentRepository
 from app.schemas import (
     AppointmentCreate,
@@ -45,7 +45,8 @@ def require_authenticated_caller(
             detail="Authentication required: X-User-Id header is missing or empty",
         )
     identity = caller_id.strip()
-    if len(identity) > 100 or is_quarantined_owner(identity):
+    # A header must never act as an account: a patient's visits are reached with a session only.
+    if len(identity) > 100 or is_quarantined_owner(identity) or is_account_owner(identity):
         raise HTTPException(status_code=401, detail="Identity is invalid or reserved")
     return identity
 

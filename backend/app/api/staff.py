@@ -1,0 +1,111 @@
+"""Reception and doctors: the day's visits, check-in, no-shows and finished visits."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.appointments import TelemetryDependency
+from app.api.deps import (
+    DoctorAccount,
+    ReceptionAccount,
+    SessionDependency,
+    StaffAccount,
+    clinic_service,
+)
+from app.api.visits import visit_doctor
+from app.models import User, UserRole
+from app.repositories import ClinicRepository, StaffVisit
+from app.schemas.visits import StaffPatient, StaffVisitRead
+
+router = APIRouter(prefix="/api/staff", tags=["staff"])
+
+
+async def _own_doctor_id(session: AsyncSession, user: User) -> UUID | None:
+    """The doctor a doctor account signs in as; None for reception and administrators."""
+    if user.role != UserRole.DOCTOR:
+        return None
+    doctor = await ClinicRepository(session).get_doctor_for_user(user.id)
+    if doctor is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This doctor account is not linked to a doctor",
+        )
+    return doctor.id
+
+
+def staff_visit_read(visit: StaffVisit, role: str) -> StaffVisitRead:
+    appointment = visit.appointment
+    patient = None
+    if visit.patient is not None:
+        patient = StaffPatient(
+            full_name=visit.patient.full_name,
+            date_of_birth=visit.patient.date_of_birth,
+            gender=visit.patient.gender,
+            phone=visit.patient.phone if role != UserRole.DOCTOR else None,
+        )
+    return StaffVisitRead(
+        id=appointment.id,
+        booking_code=appointment.booking_code,
+        starts_at=appointment.starts_at,
+        ends_at=appointment.ends_at,
+        status=appointment.status,
+        reason=appointment.reason if role == UserRole.DOCTOR else None,
+        doctor=visit_doctor(visit.doctor, visit.specialty),
+        patient=patient,
+        checked_in_at=appointment.checked_in_at,
+        completed_at=appointment.completed_at,
+        cancelled_at=appointment.cancelled_at,
+        cancelled_by=appointment.cancelled_by,
+    )
+
+
+@router.get("/appointments", response_model=list[StaffVisitRead])
+async def list_day_visits(
+    user: StaffAccount,
+    session: SessionDependency,
+    day: Annotated[date, Query(alias="date")],
+    doctor_id: Annotated[UUID | None, Query()] = None,
+) -> list[StaffVisitRead]:
+    """The day's visits in time order. A doctor always gets only their own."""
+    own = await _own_doctor_id(session, user)
+    visits = await clinic_service(session).day_visits(day, own or doctor_id)
+    return [staff_visit_read(visit, user.role) for visit in visits]
+
+
+@router.post("/appointments/{appointment_id}/check-in", response_model=StaffVisitRead)
+async def check_in(
+    appointment_id: UUID,
+    user: ReceptionAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    visit = await clinic_service(session, telemetry).check_in(appointment_id)
+    return staff_visit_read(visit, user.role)
+
+
+@router.post("/appointments/{appointment_id}/no-show", response_model=StaffVisitRead)
+async def mark_no_show(
+    appointment_id: UUID,
+    user: ReceptionAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    visit = await clinic_service(session, telemetry).mark_no_show(appointment_id)
+    return staff_visit_read(visit, user.role)
+
+
+@router.post("/appointments/{appointment_id}/complete", response_model=StaffVisitRead)
+async def complete(
+    appointment_id: UUID,
+    user: DoctorAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    own = await _own_doctor_id(session, user)
+    visit = await clinic_service(session, telemetry).complete(appointment_id, own)
+    return staff_visit_read(visit, user.role)

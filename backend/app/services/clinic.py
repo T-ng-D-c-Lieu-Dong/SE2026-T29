@@ -1,0 +1,356 @@
+"""The clinic's catalog, doctors' slots and time off, and the visit steps staff take."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from contextlib import nullcontext
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from app.domain import (
+    AccessDeniedError,
+    AppointmentNotFound,
+    CheckInClosed,
+    DoctorNotFound,
+    InvalidSchedule,
+    InvalidTransition,
+    NoShowTooEarly,
+    SpecialtyNotFound,
+    TimeOffNotFound,
+)
+from app.models import (
+    Appointment,
+    AppointmentStatus,
+    Doctor,
+    DoctorSchedule,
+    DoctorTimeOff,
+    Specialty,
+    is_clinic_visit,
+)
+from app.repositories import AppointmentRepository, ClinicRepository, StaffVisit
+from app.services.scheduling import (
+    WorkingHours,
+    local_day_bounds,
+    overlaps,
+    slot_starts,
+    validate_working_hours,
+)
+from app.telemetry import TelemetryRuntime
+
+DEFAULT_CHECK_IN_OPENS = timedelta(minutes=120)
+DEFAULT_LATE_ARRIVAL = timedelta(minutes=30)
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _minutes(delta: timedelta) -> int:
+    return int(delta.total_seconds() // 60)
+
+
+def working_hours_of(rows: Iterable[DoctorSchedule]) -> list[WorkingHours]:
+    return [WorkingHours(row.weekday, row.start_minute, row.end_minute) for row in rows]
+
+
+@dataclass(frozen=True, slots=True)
+class DoctorProfile:
+    doctor: Doctor
+    specialty: Specialty
+    hours: list[WorkingHours]
+
+
+@dataclass(frozen=True, slots=True)
+class VisitSlot:
+    starts_at: datetime
+    ends_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class TimeOffOutcome:
+    time_off: DoctorTimeOff
+    cancelled: list[Appointment]
+
+
+class ClinicService:
+    def __init__(
+        self,
+        clinic: ClinicRepository,
+        appointments: AppointmentRepository,
+        now_provider: Callable[[], datetime] = utc_now,
+        max_days_ahead: int = 365,
+        check_in_opens: timedelta = DEFAULT_CHECK_IN_OPENS,
+        late_arrival: timedelta = DEFAULT_LATE_ARRIVAL,
+        telemetry: TelemetryRuntime | None = None,
+    ) -> None:
+        self.clinic = clinic
+        self.appointments = appointments
+        self.now_provider = now_provider
+        self.max_days_ahead = max_days_ahead
+        self.check_in_opens = check_in_opens
+        self.late_arrival = late_arrival
+        self.telemetry = telemetry
+
+    def _span(self, operation: str) -> Any:
+        if self.telemetry is None:
+            return nullcontext()
+        return self.telemetry.booking_span(operation)
+
+    def _now(self) -> datetime:
+        return self.now_provider().astimezone(UTC)
+
+    # Catalog -----------------------------------------------------------------------------------
+
+    async def specialties(self, include_inactive: bool = False) -> list[Specialty]:
+        return await self.clinic.list_specialties(include_inactive=include_inactive)
+
+    async def doctors(
+        self, specialty_id: UUID | None = None, include_inactive: bool = False
+    ) -> list[DoctorProfile]:
+        rows = await self.clinic.list_doctors(specialty_id, include_inactive=include_inactive)
+        hours = await self.clinic.working_hours([doctor.id for doctor, _ in rows])
+        return [
+            DoctorProfile(doctor, specialty, working_hours_of(hours[doctor.id]))
+            for doctor, specialty in rows
+        ]
+
+    async def doctor(self, doctor_id: UUID, include_inactive: bool = False) -> DoctorProfile:
+        found = await self.clinic.get_doctor(doctor_id)
+        if found is None:
+            raise DoctorNotFound("Doctor was not found")
+        doctor, specialty = found
+        if not include_inactive and not (doctor.is_active and specialty.is_active):
+            raise DoctorNotFound("Doctor was not found")
+        hours = await self.clinic.working_hours([doctor.id])
+        return DoctorProfile(doctor, specialty, working_hours_of(hours[doctor.id]))
+
+    async def available_slots(self, doctor_id: UUID, day: date) -> list[VisitSlot]:
+        profile = await self.doctor(doctor_id)
+        day_start, day_end = local_day_bounds(day)
+        now = self._now()
+        latest = now + timedelta(days=self.max_days_ahead)
+        if day_end <= now or day_start > latest:
+            return []
+        candidates = slot_starts(day, profile.hours, profile.doctor.slot_minutes)
+        if not candidates:
+            return []
+
+        length = timedelta(minutes=profile.doctor.slot_minutes)
+        busy = await self.appointments.occupied_between(doctor_id, day_start, day_end)
+        time_off = [
+            (entry.starts_at, entry.ends_at)
+            for entry in await self.clinic.time_off_between(doctor_id, day_start, day_end)
+        ]
+        slots: list[VisitSlot] = []
+        for local_start in candidates:
+            start = local_start.astimezone(UTC)
+            end = start + length
+            if not now < start <= latest:
+                continue
+            if overlaps(start, end, busy) or overlaps(start, end, time_off):
+                continue
+            slots.append(VisitSlot(local_start, local_start + length))
+        return slots
+
+    # Administration ----------------------------------------------------------------------------
+
+    async def add_specialty(self, *, code: str, name: str, description: str | None) -> Specialty:
+        specialty = await self.clinic.add_specialty(
+            Specialty(code=code, name=name, description=description)
+        )
+        await self.clinic.commit()
+        return specialty
+
+    async def update_specialty(self, specialty_id: UUID, changes: Mapping[str, Any]) -> Specialty:
+        specialty = await self.clinic.get_specialty(specialty_id)
+        if specialty is None:
+            raise SpecialtyNotFound("Specialty was not found")
+        for field, value in changes.items():
+            setattr(specialty, field, value)
+        await self.clinic.flush()
+        await self.clinic.commit()
+        return specialty
+
+    async def add_doctor(
+        self,
+        *,
+        specialty_id: UUID,
+        full_name: str,
+        title: str | None,
+        room: str | None,
+        slot_minutes: int,
+        hours: Iterable[WorkingHours],
+    ) -> DoctorProfile:
+        specialty = await self.clinic.get_specialty(specialty_id)
+        if specialty is None:
+            raise SpecialtyNotFound("Specialty was not found")
+        validated = validate_working_hours(hours)
+        doctor = await self.clinic.add_doctor(
+            Doctor(
+                specialty_id=specialty.id,
+                full_name=full_name,
+                title=title,
+                room=room,
+                slot_minutes=slot_minutes,
+            )
+        )
+        await self.clinic.replace_working_hours(
+            doctor.id, self._schedule_rows(doctor.id, validated)
+        )
+        await self.clinic.commit()
+        return DoctorProfile(doctor, specialty, validated)
+
+    async def update_doctor(self, doctor_id: UUID, changes: Mapping[str, Any]) -> DoctorProfile:
+        found = await self.clinic.get_doctor(doctor_id, for_update=True)
+        if found is None:
+            raise DoctorNotFound("Doctor was not found")
+        doctor = found[0]
+        specialty_id = changes.get("specialty_id")
+        if specialty_id is not None and await self.clinic.get_specialty(specialty_id) is None:
+            raise SpecialtyNotFound("Specialty was not found")
+        for field, value in changes.items():
+            setattr(doctor, field, value)
+        await self.clinic.flush()
+        await self.clinic.commit()
+        return await self.doctor(doctor_id, include_inactive=True)
+
+    async def set_working_hours(
+        self, doctor_id: UUID, hours: Iterable[WorkingHours]
+    ) -> DoctorProfile:
+        """Replace the weekly hours. Existing visits keep their times, inside the hours or not."""
+        if await self.clinic.get_doctor(doctor_id, for_update=True) is None:
+            raise DoctorNotFound("Doctor was not found")
+        validated = validate_working_hours(hours)
+        await self.clinic.replace_working_hours(
+            doctor_id, self._schedule_rows(doctor_id, validated)
+        )
+        await self.clinic.commit()
+        return await self.doctor(doctor_id, include_inactive=True)
+
+    @staticmethod
+    def _schedule_rows(doctor_id: UUID, hours: list[WorkingHours]) -> list[DoctorSchedule]:
+        return [
+            DoctorSchedule(
+                doctor_id=doctor_id,
+                weekday=block.weekday,
+                start_minute=block.start_minute,
+                end_minute=block.end_minute,
+            )
+            for block in hours
+        ]
+
+    async def add_time_off(
+        self, doctor_id: UUID, starts_at: datetime, ends_at: datetime, reason: str | None
+    ) -> TimeOffOutcome:
+        """Record time off and cancel, for the clinic, the booked visits it covers."""
+        with self._span("time_off"):
+            if await self.clinic.get_doctor(doctor_id) is None:
+                raise DoctorNotFound("Doctor was not found")
+            for value in (starts_at, ends_at):
+                if value.tzinfo is None or value.utcoffset() is None:
+                    raise InvalidSchedule("starts_at and ends_at must include a UTC offset")
+            start, end = starts_at.astimezone(UTC), ends_at.astimezone(UTC)
+            if end <= start:
+                raise InvalidSchedule("ends_at must be after starts_at")
+            now = self._now()
+            if end <= now:
+                raise InvalidSchedule("Time off must end in the future")
+
+            # Bookings take this lock before they look for time off, so none can slip into the
+            # period between the insert below and the cancellation.
+            await self.appointments.lock_doctor(doctor_id)
+            time_off = await self.clinic.add_time_off(
+                DoctorTimeOff(doctor_id=doctor_id, starts_at=start, ends_at=end, reason=reason)
+            )
+            cancelled = await self.appointments.cancel_booked_between(
+                doctor_id, max(start, now), end, now
+            )
+            await self.clinic.commit()
+            return TimeOffOutcome(time_off, cancelled)
+
+    async def upcoming_time_off(self, doctor_id: UUID) -> list[DoctorTimeOff]:
+        if await self.clinic.get_doctor(doctor_id) is None:
+            raise DoctorNotFound("Doctor was not found")
+        return await self.clinic.time_off_after(doctor_id, self._now())
+
+    async def remove_time_off(self, time_off_id: UUID) -> None:
+        """Delete time off. Visits it cancelled stay cancelled."""
+        time_off = await self.clinic.get_time_off(time_off_id)
+        if time_off is None:
+            raise TimeOffNotFound("Time off was not found")
+        await self.clinic.delete_time_off(time_off)
+        await self.clinic.commit()
+
+    # Visits, for staff -------------------------------------------------------------------------
+
+    async def day_visits(self, day: date, doctor_id: UUID | None = None) -> list[StaffVisit]:
+        start, end = local_day_bounds(day)
+        return await self.appointments.staff_visits_between(start, end, doctor_id)
+
+    async def _visit_for_update(self, appointment_id: UUID) -> Appointment:
+        appointment = await self.appointments.get(appointment_id, for_update=True)
+        if appointment is None or not is_clinic_visit(appointment):
+            raise AppointmentNotFound("Appointment was not found")
+        return appointment
+
+    async def _reload(self, appointment_id: UUID) -> StaffVisit:
+        visit = await self.appointments.staff_visit(appointment_id)
+        if visit is None:
+            raise AppointmentNotFound("Appointment was not found")
+        return visit
+
+    async def check_in(self, appointment_id: UUID) -> StaffVisit:
+        with self._span("check_in"):
+            appointment = await self._visit_for_update(appointment_id)
+            if appointment.status != AppointmentStatus.BOOKED.value:
+                raise InvalidTransition(
+                    f"Only a booked visit can be checked in; this one is {appointment.status}"
+                )
+            now = self._now()
+            starts_at = appointment.starts_at.astimezone(UTC)
+            if now < starts_at - self.check_in_opens:
+                raise CheckInClosed(
+                    f"Check-in opens {_minutes(self.check_in_opens)} minutes before the visit"
+                )
+            if now >= starts_at + self.late_arrival:
+                raise CheckInClosed(
+                    f"Check-in closed {_minutes(self.late_arrival)} minutes after the start; "
+                    "mark the visit as a no-show"
+                )
+            appointment.status = AppointmentStatus.CHECKED_IN.value
+            appointment.checked_in_at = now
+            await self.appointments.commit()
+        return await self._reload(appointment_id)
+
+    async def mark_no_show(self, appointment_id: UUID) -> StaffVisit:
+        with self._span("no_show"):
+            appointment = await self._visit_for_update(appointment_id)
+            if appointment.status != AppointmentStatus.BOOKED.value:
+                raise InvalidTransition(
+                    f"Only a booked visit can be a no-show; this one is {appointment.status}"
+                )
+            if self._now() < appointment.starts_at.astimezone(UTC) + self.late_arrival:
+                raise NoShowTooEarly(
+                    f"The patient may still arrive until {_minutes(self.late_arrival)} minutes "
+                    "after the start"
+                )
+            appointment.status = AppointmentStatus.NO_SHOW.value
+            await self.appointments.commit()
+        return await self._reload(appointment_id)
+
+    async def complete(self, appointment_id: UUID, doctor_id: UUID | None) -> StaffVisit:
+        """Mark a checked-in visit as done. ``doctor_id`` limits it to that doctor's visits."""
+        with self._span("complete"):
+            appointment = await self._visit_for_update(appointment_id)
+            if doctor_id is not None and appointment.doctor_id != doctor_id:
+                raise AccessDeniedError("Only the visit's doctor can complete it")
+            if appointment.status != AppointmentStatus.CHECKED_IN.value:
+                raise InvalidTransition(
+                    f"Only a checked-in visit can be completed; this one is {appointment.status}"
+                )
+            appointment.status = AppointmentStatus.COMPLETED.value
+            appointment.completed_at = self._now()
+            await self.appointments.commit()
+        return await self._reload(appointment_id)

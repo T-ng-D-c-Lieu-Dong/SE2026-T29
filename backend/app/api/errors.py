@@ -11,8 +11,22 @@ from app.domain import (
     AccessDeniedError,
     AppointmentNotFound,
     BookingLimitReached,
+    CancellationClosed,
+    CatalogConflict,
+    CheckInClosed,
+    DoctorNotFound,
+    DoctorUnavailable,
+    EmailAlreadyRegistered,
+    InvalidCredentials,
+    InvalidSchedule,
     InvalidSlot,
+    InvalidTransition,
+    NoShowTooEarly,
+    PatientTimeConflict,
     SlotAlreadyBooked,
+    SpecialtyDailyLimitReached,
+    SpecialtyNotFound,
+    TimeOffNotFound,
 )
 from app.services import InjectedBookingFault
 
@@ -20,15 +34,38 @@ ERROR_LOGGER_NAME = "booking.errors"
 DATABASE_UNAVAILABLE_DETAIL = "The booking database is temporarily unavailable"
 DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     InvalidSlot: 422,
+    InvalidSchedule: 422,
     AppointmentNotFound: 404,
+    DoctorNotFound: 404,
+    SpecialtyNotFound: 404,
+    TimeOffNotFound: 404,
+    InvalidCredentials: 401,
     AccessDeniedError: 403,
     SlotAlreadyBooked: 409,
     BookingLimitReached: 409,
+    InvalidTransition: 409,
+    CancellationClosed: 409,
+    CheckInClosed: 409,
+    NoShowTooEarly: 409,
+    DoctorUnavailable: 409,
+    PatientTimeConflict: 409,
+    SpecialtyDailyLimitReached: 409,
+    CatalogConflict: 409,
+    EmailAlreadyRegistered: 409,
     InjectedBookingFault: 500,
 }
-# Clients tell these 409s apart from a slot conflict by the code.
+# Clients tell these 409s apart from a slot conflict, which has no code, by the code.
 DOMAIN_ERROR_CODE: dict[type[Exception], str] = {
     BookingLimitReached: "booking_limit_reached",
+    InvalidTransition: "invalid_status",
+    CancellationClosed: "cancellation_closed",
+    CheckInClosed: "check_in_closed",
+    NoShowTooEarly: "no_show_too_early",
+    DoctorUnavailable: "doctor_unavailable",
+    PatientTimeConflict: "patient_time_conflict",
+    SpecialtyDailyLimitReached: "specialty_daily_limit",
+    CatalogConflict: "catalog_conflict",
+    EmailAlreadyRegistered: "email_taken",
 }
 # Losing PostgreSQL surfaces as an OSError (refused, DNS, timeout) before a connection exists,
 # OperationalError or InterfaceError once one drops, or a pool timeout. Other database errors,

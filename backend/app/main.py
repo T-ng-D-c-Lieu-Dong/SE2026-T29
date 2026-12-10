@@ -5,7 +5,19 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api import appointments, exports, health, slots, version
+from app.api import (
+    admin,
+    appointments,
+    auth,
+    clinic,
+    exports,
+    health,
+    slots,
+    staff,
+    version,
+    visits,
+)
+from app.api.cross_site import CrossSiteWriteGuard
 from app.api.errors import ERROR_LOGGER_NAME, install_error_handlers
 from app.config import get_settings
 from app.db import engine
@@ -73,6 +85,8 @@ def create_app() -> FastAPI:
     # Same JSON-on-stdout format as request logs; without a handler INFO lines are dropped (F1).
     notification_logger = configure_request_logger(logger_name=NOTIFICATION_LOGGER_NAME)
     application.state.booking_notifier = LoggingBookingNotifier(notification_logger)
+    # Added before request logging, which then wraps it and logs the 403s it sends too.
+    application.add_middleware(CrossSiteWriteGuard)
     install_request_logging(
         application,
         release=settings.release,
@@ -87,6 +101,11 @@ def create_app() -> FastAPI:
     application.include_router(slots.router)
     application.include_router(appointments.router)
     application.include_router(exports.router)
+    application.include_router(auth.router)
+    application.include_router(clinic.router)
+    application.include_router(visits.router)
+    application.include_router(staff.router)
+    application.include_router(admin.router)
     return application
 
 
