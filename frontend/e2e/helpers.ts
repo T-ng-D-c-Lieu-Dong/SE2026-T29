@@ -2,6 +2,24 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 export const BOOKING_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
+// Same values as security-headers.conf; a policy change has to update both.
+export const SECURITY_HEADERS: Record<string, string> = {
+  "content-security-policy": [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join("; "),
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+};
+
 /** Calendar date (YYYY-MM-DD) a number of days from now, in the booking timezone. */
 export function dateInBookingZone(offsetDays: number): string {
   const target = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);

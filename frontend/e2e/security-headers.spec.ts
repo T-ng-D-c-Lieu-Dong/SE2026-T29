@@ -1,23 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dateInBookingZone, fillBookingForm, openDay, slotList } from "./helpers";
-
-// Same values as security-headers.conf; a policy change has to update both.
-const SECURITY_HEADERS: Record<string, string> = {
-  "content-security-policy": [
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "img-src 'self' data:",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "frame-ancestors 'none'",
-    "form-action 'self'",
-  ].join("; "),
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
-};
+import { dateInBookingZone, fillBookingForm, openDay, SECURITY_HEADERS, slotList } from "./helpers";
 
 test("mọi location của Nginx đều gửi header bảo mật, kể cả response lỗi", async ({ request }) => {
   const index = await request.get("/");
