@@ -185,13 +185,55 @@ async def test_an_administrator_can_complete_any_visit(
 
 async def test_each_step_belongs_to_its_role(make_client, test_session_factory, clinic) -> None:
     visit = await visit_at(test_session_factory, clinic, now_plus(30))
-    doctor = await sign_in(make_client(), clinic["doctor_account"].email)
     reception = await sign_in(make_client(), clinic["reception"].email)
     patient = await sign_in(make_client(), clinic["user"].email)
 
-    assert (await doctor.post(f"/api/staff/appointments/{visit.id}/check-in")).status_code == 403
     assert (await reception.post(f"/api/staff/appointments/{visit.id}/complete")).status_code == 403
     assert (await patient.post(f"/api/staff/appointments/{visit.id}/check-in")).status_code == 403
+    assert (await patient.post(f"/api/staff/appointments/{visit.id}/no-show")).status_code == 403
+
+
+async def test_without_reception_the_doctor_runs_their_own_visits(
+    make_client, test_session_factory, clinic
+) -> None:
+    """Reception is optional: the doctor checks patients in and marks no-shows."""
+    arriving = await visit_at(test_session_factory, clinic, now_plus(15))
+    missed = await visit_at(test_session_factory, clinic, now_plus(-45))
+    doctor = await sign_in(make_client(), clinic["doctor_account"].email)
+
+    checked_in = await doctor.post(f"/api/staff/appointments/{arriving.id}/check-in")
+    completed = await doctor.post(f"/api/staff/appointments/{arriving.id}/complete")
+    no_show = await doctor.post(f"/api/staff/appointments/{missed.id}/no-show")
+
+    assert checked_in.status_code == 200, checked_in.text
+    assert checked_in.json()["status"] == "checked_in"
+    # The doctor still gets the reason and still not the phone number.
+    assert checked_in.json()["reason"] == "Đau ngực khi gắng sức"
+    assert checked_in.json()["patient"]["phone"] is None
+    assert completed.json()["status"] == "completed"
+    assert no_show.status_code == 200
+    assert no_show.json()["status"] == "no_show"
+
+
+async def test_a_doctor_cannot_step_a_colleagues_visit(
+    make_client, test_session_factory, clinic
+) -> None:
+    arriving = await visit_at(
+        test_session_factory, clinic, now_plus(15), doctor=clinic["colleague"]
+    )
+    missed = await visit_at(test_session_factory, clinic, now_plus(-45), doctor=clinic["colleague"])
+    doctor = await sign_in(make_client(), clinic["doctor_account"].email)
+
+    check_in = await doctor.post(f"/api/staff/appointments/{arriving.id}/check-in")
+    no_show = await doctor.post(f"/api/staff/appointments/{missed.id}/no-show")
+
+    assert check_in.status_code == no_show.status_code == 403
+    assert check_in.json()["detail"] == "This visit belongs to another doctor"
+    # Nothing changed.
+    reception = await sign_in(make_client(), clinic["reception"].email)
+    day = (await reception.get(f"/api/staff/appointments?date={local_day(0)}")).json()
+    statuses = {item["id"]: item["status"] for item in day}
+    assert statuses.get(str(arriving.id), "booked") == "booked"
 
 
 async def test_a_cancelled_or_old_style_booking_cannot_be_checked_in(

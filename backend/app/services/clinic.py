@@ -289,10 +289,15 @@ class ClinicService:
         start, end = local_day_bounds(day)
         return await self.appointments.staff_visits_between(start, end, doctor_id)
 
-    async def _visit_for_update(self, appointment_id: UUID) -> Appointment:
+    async def _visit_for_update(
+        self, appointment_id: UUID, doctor_id: UUID | None = None
+    ) -> Appointment:
+        """The visit, locked until commit. ``doctor_id`` limits it to that doctor's visits."""
         appointment = await self.appointments.get(appointment_id, for_update=True)
         if appointment is None or not is_clinic_visit(appointment):
             raise AppointmentNotFound("Appointment was not found")
+        if doctor_id is not None and appointment.doctor_id != doctor_id:
+            raise AccessDeniedError("This visit belongs to another doctor")
         return appointment
 
     async def _reload(self, appointment_id: UUID) -> StaffVisit:
@@ -301,9 +306,10 @@ class ClinicService:
             raise AppointmentNotFound("Appointment was not found")
         return visit
 
-    async def check_in(self, appointment_id: UUID) -> StaffVisit:
+    async def check_in(self, appointment_id: UUID, doctor_id: UUID | None = None) -> StaffVisit:
+        """Record that the patient arrived. ``doctor_id`` limits it to that doctor's visits."""
         with self._span("check_in"):
-            appointment = await self._visit_for_update(appointment_id)
+            appointment = await self._visit_for_update(appointment_id, doctor_id)
             if appointment.status != AppointmentStatus.BOOKED.value:
                 raise InvalidTransition(
                     f"Only a booked visit can be checked in; this one is {appointment.status}"
@@ -324,9 +330,10 @@ class ClinicService:
             await self.appointments.commit()
         return await self._reload(appointment_id)
 
-    async def mark_no_show(self, appointment_id: UUID) -> StaffVisit:
+    async def mark_no_show(self, appointment_id: UUID, doctor_id: UUID | None = None) -> StaffVisit:
+        """Record that the patient did not come. ``doctor_id`` limits it as for check-in."""
         with self._span("no_show"):
-            appointment = await self._visit_for_update(appointment_id)
+            appointment = await self._visit_for_update(appointment_id, doctor_id)
             if appointment.status != AppointmentStatus.BOOKED.value:
                 raise InvalidTransition(
                     f"Only a booked visit can be a no-show; this one is {appointment.status}"
@@ -343,9 +350,7 @@ class ClinicService:
     async def complete(self, appointment_id: UUID, doctor_id: UUID | None) -> StaffVisit:
         """Mark a checked-in visit as done. ``doctor_id`` limits it to that doctor's visits."""
         with self._span("complete"):
-            appointment = await self._visit_for_update(appointment_id)
-            if doctor_id is not None and appointment.doctor_id != doctor_id:
-                raise AccessDeniedError("Only the visit's doctor can complete it")
+            appointment = await self._visit_for_update(appointment_id, doctor_id)
             if appointment.status != AppointmentStatus.CHECKED_IN.value:
                 raise InvalidTransition(
                     f"Only a checked-in visit can be completed; this one is {appointment.status}"

@@ -1,4 +1,7 @@
-"""Reception and doctors: the day's visits, check-in, no-shows and finished visits."""
+"""Reception and doctors: the day's visits, check-in, no-shows and finished visits.
+
+Reception is optional: a doctor checks in and marks no-shows on their own visits too.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.appointments import TelemetryDependency
 from app.api.deps import (
     DoctorAccount,
-    ReceptionAccount,
     SessionDependency,
     StaffAccount,
     clinic_service,
@@ -80,22 +82,24 @@ async def list_day_visits(
 @router.post("/appointments/{appointment_id}/check-in", response_model=StaffVisitRead)
 async def check_in(
     appointment_id: UUID,
-    user: ReceptionAccount,
+    user: StaffAccount,
     session: SessionDependency,
     telemetry: TelemetryDependency,
 ) -> StaffVisitRead:
-    visit = await clinic_service(session, telemetry).check_in(appointment_id)
+    own = await _own_doctor_id(session, user)
+    visit = await clinic_service(session, telemetry).check_in(appointment_id, own)
     return staff_visit_read(visit, user.role)
 
 
 @router.post("/appointments/{appointment_id}/no-show", response_model=StaffVisitRead)
 async def mark_no_show(
     appointment_id: UUID,
-    user: ReceptionAccount,
+    user: StaffAccount,
     session: SessionDependency,
     telemetry: TelemetryDependency,
 ) -> StaffVisitRead:
-    visit = await clinic_service(session, telemetry).mark_no_show(appointment_id)
+    own = await _own_doctor_id(session, user)
+    visit = await clinic_service(session, telemetry).mark_no_show(appointment_id, own)
     return staff_visit_read(visit, user.role)
 
 

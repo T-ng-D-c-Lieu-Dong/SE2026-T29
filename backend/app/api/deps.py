@@ -74,7 +74,6 @@ def require_roles(*roles: UserRole) -> Callable[[User], User]:
 
 AnyAccount = Annotated[User, Depends(require_user)]
 PatientAccount = Annotated[User, Depends(require_roles(UserRole.PATIENT))]
-ReceptionAccount = Annotated[User, Depends(require_roles(UserRole.RECEPTIONIST, UserRole.ADMIN))]
 StaffAccount = Annotated[
     User, Depends(require_roles(UserRole.RECEPTIONIST, UserRole.DOCTOR, UserRole.ADMIN))
 ]
