@@ -13,6 +13,9 @@ RUN npm run build
 FROM nginx:1.27-alpine AS runtime
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Outside conf.d: the image's main config includes conf.d/*.conf at http level.
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY api-proxy.conf /etc/nginx/snippets/api-proxy.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80

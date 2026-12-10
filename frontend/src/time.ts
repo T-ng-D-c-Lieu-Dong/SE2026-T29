@@ -21,6 +21,13 @@ const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
   year: "numeric",
 });
 
+// hourCycle h23 so midnight is 0, never 24.
+const hourFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: BOOKING_TIME_ZONE,
+  hour: "numeric",
+  hourCycle: "h23",
+});
+
 function readPart(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
   return parts.find((part) => part.type === type)?.value ?? "";
 }
@@ -57,6 +64,15 @@ export function formatDateTime(value: string | Date): string {
   return `${formatDate(value)} ${formatTime(value)}`;
 }
 
+/** Hour of day (0–23) of an ISO timestamp in the booking timezone. */
+export function hourInBookingZone(value: string | Date): number {
+  const hour = readPart(hourFormatter.formatToParts(new Date(value)), "hour");
+  if (!hour) {
+    throw new Error("Không thể xác định giờ theo múi giờ Asia/Ho_Chi_Minh");
+  }
+  return Number(hour);
+}
+
 /** Adds whole days to a YYYY-MM-DD calendar date without timezone drift. */
 export function addDays(date: string, days: number): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -68,4 +84,21 @@ export function addDays(date: string, days: number): string {
   const day = Number(match[3]);
   const shifted = new Date(Date.UTC(year, month - 1, day + days));
   return shifted.toISOString().slice(0, 10);
+}
+
+/** Whole years between a YYYY-MM-DD birth date and today's date in the booking timezone. */
+export function ageOn(dateOfBirth: string, today: string = todayInBookingZone()): number {
+  const [birthYear, birthMonth, birthDay] = dateOfBirth.split("-").map(Number);
+  const [year, month, day] = today.split("-").map(Number);
+  const hadBirthday = month > birthMonth || (month === birthMonth && day >= birthDay);
+  return year - birthYear - (hadBirthday ? 0 : 1);
+}
+
+/** A "YYYY-MM-DDTHH:mm" value of a datetime-local field, read as clinic time, in ISO 8601. */
+export function clinicTimeToIso(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    throw new Error(`Thời điểm không hợp lệ: ${value}`);
+  }
+  // Asia/Ho_Chi_Minh has no daylight saving time, so the offset is always +07:00.
+  return `${value}:00+07:00`;
 }

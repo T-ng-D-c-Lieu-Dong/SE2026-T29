@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, ConflictError, NetworkError, RETRY_DELAYS_MS } from "./client";
+import {
+  apiFetch,
+  ApiError,
+  BookingLimitError,
+  ConflictError,
+  NetworkError,
+  RateLimitError,
+  RETRY_DELAYS_MS,
+  UnauthorizedError,
+} from "./client";
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -29,12 +38,142 @@ describe("apiFetch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("maps HTTP 409 to ConflictError with the server detail", async () => {
+  it("maps a 409 without a code to ConflictError: the slot was taken", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ detail: "slot taken" }, 409)));
 
-    await expect(apiFetch("/api/appointments", { method: "POST" })).rejects.toBeInstanceOf(
-      ConflictError,
+    const error = await apiFetch("/api/visits", { method: "POST" }).catch(
+      (reason: unknown) => reason,
     );
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ApiError).message).toBe("Giờ khám này vừa có người đặt. Hãy chọn giờ khác.");
+  });
+
+  it("explains the other 409s by their code and keeps the code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: "You already have a visit in this specialty on that day",
+            code: "specialty_daily_limit",
+          },
+          409,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/visits", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).not.toBeInstanceOf(ConflictError);
+    expect((error as ApiError).code).toBe("specialty_daily_limit");
+    expect((error as ApiError).message).toBe(
+      "Mỗi ngày bạn chỉ đặt được một lịch cho mỗi chuyên khoa.",
+    );
+  });
+
+  it("maps 401 to UnauthorizedError and says when the password was wrong", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: "Email or password is incorrect" }, 401))
+        .mockResolvedValueOnce(jsonResponse({ detail: "Sign in required" }, 401)),
+    );
+
+    const login = await apiFetch("/api/auth/login", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+    const me = await apiFetch("/api/auth/me").catch((reason: unknown) => reason);
+
+    expect(login).toBeInstanceOf(UnauthorizedError);
+    expect((login as ApiError).message).toBe("Email hoặc mật khẩu không đúng.");
+    expect((me as ApiError).message).toBe("Bạn cần đăng nhập để tiếp tục.");
+  });
+
+  it("names the fields a 422 rejected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: [
+              { type: "string_too_short", loc: ["body", "password"], msg: "too short" },
+              { type: "string_pattern_mismatch", loc: ["body", "phone"], msg: "bad" },
+            ],
+          },
+          422,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/auth/register", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect((error as ApiError).message).toBe("Thông tin chưa hợp lệ: password, phone.");
+  });
+
+  it("maps a 409 with code booking_limit_reached to BookingLimitError, not a slot conflict", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: "One identity may hold at most 5 upcoming bookings",
+            code: "booking_limit_reached",
+          },
+          409,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/appointments", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(BookingLimitError);
+    expect(error).not.toBeInstanceOf(ConflictError);
+    expect((error as ApiError).message).toBe(
+      "Bạn đã có đủ số lịch hẹn sắp tới được phép. Hãy huỷ bớt một lịch rồi đặt lại.",
+    );
+  });
+
+  it("maps HTTP 429 to RateLimitError and does not retry it, even for GET", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse(
+          { detail: "Too many requests from this address, retry later", code: "rate_limited" },
+          429,
+          { "Retry-After": "10" },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const error = await apiFetch("/api/doctors/abc/slots?date=2026-12-12").catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect((error as ApiError).message).toBe(
+      "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the session cookie and no identity header of its own", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiFetch("/api/visits");
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.credentials).toBe("same-origin");
+    expect(new Headers(init.headers).has("X-User-Id")).toBe(false);
   });
 
   it("exposes the trace id from the traceparent response header", async () => {

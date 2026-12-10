@@ -5,6 +5,7 @@ import {
   formatDate,
   formatDateTime,
   formatTime,
+  hourInBookingZone,
   todayInBookingZone,
 } from "./time";
 
@@ -22,6 +23,12 @@ describe("time helpers", () => {
 
     expect(dateInBookingZone(lateUtc)).toBe("2026-10-26");
     expect(todayInBookingZone(lateUtc)).toBe("2026-10-26");
+  });
+
+  it("reads the hour of day in Asia/Ho_Chi_Minh, with midnight as 0", () => {
+    expect(hourInBookingZone("2026-12-08T02:00:00Z")).toBe(9);
+    expect(hourInBookingZone("2026-12-07T17:00:00Z")).toBe(0);
+    expect(hourInBookingZone("2026-12-08T23:30:00+07:00")).toBe(23);
   });
 
   it("adds days across month boundaries without timezone drift", () => {

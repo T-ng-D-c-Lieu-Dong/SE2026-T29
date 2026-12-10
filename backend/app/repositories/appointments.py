@@ -1,17 +1,62 @@
 from __future__ import annotations
 
-from datetime import datetime
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain import SlotAlreadyBooked
-from app.models import Appointment, AppointmentStatus
+from app.models import (
+    DEFAULT_DOCTOR_ID,
+    Appointment,
+    AppointmentStatus,
+    CancelledBy,
+    Doctor,
+    Patient,
+    Specialty,
+)
 
 ACTIVE_SLOT_CONSTRAINT = "uq_appointments_active_starts_at"
+BOOKING_CODE_CONSTRAINT = "uq_appointments_booking_code"
+# The advisory lock (OWNER_BOOKINGS_LOCK, hashtext(owner_id)) serializes one owner's bookings. Two
+# owners whose hashes collide only wait for each other.
+OWNER_BOOKINGS_LOCK = 1001
+# Same for one doctor's bookings, so two overlapping slots cannot both pass the overlap check.
+# Always taken after the owner lock, never before it, so two bookings cannot deadlock.
+DOCTOR_BOOKINGS_LOCK = 1002
+# Readable codes: no 0/O, 1/I/L. Eight characters give about 8.5e11 codes.
+BOOKING_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+BOOKING_CODE_LENGTH = 8
+BOOKING_CODE_ATTEMPTS = 3
+# Bookings from before doctors have no ends_at; their slots were 30 minutes long.
+LEGACY_SLOT = timedelta(minutes=30)
+# Statuses that hold the slot. Only a cancellation frees it.
+OCCUPYING = Appointment.status != AppointmentStatus.CANCELLED.value
+# Statuses in which the patient still has to turn up.
+UPCOMING_VISIT = Appointment.status.in_(
+    [AppointmentStatus.BOOKED.value, AppointmentStatus.CHECKED_IN.value]
+)
+
+
+def new_booking_code() -> str:
+    return "".join(secrets.choice(BOOKING_CODE_ALPHABET) for _ in range(BOOKING_CODE_LENGTH))
+
+
+def _appointment_end() -> Any:
+    return func.coalesce(Appointment.ends_at, Appointment.starts_at + LEGACY_SLOT)
+
+
+@dataclass(frozen=True, slots=True)
+class StaffVisit:
+    appointment: Appointment
+    doctor: Doctor
+    specialty: Specialty
+    patient: Patient | None
 
 
 class AppointmentRepository:
@@ -22,13 +67,12 @@ class AppointmentRepository:
         self,
         customer_name: str,
         starts_at: datetime,
-        owner_id: str | None = None,
+        owner_id: str,
     ) -> Appointment:
-        effective_owner = owner_id or customer_name
         appointment = Appointment(
             customer_name=customer_name,
             starts_at=starts_at,
-            owner_id=effective_owner,
+            owner_id=owner_id,
         )
         self.session.add(appointment)
         try:
@@ -40,10 +84,59 @@ class AppointmentRepository:
             raise
         return appointment
 
-    async def get(self, appointment_id: UUID, include_deleted: bool = False) -> Appointment | None:
+    async def create_visit(
+        self,
+        *,
+        customer_name: str,
+        owner_id: str,
+        doctor_id: UUID,
+        patient_id: UUID,
+        starts_at: datetime,
+        ends_at: datetime,
+        reason: str | None,
+    ) -> Appointment:
+        """Insert a patient's booking with a fresh booking code.
+
+        Each attempt runs in a savepoint: retrying after a code collision keeps the transaction,
+        and with it the owner and doctor locks, open.
+        """
+        for attempt in range(BOOKING_CODE_ATTEMPTS):
+            appointment = Appointment(
+                customer_name=customer_name,
+                owner_id=owner_id,
+                doctor_id=doctor_id,
+                patient_id=patient_id,
+                starts_at=starts_at,
+                ends_at=ends_at,
+                reason=reason,
+                booking_code=new_booking_code(),
+            )
+            try:
+                async with self.session.begin_nested():
+                    self.session.add(appointment)
+                    await self.session.flush()
+            except IntegrityError as exc:
+                if ACTIVE_SLOT_CONSTRAINT in str(exc.orig):
+                    await self.session.rollback()
+                    raise SlotAlreadyBooked("This slot already has an active booking") from exc
+                if BOOKING_CODE_CONSTRAINT in str(exc.orig) and attempt + 1 < BOOKING_CODE_ATTEMPTS:
+                    continue
+                await self.session.rollback()
+                raise
+            return appointment
+        raise AssertionError("unreachable: the last attempt returns or raises")
+
+    async def get(
+        self,
+        appointment_id: UUID,
+        include_deleted: bool = False,
+        for_update: bool = False,
+    ) -> Appointment | None:
         query = select(Appointment).where(Appointment.id == appointment_id)
         if not include_deleted:
             query = query.where(Appointment.is_deleted.is_(False))
+        if for_update:
+            query = query.with_for_update()
         return await self.session.scalar(query)
 
     async def list(
@@ -51,6 +144,7 @@ class AppointmentRepository:
         limit: int,
         offset: int,
         owner_id: str | None = None,
+        newest_first: bool = False,
     ) -> tuple[list[Appointment], int]:
         accessible_owner = (
             Appointment.owner_access_enabled.is_(True)
@@ -68,11 +162,12 @@ class AppointmentRepository:
             query = query.where(Appointment.owner_id == owner_id)
             count_query = count_query.where(Appointment.owner_id == owner_id)
 
-        rows = await self.session.scalars(
-            query.order_by(Appointment.starts_at, Appointment.created_at)
-            .limit(limit)
-            .offset(offset)
+        order = (
+            (Appointment.starts_at.desc(), Appointment.created_at.desc())
+            if newest_first
+            else (Appointment.starts_at, Appointment.created_at)
         )
+        rows = await self.session.scalars(query.order_by(*order).limit(limit).offset(offset))
         total = await self.session.scalar(count_query)
         return list(rows), int(total or 0)
 
@@ -106,13 +201,47 @@ class AppointmentRepository:
         total = await self.session.scalar(count_query)
         return list(rows), int(total or 0)
 
-    async def is_slot_booked(self, starts_at: datetime, exclude_id: UUID | None = None) -> bool:
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        """Count the owner's active bookings that start after ``after``.
+
+        Locks the owner for the rest of the transaction first, so concurrent requests from one
+        owner count one after another and cannot all pass the same limit. Commit or rollback
+        releases the lock.
+        """
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(OWNER_BOOKINGS_LOCK, func.hashtext(owner_id)))
+        )
+        count = await self.session.scalar(
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.owner_id == owner_id,
+                Appointment.status == AppointmentStatus.BOOKED.value,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at > after,
+            )
+        )
+        return int(count or 0)
+
+    async def lock_doctor(self, doctor_id: UUID) -> None:
+        """Serialize bookings with one doctor until the transaction ends."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(DOCTOR_BOOKINGS_LOCK, func.hashtext(str(doctor_id))))
+        )
+
+    async def is_slot_booked(
+        self,
+        starts_at: datetime,
+        exclude_id: UUID | None = None,
+        doctor_id: UUID = DEFAULT_DOCTOR_ID,
+    ) -> bool:
         query = (
             select(func.count())
             .select_from(Appointment)
             .where(
+                Appointment.doctor_id == doctor_id,
                 Appointment.starts_at == starts_at,
-                Appointment.status == AppointmentStatus.BOOKED.value,
+                OCCUPYING,
                 Appointment.is_deleted.is_(False),
             )
         )
@@ -125,16 +254,164 @@ class AppointmentRepository:
         self,
         start: datetime,
         end: datetime,
+        doctor_id: UUID = DEFAULT_DOCTOR_ID,
     ) -> set[datetime]:
         rows = await self.session.scalars(
             select(Appointment.starts_at).where(
-                Appointment.status == AppointmentStatus.BOOKED.value,
+                Appointment.doctor_id == doctor_id,
+                OCCUPYING,
                 Appointment.is_deleted.is_(False),
                 Appointment.starts_at >= start,
                 Appointment.starts_at < end,
             )
         )
         return set(rows)
+
+    async def occupied_between(
+        self, doctor_id: UUID, start: datetime, end: datetime
+    ) -> list[tuple[datetime, datetime]]:
+        """The doctor's booked intervals that overlap [start, end)."""
+        appointment_end = _appointment_end()
+        rows = await self.session.execute(
+            select(Appointment.starts_at, appointment_end).where(
+                Appointment.doctor_id == doctor_id,
+                OCCUPYING,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at < end,
+                appointment_end > start,
+            )
+        )
+        return [(row[0], row[1]) for row in rows]
+
+    async def doctor_busy(
+        self,
+        doctor_id: UUID,
+        start: datetime,
+        end: datetime,
+        exclude_id: UUID | None = None,
+    ) -> bool:
+        query = (
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.doctor_id == doctor_id,
+                OCCUPYING,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at < end,
+                _appointment_end() > start,
+            )
+        )
+        if exclude_id is not None:
+            query = query.where(Appointment.id != exclude_id)
+        return bool(await self.session.scalar(query))
+
+    async def owner_has_visit_between(
+        self,
+        owner_id: str,
+        start: datetime,
+        end: datetime,
+        exclude_id: UUID | None = None,
+    ) -> bool:
+        """Whether the owner still has to attend another visit overlapping [start, end)."""
+        query = (
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.owner_id == owner_id,
+                UPCOMING_VISIT,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at < end,
+                _appointment_end() > start,
+            )
+        )
+        if exclude_id is not None:
+            query = query.where(Appointment.id != exclude_id)
+        return bool(await self.session.scalar(query))
+
+    async def owner_has_specialty_visit_between(
+        self,
+        owner_id: str,
+        specialty_id: UUID,
+        start: datetime,
+        end: datetime,
+        exclude_id: UUID | None = None,
+    ) -> bool:
+        """Whether the owner has a visit that is not cancelled in this specialty in [start, end)."""
+        query = (
+            select(func.count())
+            .select_from(Appointment)
+            .join(Doctor, Doctor.id == Appointment.doctor_id)
+            .where(
+                Appointment.owner_id == owner_id,
+                Doctor.specialty_id == specialty_id,
+                OCCUPYING,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at >= start,
+                Appointment.starts_at < end,
+            )
+        )
+        if exclude_id is not None:
+            query = query.where(Appointment.id != exclude_id)
+        return bool(await self.session.scalar(query))
+
+    async def cancel_booked_between(
+        self, doctor_id: UUID, start: datetime, end: datetime, cancelled_at: datetime
+    ) -> list[Appointment]:
+        """Cancel, for the clinic, the doctor's booked visits that overlap [start, end)."""
+        rows = await self.session.scalars(
+            update(Appointment)
+            .where(
+                Appointment.doctor_id == doctor_id,
+                Appointment.status == AppointmentStatus.BOOKED.value,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at < end,
+                _appointment_end() > start,
+            )
+            .values(
+                status=AppointmentStatus.CANCELLED.value,
+                cancelled_at=cancelled_at,
+                cancelled_by=CancelledBy.CLINIC.value,
+            )
+            .returning(Appointment)
+        )
+        return list(rows)
+
+    async def staff_visits_between(
+        self,
+        start: datetime,
+        end: datetime,
+        doctor_id: UUID | None = None,
+    ) -> list[StaffVisit]:
+        """Visits with a doctor in [start, end), oldest first, for the clinic's day list."""
+        query = (
+            select(Appointment, Doctor, Specialty, Patient)
+            .join(Doctor, Doctor.id == Appointment.doctor_id)
+            .join(Specialty, Specialty.id == Doctor.specialty_id)
+            .outerjoin(Patient, Patient.id == Appointment.patient_id)
+            .where(
+                Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at >= start,
+                Appointment.starts_at < end,
+            )
+            .order_by(Appointment.starts_at, Doctor.full_name, Appointment.created_at)
+        )
+        if doctor_id is not None:
+            query = query.where(Appointment.doctor_id == doctor_id)
+        rows = await self.session.execute(query)
+        return [StaffVisit(*row) for row in rows]
+
+    async def staff_visit(self, appointment_id: UUID) -> StaffVisit | None:
+        row = (
+            await self.session.execute(
+                select(Appointment, Doctor, Specialty, Patient)
+                .join(Doctor, Doctor.id == Appointment.doctor_id)
+                .join(Specialty, Specialty.id == Doctor.specialty_id)
+                .outerjoin(Patient, Patient.id == Appointment.patient_id)
+                .where(Appointment.id == appointment_id)
+            )
+        ).first()
+        return StaffVisit(*row) if row is not None else None
 
     async def export_between(
         self,
@@ -157,7 +434,7 @@ class AppointmentRepository:
             Appointment.starts_at < end,
         )
         if not include_cancelled:
-            statement = statement.where(Appointment.status == AppointmentStatus.BOOKED.value)
+            statement = statement.where(OCCUPYING)
         result = await self.session.execute(
             statement.order_by(Appointment.starts_at, Appointment.created_at, Appointment.id)
         )

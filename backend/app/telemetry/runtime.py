@@ -36,6 +36,17 @@ from app.request_logging import REQUEST_LOGGER_NAME
 from app.telemetry.config import TelemetryConfig
 
 INSTRUMENTATION_SCOPE = "booking-api"
+# Span names stay low-cardinality: booking.<operation>.
+BOOKING_OPERATIONS = (
+    "create",
+    "cancel",
+    "soft_delete",
+    "restore",
+    "check_in",
+    "no_show",
+    "complete",
+    "time_off",
+)
 REDACTED_URL = "[redacted]"
 FASTAPI_EXCLUDED_URLS = r"/health/(?:live|ready)$"
 HTTP_SERVER_DURATION_BUCKETS_SECONDS = (
@@ -80,8 +91,8 @@ class TelemetryRuntime:
     ) -> AbstractContextManager[Span]:
         """Create a low-cardinality span such as ``booking.create`` or ``booking.cancel``."""
 
-        if operation not in {"create", "cancel", "soft_delete", "restore"}:
-            msg = "booking operation must be 'create', 'cancel', 'soft_delete', or 'restore'"
+        if operation not in BOOKING_OPERATIONS:
+            msg = f"booking operation must be one of {', '.join(BOOKING_OPERATIONS)}"
             raise ValueError(msg)
         return self.tracer.start_as_current_span(
             f"booking.{operation}",

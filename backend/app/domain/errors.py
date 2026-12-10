@@ -10,6 +10,10 @@ class SlotAlreadyBooked(BookingError):
     """Another active booking already owns the requested slot."""
 
 
+class BookingLimitReached(BookingError):
+    """The caller already holds as many upcoming bookings as one identity may."""
+
+
 class AppointmentNotFound(BookingError):
     """The requested appointment does not exist."""
 
@@ -28,3 +32,63 @@ class ExportForbidden(BookingError):
 
 class InvalidExportRange(BookingError):
     """The requested export date window is invalid."""
+
+
+class InvalidTransition(BookingError):
+    """The appointment's status does not allow this action."""
+
+
+class CancellationClosed(BookingError):
+    """It is too close to the appointment for the patient to cancel it."""
+
+
+class CheckInClosed(BookingError):
+    """The appointment cannot be checked in at this time."""
+
+
+class NoShowTooEarly(BookingError):
+    """The patient may still arrive, so the appointment cannot be marked as a no-show yet."""
+
+
+class DoctorUnavailable(BookingError):
+    """The doctor is off during the requested slot."""
+
+
+class PatientTimeConflict(BookingError):
+    """The patient already has an active appointment at an overlapping time."""
+
+
+class SpecialtyDailyLimitReached(BookingError):
+    """The patient already has an appointment in this specialty on that day."""
+
+
+class DoctorNotFound(BookingError):
+    """The doctor does not exist or does not take appointments."""
+
+
+class SpecialtyNotFound(BookingError):
+    """The specialty does not exist."""
+
+
+class TimeOffNotFound(BookingError):
+    """The time off entry does not exist."""
+
+
+class InvalidSchedule(BookingError):
+    """Working hours or time off are not valid."""
+
+
+class CatalogConflict(BookingError):
+    """A specialty code or a doctor's account link is already taken."""
+
+
+class AccountError(Exception):
+    """Base class for expected account errors."""
+
+
+class EmailAlreadyRegistered(AccountError):
+    """Another account already uses this email address."""
+
+
+class InvalidCredentials(AccountError):
+    """The email address and password do not match an active account."""

@@ -1,0 +1,159 @@
+"""A signed-in patient's visits: book a doctor's slot, list, look up and cancel."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.appointments import NOTIFICATION_STATUS, NotifierDependency, TelemetryDependency
+from app.api.deps import PatientAccount, SessionDependency
+from app.config import get_settings
+from app.domain import AccessDeniedError, AppointmentNotFound
+from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty, User
+from app.ownership import account_owner_id
+from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
+from app.schemas.visits import VisitCreate, VisitCreated, VisitDoctor, VisitList, VisitRead
+from app.services import BookingFaultInjector, BookingService
+from app.services.notifications import BookingNotifier
+from app.telemetry import TelemetryRuntime
+
+router = APIRouter(prefix="/api/visits", tags=["visits"])
+
+
+def visit_service(
+    session: AsyncSession,
+    telemetry: TelemetryRuntime | None = None,
+    notifier: BookingNotifier | None = None,
+) -> BookingService:
+    settings = get_settings()
+    return BookingService(
+        AppointmentRepository(session),
+        fault_injector=BookingFaultInjector.from_settings(settings),
+        telemetry=telemetry,
+        notifier=notifier,
+        notification_timeout_seconds=settings.notification_timeout_seconds,
+        max_days_ahead=settings.max_days_ahead,
+        max_upcoming_per_owner=settings.max_upcoming_per_owner,
+        doctors=ClinicRepository(session),
+        cancel_deadline=timedelta(minutes=settings.cancel_deadline_minutes),
+    )
+
+
+def visit_doctor(doctor: Doctor, specialty: Specialty) -> VisitDoctor:
+    return VisitDoctor(
+        id=doctor.id,
+        full_name=doctor.full_name,
+        title=doctor.title,
+        room=doctor.room,
+        specialty_id=specialty.id,
+        specialty_name=specialty.name,
+    )
+
+
+def visit_read(appointment: Appointment, doctor: Doctor, specialty: Specialty) -> VisitRead:
+    deadline = appointment.starts_at - timedelta(minutes=get_settings().cancel_deadline_minutes)
+    cancellable = (
+        appointment.status == AppointmentStatus.BOOKED.value and datetime.now(UTC) <= deadline
+    )
+    return VisitRead(
+        id=appointment.id,
+        booking_code=appointment.booking_code,
+        starts_at=appointment.starts_at,
+        ends_at=appointment.ends_at,
+        status=appointment.status,
+        reason=appointment.reason,
+        doctor=visit_doctor(doctor, specialty),
+        created_at=appointment.created_at,
+        checked_in_at=appointment.checked_in_at,
+        completed_at=appointment.completed_at,
+        cancelled_at=appointment.cancelled_at,
+        cancelled_by=appointment.cancelled_by,
+        cancellable_until=deadline if cancellable else None,
+    )
+
+
+async def _patient_record(session: AsyncSession, user: User) -> Patient:
+    patient = await AccountRepository(session).get_patient_for_user(user.id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="This account has no patient record"
+        )
+    return patient
+
+
+async def _read(session: AsyncSession, appointment: Appointment) -> VisitRead:
+    doctors = await ClinicRepository(session).doctors_by_id({appointment.doctor_id})
+    return visit_read(appointment, *doctors[appointment.doctor_id])
+
+
+@router.post("", response_model=VisitCreated, status_code=status.HTTP_201_CREATED)
+async def book_visit(
+    payload: VisitCreate,
+    user: PatientAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+    notifier: NotifierDependency,
+) -> VisitCreated:
+    patient = await _patient_record(session, user)
+    created = await visit_service(session, telemetry, notifier).book_visit(
+        owner_id=account_owner_id(user.id),
+        patient=patient,
+        doctor_id=payload.doctor_id,
+        starts_at=payload.starts_at,
+        reason=payload.reason,
+    )
+    visit = await _read(session, created.appointment)
+    return VisitCreated(
+        **visit.model_dump(), notification_status=NOTIFICATION_STATUS[created.notification]
+    )
+
+
+@router.get("", response_model=VisitList)
+async def list_visits(
+    user: PatientAccount,
+    session: SessionDependency,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> VisitList:
+    """The patient's visits, latest start first, so upcoming ones lead."""
+    appointments, total = await AppointmentRepository(session).list(
+        limit, offset, owner_id=account_owner_id(user.id), newest_first=True
+    )
+    doctors = await ClinicRepository(session).doctors_by_id(
+        {appointment.doctor_id for appointment in appointments}
+    )
+    return VisitList(
+        items=[
+            visit_read(appointment, *doctors[appointment.doctor_id]) for appointment in appointments
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/{visit_id}", response_model=VisitRead)
+async def get_visit(visit_id: UUID, user: PatientAccount, session: SessionDependency) -> VisitRead:
+    appointment = await visit_service(session).get(visit_id, caller_id=account_owner_id(user.id))
+    return await _read(session, appointment)
+
+
+@router.delete("/{visit_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_visit(
+    visit_id: UUID,
+    user: PatientAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> Response:
+    try:
+        await visit_service(session, telemetry).cancel(
+            visit_id, caller_id=account_owner_id(user.id)
+        )
+    except AccessDeniedError as exc:
+        # As for reading: another patient's visit does not exist for this one.
+        raise AppointmentNotFound("Appointment was not found") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

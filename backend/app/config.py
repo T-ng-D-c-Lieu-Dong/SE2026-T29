@@ -19,6 +19,17 @@ class Settings(BaseSettings):
     commit_sha: str = "unknown"
     db_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
     notification_timeout_seconds: float = Field(default=0.5, gt=0, le=5)
+    max_days_ahead: int = Field(default=365, ge=1, le=3650)
+    max_upcoming_per_owner: int = Field(default=5, ge=1, le=10_000)
+    # A patient may cancel until this long before the visit; staff cancel through time off.
+    cancel_deadline_minutes: int = Field(default=120, ge=0, le=7 * 24 * 60)
+    # Reception can check a patient in from this long before the start time...
+    check_in_opens_minutes: int = Field(default=120, ge=0, le=24 * 60)
+    # ...until this long after it; from then on the visit can be marked as a no-show.
+    late_arrival_minutes: int = Field(default=30, ge=0, le=24 * 60)
+    session_ttl_hours: int = Field(default=12, ge=1, le=24 * 30)
+    # Browsers drop a Secure cookie sent over plain HTTP from any host but localhost.
+    session_cookie_secure: bool = True
     fault_mode: Literal["off", "error", "latency"] = "off"
     fault_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     fault_until: AwareDatetime | None = None
