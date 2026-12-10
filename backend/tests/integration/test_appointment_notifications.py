@@ -286,6 +286,8 @@ async def test_tc16_sixty_concurrent_bookings_survive_a_failing_channel(
             api.post(
                 URL,
                 json={"customer_name": f"Khach {index}", "starts_at": slot(index, 3).isoformat()},
+                # Sixty customers: one identity may only hold a few upcoming bookings.
+                headers={"X-User-Id": f"customer-{index}"},
             )
             for index in range(60)
         )

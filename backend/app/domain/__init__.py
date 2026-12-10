@@ -1,6 +1,7 @@
 from app.domain.errors import (
     AccessDeniedError,
     AppointmentNotFound,
+    BookingLimitReached,
     ExportForbidden,
     ExportUnauthenticated,
     InvalidExportRange,
@@ -11,6 +12,7 @@ from app.domain.errors import (
 __all__ = [
     "AccessDeniedError",
     "AppointmentNotFound",
+    "BookingLimitReached",
     "ExportForbidden",
     "ExportUnauthenticated",
     "InvalidExportRange",

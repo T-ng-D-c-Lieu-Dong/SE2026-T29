@@ -10,6 +10,10 @@ class SlotAlreadyBooked(BookingError):
     """Another active booking already owns the requested slot."""
 
 
+class BookingLimitReached(BookingError):
+    """The caller already holds as many upcoming bookings as one identity may."""
+
+
 class AppointmentNotFound(BookingError):
     """The requested appointment does not exist."""
 

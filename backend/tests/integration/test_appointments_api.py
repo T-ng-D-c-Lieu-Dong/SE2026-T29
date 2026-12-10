@@ -206,3 +206,18 @@ async def test_slots_for_date_outside_datetime_range_returns_422(client, day: st
 
     assert response.status_code == 422
     assert response.json()["detail"] == "date is outside the supported date range"
+
+
+async def test_booking_beyond_the_horizon_returns_422_and_offers_no_slots(client) -> None:
+    starts_at = future_slot(days=400)
+
+    response = await client.post(
+        "/api/appointments",
+        json={"customer_name": "Cuong", "starts_at": starts_at.isoformat()},
+    )
+    slots = await client.get("/api/slots", params={"date": starts_at.date().isoformat()})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "starts_at must be at most 365 days ahead"
+    assert slots.status_code == 200
+    assert slots.json() == []

@@ -38,16 +38,20 @@ class BookingRepositoryStub:
         self.created = None
         self.commits = 0
 
-    async def create(self, customer_name: str, starts_at: datetime):
+    async def create(self, customer_name: str, starts_at: datetime, owner_id: str):
         self.created = SimpleNamespace(
             id=uuid4(),
             customer_name=customer_name,
+            owner_id=owner_id,
             starts_at=starts_at,
             status=AppointmentStatus.BOOKED.value,
             created_at=NOW,
             cancelled_at=None,
         )
         return self.created
+
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        return 0
 
     async def commit(self) -> None:
         self.commits += 1
@@ -380,6 +384,7 @@ async def test_collector_outage_does_not_block_booking_path() -> None:
     appointment = await service.create(
         "Cuong",
         datetime(2026, 10, 22, 10, 0, tzinfo=BOOKING_TIMEZONE),
+        owner_id="owner-1",
     )
     elapsed = time.perf_counter() - started
 
