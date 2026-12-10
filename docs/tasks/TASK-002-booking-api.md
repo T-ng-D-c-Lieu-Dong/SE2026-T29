@@ -66,3 +66,14 @@ Xây dựng FastAPI và PostgreSQL cho luồng xem slot, tạo, xem và hủy bo
   (mặc định 365) nhận `422`.
 - Kiểm chứng: unit 292 passed, 1 xfailed; integration 93 passed; dừng DB trên stack Compose thật
   cho `503`. Xem [evidence](../evidence/2026-12-03-backend-service-cleanup.md).
+
+## Bảo trì ngày 10/12/2026 — giới hạn lịch sắp tới mỗi định danh
+
+- Mỗi `X-User-Id` giữ tối đa `BOOKING_MAX_UPCOMING_PER_OWNER` (mặc định 5) lịch sắp tới. Đặt
+  thêm, hoặc khôi phục lịch đã xoá mềm khi đã đủ, nhận `409` với `code: booking_limit_reached`;
+  lịch đã huỷ, đã xoá mềm hoặc đã tới giờ không tính.
+- Service khoá định danh bằng advisory lock của PostgreSQL rồi mới đếm, cùng transaction với lệnh
+  ghi, nên request song song không vượt giới hạn.
+- Kiểm chứng: unit 299 passed, 1 xfailed; integration 98 passed; bỏ advisory lock thì 10 request
+  song song đều đặt được. Xem [evidence](../evidence/2026-12-10-booking-limit.md).
+- Mức 5 là đề xuất; cần nhóm thống nhất trước khi merge.

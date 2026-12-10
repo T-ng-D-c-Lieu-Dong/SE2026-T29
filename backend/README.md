@@ -71,6 +71,18 @@ Chỉ đặt được lịch trong `BOOKING_MAX_DAYS_AHEAD` ngày tới (mặc �
 Lịch xa hơn nhận `422` (`starts_at must be at most 365 days ahead`), còn `/api/slots` trả
 danh sách rỗng cho những ngày ngoài khoảng này, như với ngày đã qua.
 
+Mỗi `X-User-Id` giữ tối đa `BOOKING_MAX_UPCOMING_PER_OWNER` lịch sắp tới (mặc định 5, từ 1 đến
+10000); lịch đã huỷ, đã xoá mềm hoặc đã tới giờ bắt đầu không tính. Đặt thêm, hoặc khôi phục lịch
+đã xoá mềm khi đã đủ, nhận `409` kèm mã riêng:
+
+```json
+{"detail":"One identity may hold at most 5 upcoming bookings","code":"booking_limit_reached"}
+```
+
+`409` vì trùng slot không có `code`. Trước khi đếm, service khoá định danh bằng advisory lock của
+PostgreSQL trong transaction, nên nhiều request song song của cùng định danh không cùng lọt qua
+giới hạn. Harness tải đặt nhiều lịch bằng một định danh cần tăng biến này.
+
 ## Fault injection cho reliability drill
 
 Fault injection mặc định tắt và chỉ áp dụng cho thao tác tạo booking, trước khi ghi dữ liệu:

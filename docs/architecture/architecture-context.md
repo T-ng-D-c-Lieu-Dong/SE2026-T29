@@ -60,11 +60,11 @@ UI/API và dữ liệu booking thuộc hệ thống nghiệp vụ. GitHub Action
 | --- | --- | --- |
 | `GET /api/slots?date=YYYY-MM-DD` | Xem slot trống trong ngày theo múi giờ UI | `200`, danh sách slot có timestamp/offset; rỗng với ngày đã qua hoặc quá `BOOKING_MAX_DAYS_AHEAD`; `422` với ngày sát năm 1 hoặc 9999 |
 | `GET /api/appointments` | Xem lịch của chính người gọi, có phân trang | `200` |
-| `POST /api/appointments` | Tạo booking cho người gọi | `201`; `409` khi slot đã được đặt; `422` khi đầu vào sai, slot đã qua hoặc quá `BOOKING_MAX_DAYS_AHEAD` ngày |
+| `POST /api/appointments` | Tạo booking cho người gọi | `201`; `409` khi slot đã được đặt, hoặc có `code: booking_limit_reached` khi người gọi đã giữ đủ lịch sắp tới; `422` khi đầu vào sai, slot đã qua hoặc quá `BOOKING_MAX_DAYS_AHEAD` ngày |
 | `GET /api/appointments/{id}` | Xem một booking của người gọi | `200`; `404` khi không tồn tại hoặc thuộc người khác |
 | `GET /api/appointments/trash` | Xem lịch đã xóa mềm của người gọi | `200` |
 | `PATCH /api/appointments/{id}/soft-delete` | Xóa mềm booking | `200`, gọi lại vẫn `200`; `403` khi không phải chủ; `404` |
-| `PATCH /api/appointments/{id}/restore` | Khôi phục booking đã xóa mềm | `200`; `409` khi slot đã có người đặt lại; `422` khi slot đã qua |
+| `PATCH /api/appointments/{id}/restore` | Khôi phục booking đã xóa mềm | `200`; `409` khi slot đã có người đặt lại, hoặc có `code: booking_limit_reached` khi người gọi đã giữ đủ lịch sắp tới; `422` khi slot đã qua |
 | `DELETE /api/appointments/{id}` | Chuyển booking sang `cancelled` | `204`; gọi lại booking đã hủy vẫn `204`; `403` khi không phải chủ; `404` |
 | `GET /api/exports/appointments?from=&to=` | Xuất CSV theo vai trò trong `X-API-Key` | `200` CSV; `401`, `403`, `422`; `503` khi DB lỗi |
 | `GET /health/live` | Kiểm tra tiến trình API đáp ứng | `200`; không truy vấn DB |
@@ -75,6 +75,11 @@ Mọi route `/api/appointments` cần header `X-User-Id` (thiếu hoặc giá tr
 chỉ thấy booking của danh tính đó. Header này là định danh do client gửi, không phải xác thực; xem
 [ADR-002](adr/002-caller-identity-at-the-edge.md). Khi mất kết nối PostgreSQL, các route booking và
 slot trả `503` với message cố định.
+
+Mỗi danh tính giữ tối đa `BOOKING_MAX_UPCOMING_PER_OWNER` (mặc định 5) booking sắp tới: `booked`,
+chưa xóa mềm, bắt đầu sau thời điểm hiện tại. Giới hạn này chặn một danh tính chiếm nhiều slot,
+nhưng không chặn script đổi `X-User-Id` liên tục, vì header do client tự khai; lớp chặn theo địa chỉ
+IP nằm ở Nginx.
 
 Ví dụ dữ liệu tạo booking: `{"customer_name":"Cuong","starts_at":"2026-10-10T10:00:00+07:00"}`. Kết quả lưu thời điểm tương ứng `2026-10-10T03:00:00Z`.
 
@@ -94,6 +99,7 @@ theo từng môi trường được ghi riêng trong [Evidence](../evidence.md).
 | Thuộc tính | Tình huống | Phản ứng mong đợi | Cách kiểm chứng |
 | --- | --- | --- | --- |
 | Data correctness | Hai người đặt cùng slot đồng thời | Một `201`, một `409`; DB có đúng một booking hoạt động | Integration test đồng thời với PostgreSQL |
+| Data correctness | Một danh tính còn một chỗ trống gửi nhiều request đặt lịch cùng lúc | Đúng một `201`, còn lại `409 booking_limit_reached`; không vượt giới hạn | Integration test đồng thời với PostgreSQL |
 | Reliability | Request nghiệp vụ trong điều kiện bình thường | SLO: ≥99,5% request đủ điều kiện không trả 5xx trong cửa sổ 30 ngày | Metrics HTTP và định nghĩa SLI bên dưới |
 | Performance | Tải tham chiếu 10 request/giây trong 10 phút | ≥95% request đủ điều kiện hoàn tất dưới 500 ms | Load test, histogram; ghi VM, dữ liệu và phiên bản |
 | Observability | Request trả 500 trong drill | Tìm được trace, log cùng trace ID, release và nguyên nhân | Dashboard → trace → log |

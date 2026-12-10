@@ -11,6 +11,8 @@ export trả `500`; toàn bộ kiểm thử backend với PostgreSQL 16 đạt *
 [kết quả và lệnh tái lập](evidence/2026-12-03-backend-date-range.md).
 Cùng ngày, service backend bỏ các nhánh dự phòng theo kiểu, mất DB trả `503` và có giới hạn
 ngày đặt trước; xem [kiểm chứng](evidence/2026-12-03-backend-service-cleanup.md).
+Ngày 10/12/2026, mỗi `X-User-Id` giữ tối đa 5 lịch sắp tới, kể cả khi nhiều request đến cùng lúc;
+xem [kiểm chứng](evidence/2026-12-10-booking-limit.md).
 
 ## 1. Cấu trúc repository hiện tại
 
