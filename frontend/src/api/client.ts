@@ -30,6 +30,28 @@ export class ConflictError extends ApiError {
   }
 }
 
+export class BookingLimitError extends ApiError {
+  constructor(traceId?: string) {
+    super("Bạn đã có đủ số lịch hẹn sắp tới được phép. Hãy huỷ bớt một lịch rồi đặt lại.", {
+      status: 409,
+      detail: "booking_limit_reached",
+      traceId,
+    });
+    this.name = "BookingLimitError";
+  }
+}
+
+export class RateLimitError extends ApiError {
+  constructor(traceId?: string) {
+    super("Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.", {
+      status: 429,
+      detail: "rate_limited",
+      traceId,
+    });
+    this.name = "RateLimitError";
+  }
+}
+
 export class NetworkError extends Error {
   constructor(message: string, cause?: unknown) {
     super(message);
@@ -70,18 +92,25 @@ function traceIdFrom(response: Response): string | undefined {
   return match?.[1];
 }
 
-async function readDetail(response: Response): Promise<string | undefined> {
+interface ErrorBody {
+  detail?: string;
+  /** Machine-readable reason, for errors that share a status with another one. */
+  code?: string;
+}
+
+async function readErrorBody(response: Response): Promise<ErrorBody> {
   try {
     const body: unknown = await response.json();
-    if (typeof body === "object" && body !== null && "detail" in body) {
-      const detail: unknown = (body as { detail?: unknown }).detail;
-      if (typeof detail === "string") {
-        return detail;
-      }
+    if (typeof body !== "object" || body === null) {
+      return {};
     }
-    return undefined;
+    const { detail, code } = body as { detail?: unknown; code?: unknown };
+    return {
+      ...(typeof detail === "string" ? { detail } : {}),
+      ...(typeof code === "string" ? { code } : {}),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -131,10 +160,17 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
     }
 
     if (!response.ok) {
-      const detail = await readDetail(response);
+      const { detail, code } = await readErrorBody(response);
       const traceId = traceIdFrom(response);
       if (response.status === 409) {
-        throw new ConflictError(traceId);
+        // The other 409: this identity already holds as many upcoming bookings as allowed.
+        throw code === "booking_limit_reached"
+          ? new BookingLimitError(traceId)
+          : new ConflictError(traceId);
+      }
+      if (response.status === 429) {
+        // Nginx limits requests per client address; retrying at once only extends the wait.
+        throw new RateLimitError(traceId);
       }
       throw new ApiError(detail ?? `Máy chủ trả về lỗi ${response.status}`, {
         status: response.status,

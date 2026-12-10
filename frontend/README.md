@@ -59,15 +59,17 @@ Không commit file `.env.local` hay bất kỳ secret nào.
 npm run test -- --run
 ```
 
-Bao phủ: API client (409, traceparent, retry có giới hạn cho GET, timeout), helper thời gian
+Bao phủ: API client (409 trùng slot, 409 `booking_limit_reached`, 429, traceparent, retry có giới
+hạn cho GET, timeout), helper thời gian
 theo `Asia/Ho_Chi_Minh`, slot list (loading/rỗng/lỗi), đặt lịch thành công, xung đột 409, huỷ lịch
 có xác nhận và trường hợp bỏ xác nhận.
 
 ### E2E (Playwright)
 
-Playwright cấp header `X-User-Id` cho browser context thử nghiệm (mặc định `e2e-user`,
-có thể đổi bằng `E2E_USER_ID`). Ca tranh slot dùng hai identity riêng; ca thiếu identity
-phải nhận 401. Đây là assertion cho kiểm thử trong môi trường kiểm soát. UI production
+Playwright cấp header `X-User-Id` cho browser context thử nghiệm: mỗi lần chạy một identity mới
+`e2e-user-<thời điểm>` (đặt `E2E_USER_ID` để cố định; CI dùng `ci-e2e-<run id>`). API giới hạn số
+lịch sắp tới của mỗi identity, nên một identity cố định sẽ đầy sau vài lần chạy trên DB giữ dữ
+liệu. Ca tranh slot dùng hai identity riêng; ca thiếu identity phải nhận 401. Đây là assertion cho kiểm thử trong môi trường kiểm soát. UI production
 vẫn cần tầng xác thực phía trước cung cấp identity; cấu hình này không thêm đăng nhập cho UI.
 
 E2E chạy trên UI đã build phục vụ bởi Nginx trong stack Compose:
@@ -80,6 +82,9 @@ cd frontend
 npx playwright install --with-deps chromium   # lần đầu
 npm run test:e2e
 ```
+
+Project `rate-limit` chỉ chạy sau khi mọi test khác xong, vì nó cố ý gửi dồn request API (xem
+[Giới hạn tần suất](#giới-hạn-tần-suất)).
 
 Chạy bộ smoke sau khi deploy (tag `@smoke`):
 
@@ -110,6 +115,8 @@ docker run --rm -p 8080:80 --network booking_local_net booking-frontend:local
 - Healthcheck nội bộ: `GET /healthz`.
 - Mọi response, kể cả lỗi và response proxy từ backend, mang header bảo mật trong
   `security-headers.conf` (xem mục dưới).
+- Request `/api/` bị giới hạn tần suất theo địa chỉ client; vượt mức nhận `429` dạng JSON (xem
+  mục dưới).
 
 ### Header bảo mật
 
@@ -132,6 +139,48 @@ không phải `conf.d/`, vì image nạp mọi `conf.d/*.conf` ở cấp `http`.
 - Chưa bật `Strict-Transport-Security` vì máy demo chạy HTTP thường; bật khi đã có HTTPS.
 - `e2e/security-headers.spec.ts` kiểm tra đủ 4 header trên từng location, kể cả `404`, và mở UI
   dưới CSP thật: test fail nếu trình duyệt chặn bất kỳ tài nguyên nào.
+
+### Giới hạn tần suất
+
+Nginx giới hạn request `/api/` theo địa chỉ client (`$binary_remote_addr`) để chống đặt lịch hàng
+loạt:
+
+| Vùng           | Áp dụng cho                                                           | Mức                            | Mục đích                                                                                                                  |
+| -------------- | --------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `api_writes`   | Mọi method trừ `GET`, `HEAD`, `OPTIONS`: đặt, huỷ, xoá mềm, khôi phục | 10 request/phút, dồn tối đa 30 | Người dùng thật không chạm tới; script đổi `X-User-Id` liên tục chỉ đặt được một lịch mỗi 6 giây khi đã dùng hết phần dồn |
+| `api_requests` | Mọi request `/api/`                                                   | 20 request/giây, dồn tối đa 40 | Chặn flood; UI và load test 10 request/giây còn cách xa                                                                   |
+
+Vượt mức, Nginx trả `429` ngay, không xếp hàng, kèm `Retry-After: 10` và body cùng dạng lỗi của
+API:
+
+```json
+{ "detail": "Too many requests from this address, retry later", "code": "rate_limited" }
+```
+
+UI báo "Bạn thao tác quá nhanh…" và không tự gửi lại. Request bị chặn có trong access log với status
+`429` và trong error log của Nginx ở mức `warn`. Response `429` đến từ named location
+`@rate_limited` có `add_header` riêng, nên location này cũng include lại header bảo mật.
+
+Giới hạn này đi cùng giới hạn lịch sắp tới của mỗi `X-User-Id` ở backend
+(`BOOKING_MAX_UPCOMING_PER_OWNER`, `409` với `code: booking_limit_reached`, UI báo "Bạn đã có đủ
+số lịch hẹn sắp tới…"): backend chặn một định danh giữ nhiều slot, Nginx làm chậm script đổi định
+danh liên tục. Cả hai chỉ tăng chi phí cho kẻ spam; người dùng nhiều địa chỉ IP vẫn đặt được nhiều
+lịch cho tới khi có xác thực thật (phương án C của ADR-002).
+
+- Cổng web được publish thẳng, không có proxy phía trước, nên `$remote_addr` là IP thật của client
+  qua LAN hay Tailscale. Nếu đặt sau proxy hoặc tunnel (ví dụ Cloudflare Tunnel), mọi người dùng sẽ
+  chung một địa chỉ; khi đó phải cấu hình `set_real_ip_from` và `real_ip_header` trước.
+- Công cụ chạy trên chính máy host (trình duyệt local, E2E, smoke test, load test) vào container
+  qua địa chỉ gateway của bridge Docker, nên dùng chung một ngân sách.
+- Workflow **Load Test on Demo Host** gửi khoảng 2 lượt đặt và 2 lượt huỷ mỗi giây qua cổng 80, vượt
+  `api_writes`. Hiện `loadtest/booking.js` cũng chưa gửi `X-User-Id` (bắt buộc từ 09/11/2026), nên
+  các lượt đặt đều nhận `401`. Khi sửa load test, chạy k6 trong mạng Compose tới thẳng
+  `backend:8000` để đo backend, hoặc tạm nới `api_writes` cho lần đo.
+- `e2e/rate-limit.spec.ts` gửi dồn 120 request `GET /api/version`, kiểm tra có `429` JSON mang đủ
+  header bảo mật, rồi chờ request qua lại. E2E không dồn cạn `api_writes`: vùng này hồi chậm, một
+  lượt mỗi 6 giây, nên lần chạy E2E kế tiếp sẽ fail. Kiểm tra thủ công nằm trong evidence.
+- Mỗi lần chạy E2E tạo 9 lượt ghi trong khoảng 2 giây, nên phần dồn 30 đủ cho ba lần chạy liền
+  nhau; chạy nhiều hơn, kể cả `--repeat-each`, thì chờ khoảng một phút.
 
 ## Cấu trúc
 
@@ -168,5 +217,6 @@ một danh tính khi thử, chép giá trị `booking.userId` từ trình duyệ
 ## Trạng thái E06
 
 UI phản ánh response thật của API: loading/empty/error/success, lỗi `409` hiển thị
-"Slot đã có người đặt" và không báo thành công, footer đọc `/api/version`. Kết quả kiểm chứng
+"Slot đã có người đặt" và không báo thành công, footer đọc `/api/version`. `409` có
+`code: booking_limit_reached` và `429` có thông báo riêng, và UI giữ nguyên slot đã chọn. Kết quả kiểm chứng
 được ghi trong `docs/evidence.md` (E06) và `docs/evidence/frontend/`.
