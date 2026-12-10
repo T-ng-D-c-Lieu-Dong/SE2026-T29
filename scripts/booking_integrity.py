@@ -155,7 +155,11 @@ def create_snapshot(
     now: datetime | None = None,
     caller_id: str | None = None,
 ) -> IntegritySnapshot:
-    records = fetch_bookings(base_url, caller_id=caller_id) if caller_id else fetch_bookings(base_url)
+    records = (
+        fetch_bookings(base_url, caller_id=caller_id)
+        if caller_id
+        else fetch_bookings(base_url)
+    )
     ts = (now or datetime.now(UTC)).isoformat()
     mapping = {r.id: asdict(r) for r in records}
     return IntegritySnapshot(
