@@ -85,3 +85,20 @@ export function addDays(date: string, days: number): string {
   const shifted = new Date(Date.UTC(year, month - 1, day + days));
   return shifted.toISOString().slice(0, 10);
 }
+
+/** Whole years between a YYYY-MM-DD birth date and today's date in the booking timezone. */
+export function ageOn(dateOfBirth: string, today: string = todayInBookingZone()): number {
+  const [birthYear, birthMonth, birthDay] = dateOfBirth.split("-").map(Number);
+  const [year, month, day] = today.split("-").map(Number);
+  const hadBirthday = month > birthMonth || (month === birthMonth && day >= birthDay);
+  return year - birthYear - (hadBirthday ? 0 : 1);
+}
+
+/** A "YYYY-MM-DDTHH:mm" value of a datetime-local field, read as clinic time, in ISO 8601. */
+export function clinicTimeToIso(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    throw new Error(`Thời điểm không hợp lệ: ${value}`);
+  }
+  // Asia/Ho_Chi_Minh has no daylight saving time, so the offset is always +07:00.
+  return `${value}:00+07:00`;
+}

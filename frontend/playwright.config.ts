@@ -1,22 +1,24 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// One identity per run, handed to the workers through the environment. The API caps how many
-// upcoming bookings an identity holds, so a fixed one fills up over runs on a kept database.
-const e2eUserId = (process.env.E2E_USER_ID ??= `e2e-user-${Date.now().toString(36)}`);
+// One id per run, handed to global setup and the workers through the environment: the run's
+// doctor, staff and patient accounts carry it, so runs never share data on a kept database.
+process.env.E2E_RUN_ID ??= Date.now().toString(36);
 
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // Every browser of a run reaches Nginx from one address; more workers than this break the API
+  // flood guard (20 requests a second, bursts of 40) on their own.
+  workers: process.env.CI ? 1 : 2,
   timeout: 30_000,
   expect: { timeout: 10_000 },
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
+  globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: "./e2e/global-teardown.ts",
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080",
-    // Controlled test identity assertion; production identity is supplied upstream.
-    extraHTTPHeaders: { "X-User-Id": e2eUserId },
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

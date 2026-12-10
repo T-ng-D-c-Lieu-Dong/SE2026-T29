@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+
+from app.domain import (
+    CatalogConflict,
+    DoctorNotFound,
+    EmailAlreadyRegistered,
+    InvalidCredentials,
+)
+from app.models import STAFF_ROLES, Patient, User, UserRole, UserSession
+from app.repositories import AccountRepository, ClinicRepository
+from app.security import (
+    hash_password,
+    new_session_token,
+    session_token_digest,
+    spend_password_check,
+    verify_password,
+)
+
+DEFAULT_SESSION_TTL = timedelta(hours=12)
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+@dataclass(frozen=True, slots=True)
+class SessionGrant:
+    token: str
+    expires_at: datetime
+
+
+class AccountService:
+    def __init__(
+        self,
+        accounts: AccountRepository,
+        clinic: ClinicRepository,
+        now_provider: Callable[[], datetime] = utc_now,
+        session_ttl: timedelta = DEFAULT_SESSION_TTL,
+    ) -> None:
+        self.accounts = accounts
+        self.clinic = clinic
+        self.now_provider = now_provider
+        self.session_ttl = session_ttl
+
+    async def _new_user(self, email: str, password: str, full_name: str, role: UserRole) -> User:
+        email = normalize_email(email)
+        if await self.accounts.get_user_by_email(email) is not None:
+            raise EmailAlreadyRegistered("An account already uses this email")
+        # Argon2 is CPU-bound for tens of milliseconds; keep it off the event loop.
+        password_hash = await asyncio.to_thread(hash_password, password)
+        return await self.accounts.add_user(
+            User(email=email, password_hash=password_hash, full_name=full_name, role=role.value)
+        )
+
+    async def register_patient(
+        self,
+        *,
+        email: str,
+        password: str,
+        full_name: str,
+        phone: str,
+        date_of_birth: date,
+        gender: str,
+    ) -> User:
+        """Create a patient account and its patient record; the caller commits."""
+        user = await self._new_user(email, password, full_name, UserRole.PATIENT)
+        await self.accounts.add_patient(
+            Patient(
+                user_id=user.id,
+                full_name=full_name,
+                date_of_birth=date_of_birth,
+                gender=gender,
+                phone=phone,
+            )
+        )
+        return user
+
+    async def create_staff(
+        self,
+        *,
+        email: str,
+        password: str,
+        full_name: str,
+        role: UserRole,
+        doctor_id: UUID | None = None,
+    ) -> User:
+        if role not in STAFF_ROLES:
+            raise ValueError(f"{role} is not a staff role")
+        doctor = None
+        if role == UserRole.DOCTOR:
+            if doctor_id is None:
+                raise ValueError("A doctor account needs the doctor it signs in as")
+            found = await self.clinic.get_doctor(doctor_id, for_update=True)
+            if found is None:
+                raise DoctorNotFound("Doctor was not found")
+            doctor = found[0]
+            if doctor.user_id is not None:
+                raise CatalogConflict("This doctor already has an account")
+        user = await self._new_user(email, password, full_name, role)
+        if doctor is not None:
+            doctor.user_id = user.id
+        await self.accounts.commit()
+        return user
+
+    async def authenticate(self, email: str, password: str) -> User:
+        user = await self.accounts.get_user_by_email(normalize_email(email))
+        if user is None or not user.is_active:
+            await asyncio.to_thread(spend_password_check, password)
+            raise InvalidCredentials("Email or password is incorrect")
+        if not await asyncio.to_thread(verify_password, user.password_hash, password):
+            raise InvalidCredentials("Email or password is incorrect")
+        return user
+
+    async def open_session(self, user: User) -> SessionGrant:
+        """Start a session for the user and commit, along with anything the caller added."""
+        now = self.now_provider().astimezone(UTC)
+        token = new_session_token()
+        expires_at = now + self.session_ttl
+        await self.accounts.delete_expired_sessions(user.id, now)
+        await self.accounts.add_session(
+            UserSession(
+                token_hash=session_token_digest(token), user_id=user.id, expires_at=expires_at
+            )
+        )
+        await self.accounts.commit()
+        return SessionGrant(token=token, expires_at=expires_at)
+
+    async def user_for_token(self, token: str) -> User | None:
+        return await self.accounts.get_user_for_session(
+            session_token_digest(token), self.now_provider().astimezone(UTC)
+        )
+
+    async def close_session(self, token: str) -> None:
+        await self.accounts.delete_session(session_token_digest(token))
+        await self.accounts.commit()

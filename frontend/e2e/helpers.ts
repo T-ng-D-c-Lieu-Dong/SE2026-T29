@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { ClinicState } from "./clinic-state";
 
 export const BOOKING_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
@@ -32,49 +33,71 @@ export function dateInBookingZone(offsetDays: number): string {
 }
 
 export function uniqueName(prefix: string): string {
-  return `${prefix} ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  return `${prefix} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export interface Patient {
+  fullName: string;
+  email: string;
+  password: string;
+}
+
+/** Signs a new patient up through the form; the page then shows the patient's own page. */
+export async function registerPatient(page: Page, namePrefix = "E2E Bệnh nhân"): Promise<Patient> {
+  const fullName = uniqueName(namePrefix);
+  const runId = process.env.E2E_RUN_ID ?? "local";
+  const patient = {
+    fullName,
+    email: `e2e-${runId}-${Math.random().toString(36).slice(2, 10)}@example.test`,
+    password: "e2e-password-1",
+  };
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Đăng ký" }).click();
+  await page.getByLabel("Họ và tên").fill(patient.fullName);
+  await page.getByLabel("Ngày sinh").fill("1990-05-17");
+  await page.getByLabel("Giới tính").selectOption("female");
+  await page.getByLabel("Số điện thoại").fill("0912345678");
+  await page.getByLabel("Email").fill(patient.email);
+  await page.getByLabel("Mật khẩu (ít nhất 8 ký tự)").fill(patient.password);
+  await page.getByRole("button", { name: "Tạo tài khoản" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Xin chào, ${fullName}` }),
+  ).toBeVisible();
+  return patient;
+}
+
+export async function signIn(page: Page, email: string, password: string): Promise<void> {
+  await page.goto("/");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Mật khẩu").fill(password);
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByTestId("account")).toBeVisible();
 }
 
 export function slotList(page: Page): Locator {
-  return page.getByRole("list", { name: "Slot trống" });
+  return page.getByRole("list", { name: "Giờ khám trống" });
 }
 
-export async function openDay(page: Page, date: string): Promise<void> {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Đặt lịch hẹn" })).toBeVisible();
-  await page.getByLabel("Ngày").fill(date);
+/** Picks this run's doctor and a day on the patient page and waits for the free slots. */
+export async function openDoctorDay(page: Page, clinic: ClinicState, date: string): Promise<void> {
+  await page.getByLabel("Chuyên khoa").selectOption({ label: clinic.specialty.name });
+  await page.getByRole("button", { name: new RegExp(clinic.doctor.label) }).click();
+  await page.getByLabel("Ngày khám").fill(date);
   await expect(slotList(page)).toBeVisible();
 }
 
-export async function fillBookingForm(page: Page, customerName: string): Promise<void> {
-  await page.getByLabel("Tên khách hàng").fill(customerName);
-}
-
-export async function submitBooking(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Đặt lịch", exact: true }).click();
-}
-
-/** Finds an appointment row, following pagination until it appears. */
-export async function findAppointmentRow(page: Page, customerName: string): Promise<Locator> {
-  const row = page.getByRole("row").filter({ hasText: customerName });
-  const nextButton = page.getByRole("button", { name: "Trang sau" });
-
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    if (
-      await row
-        .first()
-        .isVisible()
-        .catch(() => false)
-    ) {
-      return row.first();
-    }
-    if (!(await nextButton.isEnabled().catch(() => false))) {
-      break;
-    }
-    await nextButton.click();
-    await page.waitForTimeout(150);
+export async function bookFirstSlot(page: Page, reason?: string): Promise<string> {
+  const slot = slotList(page).getByRole("button").first();
+  const time = (await slot.innerText()).trim();
+  await slot.click();
+  if (reason) {
+    await page.getByLabel("Lý do khám (không bắt buộc)").fill(reason);
   }
+  await page.getByRole("button", { name: "Đặt lịch khám" }).click();
+  await expect(page.getByRole("status")).toContainText("Mã lịch của bạn:");
+  return time;
+}
 
-  await expect(row.first()).toBeVisible();
-  return row.first();
+export function visitsTable(page: Page): Locator {
+  return page.getByRole("table", { name: "Lịch khám của tôi" });
 }

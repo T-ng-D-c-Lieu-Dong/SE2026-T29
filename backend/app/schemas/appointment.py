@@ -31,7 +31,7 @@ class AppointmentRead(BaseModel):
     customer_name: str
     owner_id: str = "anonymous"
     starts_at: datetime
-    status: Literal["booked", "cancelled"]
+    status: Literal["booked", "checked_in", "completed", "no_show", "cancelled"]
     is_deleted: bool = False
     created_at: datetime
     cancelled_at: datetime | None = None

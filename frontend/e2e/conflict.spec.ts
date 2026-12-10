@@ -1,46 +1,35 @@
 import { expect, test } from "@playwright/test";
-import {
-  dateInBookingZone,
-  fillBookingForm,
-  openDay,
-  slotList,
-  submitBooking,
-  uniqueName,
-} from "./helpers";
+import { readClinic } from "./clinic-state";
+import { dateInBookingZone, openDoctorDay, registerPatient, slotList } from "./helpers";
 
-test("hai người đặt cùng một slot: người thứ hai nhận thông báo xung đột", async ({ browser }) => {
+test("hai bệnh nhân chọn cùng một giờ: người thứ hai được báo giờ đã có người đặt", async ({
+  browser,
+}) => {
+  const clinic = readClinic();
   const date = dateInBookingZone(5);
-  // Manually created contexts do not inherit the configured test identity.
-  const identity = process.env.E2E_USER_ID ?? "e2e-user";
-  const firstContext = await browser.newContext({
-    extraHTTPHeaders: { "X-User-Id": `${identity}-first` },
-  });
-  const secondContext = await browser.newContext({
-    extraHTTPHeaders: { "X-User-Id": `${identity}-second` },
-  });
-  const firstPage = await firstContext.newPage();
-  const secondPage = await secondContext.newPage();
+  const firstContext = await browser.newContext();
+  const secondContext = await browser.newContext();
+  const first = await firstContext.newPage();
+  const second = await secondContext.newPage();
 
   try {
-    await openDay(firstPage, date);
-    await openDay(secondPage, date);
+    await registerPatient(first, "E2E Người thứ nhất");
+    await registerPatient(second, "E2E Người thứ hai");
+    await openDoctorDay(first, clinic, date);
+    await openDoctorDay(second, clinic, date);
 
-    const slotLabel = (await slotList(firstPage).getByRole("button").first().innerText()).trim();
-    expect(slotLabel.length).toBeGreaterThan(0);
+    const time = (await slotList(first).getByRole("button").first().innerText()).trim();
+    await slotList(first).getByRole("button", { name: time, exact: true }).click();
+    await slotList(second).getByRole("button", { name: time, exact: true }).click();
 
-    await slotList(firstPage).getByRole("button", { name: slotLabel, exact: true }).click();
-    await slotList(secondPage).getByRole("button", { name: slotLabel, exact: true }).click();
+    await first.getByRole("button", { name: "Đặt lịch khám" }).click();
+    await expect(first.getByRole("status")).toContainText("Mã lịch của bạn:");
 
-    await fillBookingForm(firstPage, uniqueName("E2E Người thứ nhất"));
-    await submitBooking(firstPage);
-    await expect(firstPage.getByRole("status")).toContainText("Đặt lịch thành công.");
-
-    await fillBookingForm(secondPage, uniqueName("E2E Người thứ hai"));
-    await submitBooking(secondPage);
-
-    const alert = secondPage.getByRole("alert");
-    await expect(alert).toContainText("Slot đã có người đặt");
-    await expect(secondPage.getByRole("status")).toHaveCount(0);
+    await second.getByRole("button", { name: "Đặt lịch khám" }).click();
+    await expect(second.getByRole("alert")).toContainText("Giờ khám này vừa có người đặt");
+    await expect(second.getByRole("status")).toHaveCount(0);
+    // The page reloads the free slots and the taken one is gone.
+    await expect(slotList(second).getByRole("button", { name: time, exact: true })).toHaveCount(0);
   } finally {
     await firstContext.close();
     await secondContext.close();

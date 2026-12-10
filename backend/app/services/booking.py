@@ -7,16 +7,31 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Protocol
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from app.domain import (
     AccessDeniedError,
     AppointmentNotFound,
     BookingLimitReached,
+    CancellationClosed,
+    DoctorNotFound,
+    DoctorUnavailable,
     InvalidSlot,
+    InvalidTransition,
+    PatientTimeConflict,
     SlotAlreadyBooked,
+    SpecialtyDailyLimitReached,
 )
-from app.models import Appointment, AppointmentStatus
+from app.models import (
+    Appointment,
+    AppointmentStatus,
+    CancelledBy,
+    Doctor,
+    DoctorSchedule,
+    DoctorTimeOff,
+    Patient,
+    Specialty,
+    is_clinic_visit,
+)
 from app.ownership import is_quarantined_owner
 from app.services.fault_injection import BookingFaultInjector
 from app.services.notifications import (
@@ -26,12 +41,19 @@ from app.services.notifications import (
     NotificationOutcome,
     notify_appointment_created,
 )
+from app.services.scheduling import (
+    BOOKING_TIMEZONE,
+    WorkingHours,
+    local_day_bounds,
+    normalize_visit_start,
+    slot_starts,
+)
 from app.telemetry import TelemetryRuntime
 
-BOOKING_TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 SLOT_MINUTES = 30
 DEFAULT_MAX_DAYS_AHEAD = 365
 DEFAULT_MAX_UPCOMING_PER_OWNER = 5
+DEFAULT_CANCEL_DEADLINE = timedelta(minutes=120)
 
 
 def utc_now() -> datetime:
@@ -68,8 +90,20 @@ class AppointmentStore(Protocol):
         self, customer_name: str, starts_at: datetime, owner_id: str
     ) -> Appointment: ...
 
+    async def create_visit(
+        self,
+        *,
+        customer_name: str,
+        owner_id: str,
+        doctor_id: UUID,
+        patient_id: UUID,
+        starts_at: datetime,
+        ends_at: datetime,
+        reason: str | None,
+    ) -> Appointment: ...
+
     async def get(
-        self, appointment_id: UUID, include_deleted: bool = False
+        self, appointment_id: UUID, include_deleted: bool = False, for_update: bool = False
     ) -> Appointment | None: ...
 
     async def list(
@@ -82,13 +116,48 @@ class AppointmentStore(Protocol):
 
     async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int: ...
 
-    async def is_slot_booked(self, starts_at: datetime, exclude_id: UUID | None = None) -> bool: ...
+    async def lock_doctor(self, doctor_id: UUID) -> None: ...
+
+    async def doctor_busy(
+        self, doctor_id: UUID, start: datetime, end: datetime, exclude_id: UUID | None = None
+    ) -> bool: ...
+
+    async def owner_has_visit_between(
+        self, owner_id: str, start: datetime, end: datetime, exclude_id: UUID | None = None
+    ) -> bool: ...
+
+    async def owner_has_specialty_visit_between(
+        self,
+        owner_id: str,
+        specialty_id: UUID,
+        start: datetime,
+        end: datetime,
+        exclude_id: UUID | None = None,
+    ) -> bool: ...
+
+    async def is_slot_booked(
+        self, starts_at: datetime, exclude_id: UUID | None = None, doctor_id: UUID = ...
+    ) -> bool: ...
 
     async def booked_starts_between(self, start: datetime, end: datetime) -> set[datetime]: ...
 
     async def commit(self) -> None: ...
 
     async def refresh(self, appointment: Appointment) -> None: ...
+
+
+class DoctorCatalog(Protocol):
+    """What booking a visit reads about doctors; ClinicRepository implements it."""
+
+    async def get_doctor(
+        self, doctor_id: UUID, for_update: bool = False
+    ) -> tuple[Doctor, Specialty] | None: ...
+
+    async def working_hours(self, doctor_ids: list[UUID]) -> dict[UUID, list[DoctorSchedule]]: ...
+
+    async def time_off_between(
+        self, doctor_id: UUID, start: datetime, end: datetime
+    ) -> list[DoctorTimeOff]: ...
 
 
 def _require_owner(appointment: Appointment, caller_id: str, action: str) -> None:
@@ -115,6 +184,8 @@ class BookingService:
         notification_timeout_seconds: float = DEFAULT_NOTIFICATION_TIMEOUT_SECONDS,
         max_days_ahead: int = DEFAULT_MAX_DAYS_AHEAD,
         max_upcoming_per_owner: int = DEFAULT_MAX_UPCOMING_PER_OWNER,
+        doctors: DoctorCatalog | None = None,
+        cancel_deadline: timedelta = DEFAULT_CANCEL_DEADLINE,
     ) -> None:
         self.repository = repository
         self.now_provider = now_provider
@@ -124,6 +195,8 @@ class BookingService:
         self.notification_timeout_seconds = notification_timeout_seconds
         self.max_days_ahead = max_days_ahead
         self.max_upcoming_per_owner = max_upcoming_per_owner
+        self.doctors = doctors
+        self.cancel_deadline = cancel_deadline
 
     def _booking_span(self, operation: str) -> Any:
         if self.telemetry is None:
@@ -159,6 +232,81 @@ class BookingService:
     ) -> CreatedBooking:
         """Book, then notify once; the notification outcome never changes the booking outcome."""
         appointment = await self.create(customer_name, starts_at, owner_id=owner_id)
+        notification = await notify_appointment_created(
+            self.notifier,
+            appointment,
+            timeout_seconds=self.notification_timeout_seconds,
+        )
+        return CreatedBooking(appointment=appointment, notification=notification)
+
+    async def _ensure_patient_free(
+        self,
+        owner_id: str,
+        specialty_id: UUID,
+        start: datetime,
+        end: datetime,
+        exclude_id: UUID | None = None,
+    ) -> None:
+        if await self.repository.owner_has_visit_between(owner_id, start, end, exclude_id):
+            raise PatientTimeConflict("You already have another visit at this time")
+        day_start, day_end = local_day_bounds(start.astimezone(BOOKING_TIMEZONE).date())
+        if await self.repository.owner_has_specialty_visit_between(
+            owner_id, specialty_id, day_start, day_end, exclude_id
+        ):
+            raise SpecialtyDailyLimitReached(
+                "You already have a visit in this specialty on that day"
+            )
+
+    async def book_visit(
+        self,
+        *,
+        owner_id: str,
+        patient: Patient,
+        doctor_id: UUID,
+        starts_at: datetime,
+        reason: str | None,
+    ) -> CreatedBooking:
+        """Book one of a doctor's slots for a patient, then notify once."""
+        if self.doctors is None:
+            raise RuntimeError("Booking a visit needs the doctor catalog")
+        with self._booking_span("create"):
+            now = self.now_provider()
+            start = normalize_visit_start(starts_at, now, self.max_days_ahead)
+            found = await self.doctors.get_doctor(doctor_id)
+            if found is None or not (found[0].is_active and found[1].is_active):
+                raise DoctorNotFound("Doctor was not found")
+            doctor, specialty = found
+            schedule = (await self.doctors.working_hours([doctor.id]))[doctor.id]
+            hours = [
+                WorkingHours(row.weekday, row.start_minute, row.end_minute) for row in schedule
+            ]
+            local_start = start.astimezone(BOOKING_TIMEZONE)
+            if local_start not in slot_starts(local_start.date(), hours, doctor.slot_minutes):
+                raise InvalidSlot("starts_at is not one of this doctor's slots")
+            end = start + timedelta(minutes=doctor.slot_minutes)
+
+            # Before the locks, so injected latency never holds them.
+            await self.fault_injector.before_create()
+            await self._ensure_below_owner_limit(owner_id, now)
+            # Time off and overlaps are read under the doctor's lock: adding time off takes it
+            # too, and an overlapping slot (after the hours change) cannot be booked at once.
+            await self.repository.lock_doctor(doctor.id)
+            if await self.doctors.time_off_between(doctor.id, start, end):
+                raise DoctorUnavailable("The doctor is off at this time")
+            if await self.repository.doctor_busy(doctor.id, start, end):
+                raise SlotAlreadyBooked("This slot already has an active booking")
+            await self._ensure_patient_free(owner_id, specialty.id, start, end)
+            appointment = await self.repository.create_visit(
+                customer_name=patient.full_name,
+                owner_id=owner_id,
+                doctor_id=doctor.id,
+                patient_id=patient.id,
+                starts_at=start,
+                ends_at=end,
+                reason=reason,
+            )
+            await self.repository.refresh(appointment)
+            await self.repository.commit()
         notification = await notify_appointment_created(
             self.notifier,
             appointment,
@@ -203,6 +351,13 @@ class BookingService:
             _require_owner(appointment, caller_id, "delete")
             if appointment.is_deleted:
                 return appointment
+            # The trash only takes closed visits: deleting a booked one would free its slot
+            # without a cancellation, past the cancellation deadline too.
+            if is_clinic_visit(appointment) and appointment.status in (
+                AppointmentStatus.BOOKED.value,
+                AppointmentStatus.CHECKED_IN.value,
+            ):
+                raise InvalidTransition("Cancel the visit before moving it to the trash")
 
             appointment.is_deleted = True
             appointment.deleted_at = self.now_provider().astimezone(UTC)
@@ -226,7 +381,9 @@ class BookingService:
                 # Restoring makes the booking active again, so it counts against the cap too.
                 await self._ensure_below_owner_limit(caller_id, now)
                 if await self.repository.is_slot_booked(
-                    appointment.starts_at, exclude_id=appointment.id
+                    appointment.starts_at,
+                    exclude_id=appointment.id,
+                    doctor_id=appointment.doctor_id,
                 ):
                     raise SlotAlreadyBooked("This slot already has an active booking")
 
@@ -238,15 +395,29 @@ class BookingService:
 
     async def cancel(self, appointment_id: UUID, caller_id: str) -> None:
         with self._booking_span("cancel"):
-            appointment = await self.repository.get(appointment_id, include_deleted=True)
+            appointment = await self.repository.get(
+                appointment_id, include_deleted=True, for_update=True
+            )
             if appointment is None or appointment.is_deleted:
                 raise AppointmentNotFound("Appointment was not found")
             _require_owner(appointment, caller_id, "cancel")
             if appointment.status == AppointmentStatus.CANCELLED.value:
                 return
 
+            now = self.now_provider().astimezone(UTC)
+            if is_clinic_visit(appointment):
+                if appointment.status != AppointmentStatus.BOOKED.value:
+                    raise InvalidTransition(
+                        f"A visit that is {appointment.status} can no longer be cancelled"
+                    )
+                if now > appointment.starts_at.astimezone(UTC) - self.cancel_deadline:
+                    minutes = int(self.cancel_deadline.total_seconds() // 60)
+                    raise CancellationClosed(
+                        f"A visit can be cancelled up to {minutes} minutes before it starts"
+                    )
             appointment.status = AppointmentStatus.CANCELLED.value
-            appointment.cancelled_at = self.now_provider().astimezone(UTC)
+            appointment.cancelled_at = now
+            appointment.cancelled_by = CancelledBy.PATIENT.value
             await self.repository.commit()
 
     async def available_slots(self, day: date) -> builtins.list[datetime]:
