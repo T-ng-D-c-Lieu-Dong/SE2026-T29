@@ -136,6 +136,7 @@ async def insert_visit(
     starts_at: datetime,
     status: AppointmentStatus = AppointmentStatus.BOOKED,
     reason: str | None = "Đau ngực khi gắng sức",
+    booked_minutes_ago: int | None = None,
 ) -> Appointment:
     """A visit at any time, past ones included, without the booking rules."""
     async with factory() as session:
@@ -150,6 +151,10 @@ async def insert_visit(
             booking_code=uuid.uuid4().hex[:8].upper(),
             status=status.value,
         )
+        if booked_minutes_ago is not None:
+            appointment.created_at = datetime.now(BOOKING_TIMEZONE) - timedelta(
+                minutes=booked_minutes_ago
+            )
         session.add(appointment)
         await session.commit()
         return appointment

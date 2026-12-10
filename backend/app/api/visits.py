@@ -18,6 +18,7 @@ from app.ownership import account_owner_id
 from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
 from app.schemas.visits import VisitCreate, VisitCreated, VisitDoctor, VisitList, VisitRead
 from app.services import BookingFaultInjector, BookingService
+from app.services.booking import cancellable_until
 from app.services.notifications import BookingNotifier
 from app.telemetry import TelemetryRuntime
 
@@ -40,6 +41,7 @@ def visit_service(
         max_upcoming_per_owner=settings.max_upcoming_per_owner,
         doctors=ClinicRepository(session),
         cancel_deadline=timedelta(minutes=settings.cancel_deadline_minutes),
+        cancel_grace=timedelta(minutes=settings.cancel_grace_minutes),
     )
 
 
@@ -55,9 +57,18 @@ def visit_doctor(doctor: Doctor, specialty: Specialty) -> VisitDoctor:
 
 
 def visit_read(appointment: Appointment, doctor: Doctor, specialty: Specialty) -> VisitRead:
-    deadline = appointment.starts_at - timedelta(minutes=get_settings().cancel_deadline_minutes)
+    settings = get_settings()
+    deadline = cancellable_until(
+        appointment.starts_at,
+        appointment.created_at,
+        timedelta(minutes=settings.cancel_deadline_minutes),
+        timedelta(minutes=settings.cancel_grace_minutes),
+    )
+    now = datetime.now(UTC)
     cancellable = (
-        appointment.status == AppointmentStatus.BOOKED.value and datetime.now(UTC) <= deadline
+        appointment.status == AppointmentStatus.BOOKED.value
+        and now <= deadline
+        and now < appointment.starts_at
     )
     return VisitRead(
         id=appointment.id,
