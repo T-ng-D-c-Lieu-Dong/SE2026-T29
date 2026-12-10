@@ -73,11 +73,21 @@ test('queries slots, creates and cancels only its own booking', async () => {
   assert.deepEqual(run.calls.map((call) => call.method), ['GET', 'POST', 'DELETE']);
   assert.equal(run.calls[0].url, 'http://demo:8000/api/slots?date=2099-11-02');
   assert.deepEqual(JSON.parse(run.calls[1].body), { customer_name: 'k6-1-0', ...slot });
+  assert.equal(run.calls[1].params.headers['X-User-Id'], 'k6-vu-1-0');
   assert.equal(run.calls[2].url, `http://demo:8000/api/appointments/${id}`);
+  assert.equal(run.calls[2].params.headers['X-User-Id'], 'k6-vu-1-0');
   assert.equal(run.calls[2].params.tags.name, 'DELETE /api/appointments/:id');
   assert.ok(run.checks.every((check) => check.ok));
   assert.deepEqual(run.metrics.bookings_completed, [0, 1]);
   assert.deepEqual(run.metrics.http_server_errors, [false, false, false]);
+});
+
+test('429 rate-limited response is tracked separately from 5xx errors', async () => {
+  const run = await loadBooking([response(200, [slot]), response(429, { detail: 'Too Many Requests' })]);
+  run.script.createAndCancelBooking();
+  assert.deepEqual(run.metrics.rate_limited_requests, [0, 1]);
+  assert.deepEqual(run.metrics.http_server_errors, [false, false]);
+  assert.deepEqual(run.metrics.bookings_completed, [0]);
 });
 
 test('409 is an expected conflict and never triggers cancellation', async () => {
