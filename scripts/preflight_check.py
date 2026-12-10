@@ -53,10 +53,17 @@ def run_preflight(
     state_dir: Path | str = "deploy",
     manifest_path: Path | str | None = None,
     require_tools: tuple[str, ...] = ("python3",),
+    target: str = "compose",
+    repo_root: Path | str | None = None,
 ) -> PreflightReport:
     """Execute pre-release readiness checks and return a structured report."""
     checks: list[PreflightCheckItem] = []
     resolved_state = Path(state_dir).resolve()
+    resolved_root = (
+        Path(repo_root).resolve()
+        if repo_root is not None
+        else Path(__file__).resolve().parents[1]
+    )
 
     # 1. State directory writable check
     if resolved_state.exists() and os.access(resolved_state, os.W_OK):
@@ -120,6 +127,37 @@ def run_preflight(
                 PreflightCheckItem(f"tool:{tool}", False, f"Required tool '{tool}' not found")
             )
 
+    # 5. EKS GitOps checks (when target == "eks")
+    if target == "eks":
+        gitops_wf = resolved_root / ".github" / "workflows" / "ecr-gitops.yml"
+        if gitops_wf.is_file():
+            checks.append(
+                PreflightCheckItem(
+                    "gitops_workflow", True, f"Found ECR GitOps workflow: {gitops_wf.name}"
+                )
+            )
+        else:
+            checks.append(
+                PreflightCheckItem(
+                    "gitops_workflow", False, f"Missing ECR GitOps workflow: {gitops_wf}"
+                )
+            )
+        for eks_tool in ("aws", "kubectl"):
+            found = shutil.which(eks_tool)
+            if found:
+                checks.append(
+                    PreflightCheckItem(f"eks_tool:{eks_tool}", True, f"Available at {found}")
+                )
+            else:
+                checks.append(
+                    PreflightCheckItem(
+                        f"eks_tool:{eks_tool}",
+                        False,
+                        f"Optional EKS tool '{eks_tool}' not found in PATH",
+                        severity="warn",
+                    )
+                )
+
     ready = all(c.passed or c.severity == "warn" for c in checks)
     return PreflightReport(ready=ready, checks=checks)
 
@@ -132,10 +170,20 @@ def main() -> None:
         help="Deployment state directory",
     )
     parser.add_argument("--manifest", help="Optional release manifest JSON path to validate")
+    parser.add_argument(
+        "--target",
+        choices=("compose", "eks"),
+        default="compose",
+        help="Deployment target profile (compose or eks)",
+    )
     parser.add_argument("--json", action="store_true", help="Output report as JSON")
     args = parser.parse_args()
 
-    report = run_preflight(state_dir=args.state_dir, manifest_path=args.manifest)
+    report = run_preflight(
+        state_dir=args.state_dir,
+        manifest_path=args.manifest,
+        target=args.target,
+    )
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:

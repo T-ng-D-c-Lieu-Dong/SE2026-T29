@@ -62,3 +62,15 @@ def test_preflight_cli_json_and_exit_code(tmp_path: Path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc_info:
         main()
     assert exc_info.value.code == 1
+
+
+def test_preflight_eks_target_checks_gitops_workflow(tmp_path: Path):
+    report = run_preflight(state_dir=tmp_path, target="eks")
+    assert report.ready is True
+    names = {item.name for item in report.checks}
+    assert {"gitops_workflow", "eks_tool:aws", "eks_tool:kubectl"}.issubset(names)
+
+    missing_root_report = run_preflight(state_dir=tmp_path, target="eks", repo_root=tmp_path)
+    assert missing_root_report.ready is False
+    wf_check = next(c for c in missing_root_report.checks if c.name == "gitops_workflow")
+    assert wf_check.passed is False
