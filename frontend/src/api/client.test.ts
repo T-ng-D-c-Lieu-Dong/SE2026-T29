@@ -7,8 +7,8 @@ import {
   NetworkError,
   RateLimitError,
   RETRY_DELAYS_MS,
+  UnauthorizedError,
 } from "./client";
-import { browserUserId } from "./identity";
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -38,12 +38,83 @@ describe("apiFetch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("maps HTTP 409 to ConflictError with the server detail", async () => {
+  it("maps a 409 without a code to ConflictError: the slot was taken", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ detail: "slot taken" }, 409)));
 
-    await expect(apiFetch("/api/appointments", { method: "POST" })).rejects.toBeInstanceOf(
-      ConflictError,
+    const error = await apiFetch("/api/visits", { method: "POST" }).catch(
+      (reason: unknown) => reason,
     );
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ApiError).message).toBe("Giờ khám này vừa có người đặt. Hãy chọn giờ khác.");
+  });
+
+  it("explains the other 409s by their code and keeps the code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: "You already have a visit in this specialty on that day",
+            code: "specialty_daily_limit",
+          },
+          409,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/visits", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).not.toBeInstanceOf(ConflictError);
+    expect((error as ApiError).code).toBe("specialty_daily_limit");
+    expect((error as ApiError).message).toBe(
+      "Mỗi ngày bạn chỉ đặt được một lịch cho mỗi chuyên khoa.",
+    );
+  });
+
+  it("maps 401 to UnauthorizedError and says when the password was wrong", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: "Email or password is incorrect" }, 401))
+        .mockResolvedValueOnce(jsonResponse({ detail: "Sign in required" }, 401)),
+    );
+
+    const login = await apiFetch("/api/auth/login", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+    const me = await apiFetch("/api/auth/me").catch((reason: unknown) => reason);
+
+    expect(login).toBeInstanceOf(UnauthorizedError);
+    expect((login as ApiError).message).toBe("Email hoặc mật khẩu không đúng.");
+    expect((me as ApiError).message).toBe("Bạn cần đăng nhập để tiếp tục.");
+  });
+
+  it("names the fields a 422 rejected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: [
+              { type: "string_too_short", loc: ["body", "password"], msg: "too short" },
+              { type: "string_pattern_mismatch", loc: ["body", "phone"], msg: "bad" },
+            ],
+          },
+          422,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/auth/register", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect((error as ApiError).message).toBe("Thông tin chưa hợp lệ: password, phone.");
   });
 
   it("maps a 409 with code booking_limit_reached to BookingLimitError, not a slot conflict", async () => {
@@ -83,7 +154,9 @@ describe("apiFetch", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await apiFetch("/api/slots?date=2026-12-12").catch((reason: unknown) => reason);
+    const error = await apiFetch("/api/doctors/abc/slots?date=2026-12-12").catch(
+      (reason: unknown) => reason,
+    );
 
     expect(error).toBeInstanceOf(RateLimitError);
     expect((error as ApiError).message).toBe(
@@ -92,24 +165,15 @@ describe("apiFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("sends the browser's identity, which the API uses to scope appointments", async () => {
+  it("sends the session cookie and no identity header of its own", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await apiFetch("/api/appointments");
+    await apiFetch("/api/visits");
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(new Headers(init.headers).get("X-User-Id")).toBe(browserUserId());
-  });
-
-  it("keeps an identity the caller sets explicitly", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await apiFetch("/api/appointments", { headers: { "X-User-Id": "e2e-user" } });
-
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(new Headers(init.headers).get("X-User-Id")).toBe("e2e-user");
+    expect(init.credentials).toBe("same-origin");
+    expect(new Headers(init.headers).has("X-User-Id")).toBe(false);
   });
 
   it("exposes the trace id from the traceparent response header", async () => {

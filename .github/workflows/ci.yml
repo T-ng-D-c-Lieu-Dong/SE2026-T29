@@ -154,7 +154,10 @@ jobs:
       BOOKING_RELEASE: e2e
       BOOKING_COMMIT_SHA: ${{ github.sha }}
       E2E_BASE_URL: http://localhost:8080
-      E2E_USER_ID: ci-e2e-${{ github.run_id }}
+      E2E_RUN_ID: ci${{ github.run_id }}-${{ github.run_attempt }}
+      # Only valid on this runner's throwaway stack.
+      E2E_ADMIN_EMAIL: e2e-admin@example.test
+      E2E_ADMIN_PASSWORD: ci-admin-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -178,6 +181,12 @@ jobs:
         run: |
           docker compose up -d --build --wait --wait-timeout 240
           docker compose ps -a
+
+      - name: Create the admin account the E2E setup signs in with
+        run: |
+          docker compose exec -T -e BOOKING_NEW_USER_PASSWORD="$E2E_ADMIN_PASSWORD" backend \
+            python -m app.cli create-staff --role admin \
+            --email "$E2E_ADMIN_EMAIL" --full-name "E2E Admin"
 
       - name: Run Playwright E2E suite
         working-directory: ./frontend

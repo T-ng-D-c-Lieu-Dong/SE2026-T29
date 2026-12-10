@@ -63,6 +63,9 @@ services:
       BOOKING_FAULT_RATE: ${BOOKING_FAULT_RATE:-1.0}
       BOOKING_FAULT_UNTIL: ${BOOKING_FAULT_UNTIL:-}
       BOOKING_FAULT_LATENCY_SECONDS: ${BOOKING_FAULT_LATENCY_SECONDS:-3}
+      # The site is served over plain HTTP here, where browsers drop a Secure cookie and
+      # nobody could sign in. Set true once it is behind HTTPS.
+      BOOKING_SESSION_COOKIE_SECURE: ${BOOKING_SESSION_COOKIE_SECURE:-false}
     # No published port: the API is reachable only through the web proxy below.
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health/ready || exit 1"]

@@ -75,7 +75,9 @@ p {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -330,7 +332,9 @@ h2 {
   color: var(--muted);
 }
 
-.field input {
+.field input,
+.field select,
+.field textarea {
   width: 100%;
   min-height: 46px;
   padding: 0 14px;
@@ -346,22 +350,28 @@ h2 {
     box-shadow 150ms ease;
 }
 
-.field input::placeholder {
+.field input::placeholder,
+.field textarea::placeholder {
   color: #7d8c98;
 }
 
-.field input:hover {
+.field input:hover,
+.field select:hover,
+.field textarea:hover {
   border-color: #b5c1ca;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
   outline: none;
   border-color: var(--brand-500);
   background: var(--surface);
   box-shadow: var(--ring);
 }
 
-.field--inline input {
+.field--inline input,
+.field--inline select {
   min-height: 42px;
   padding: 0 10px 0 12px;
   font-weight: 600;
@@ -1257,6 +1267,229 @@ h2 {
     opacity: 0;
     transform: translateY(8px) scale(0.97);
   }
+}
+
+/* ---------- Clinic ---------- */
+
+.hero__account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.account-chip {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(4, 30, 28, 0.32);
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.account-chip strong {
+  font-size: 13.5px;
+}
+
+.button--on-dark {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.button--on-dark:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.layout--narrow {
+  grid-template-columns: minmax(0, 520px);
+  justify-content: center;
+}
+
+.layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.loading--page {
+  margin: 64px auto;
+  justify-content: center;
+}
+
+.stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+}
+
+/* Date and time inputs are wider than a grid cell by default; let them shrink to it. */
+.field-row .field,
+.field-row input {
+  min-width: 0;
+}
+
+.field select {
+  min-height: 46px;
+  cursor: pointer;
+}
+
+.field textarea {
+  min-height: 84px;
+  padding: 10px 14px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.form-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tabs__tab {
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabs__tab[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--brand-800);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.doctor-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doctor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.doctor-card:hover {
+  border-color: var(--brand-400);
+}
+
+.doctor-card[aria-pressed="true"] {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  box-shadow: var(--ring);
+}
+
+.doctor-card__name {
+  font-weight: 700;
+}
+
+.doctor-card__meta,
+.slot-summary__meta {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.booking-code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--brand-50);
+  color: var(--brand-800);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.cell-reason {
+  display: block;
+  max-width: 36ch;
+  white-space: normal;
+}
+
+.row-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.badge--checked_in {
+  background: #fff7e6;
+  box-shadow: inset 0 0 0 1px #fde3a7;
+  color: #8a5300;
+}
+
+.badge--completed {
+  background: var(--success-50);
+  box-shadow: inset 0 0 0 1px var(--success-200);
+  color: var(--success-800);
+}
+
+.badge--no_show {
+  background: var(--danger-50);
+  box-shadow: inset 0 0 0 1px var(--danger-200);
+  color: var(--danger-800);
+}
+
+.doctor-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doctor-roster li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.doctor-roster li.is-inactive {
+  opacity: 0.6;
 }
 
 /* ---------- Responsive ---------- */

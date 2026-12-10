@@ -1,0 +1,166 @@
+import { useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { advanceVisit, fetchDoctors, fetchStaffVisits } from "../api/clinic";
+import type { VisitStep } from "../api/clinic";
+import { describeError, type ErrorDescription } from "../api/client";
+import { ErrorBanner, StatusBanner } from "../components/Banners";
+import { DayVisits } from "../components/DayVisits";
+import { ClipboardListIcon, RefreshIcon } from "../components/Icons";
+import { PageFrame } from "../components/PageFrame";
+import { doctorLabel } from "../labels";
+import { formatTime, todayInBookingZone } from "../time";
+import type { Account, StaffVisit } from "../types";
+
+const DONE_MESSAGES: Record<VisitStep, string> = {
+  "check-in": "Đã check-in",
+  "no-show": "Đã đánh dấu vắng",
+  complete: "Đã ghi nhận khám xong",
+};
+
+/** Reception (and administrators) see every doctor's day; a doctor sees their own. */
+export function StaffDayPage({ account }: { account: Account }): ReactNode {
+  const view = account.role === "doctor" ? "doctor" : "reception";
+  const queryClient = useQueryClient();
+  const [date, setDate] = useState(() => todayInBookingZone());
+  const [doctorId, setDoctorId] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorDescription | null>(null);
+
+  const visitsQuery = useQuery({
+    queryKey: ["staff-visits", date, doctorId],
+    queryFn: () => fetchStaffVisits(date, doctorId || undefined),
+    refetchInterval: 30_000,
+  });
+
+  const stepMutation = useMutation({
+    mutationFn: ({ visit, step }: { visit: StaffVisit; step: VisitStep }) =>
+      advanceVisit(visit.id, step),
+    onSuccess: (visit, { step }) => {
+      setError(null);
+      setNotice(
+        `${DONE_MESSAGES[step]}: ${visit.patient?.full_name ?? "bệnh nhân"} lúc ${formatTime(visit.starts_at)}.`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["staff-visits"] });
+    },
+    onError: (mutationError: unknown) => {
+      setNotice(null);
+      setError(describeError(mutationError));
+      void queryClient.invalidateQueries({ queryKey: ["staff-visits"] });
+    },
+  });
+
+  const waiting = visitsQuery.data?.filter((visit) => visit.status === "checked_in").length ?? 0;
+  const title =
+    view === "doctor" && account.doctor
+      ? `Lịch khám của ${account.doctor.full_name}`
+      : "Lịch khám trong ngày";
+  const subtitle =
+    view === "doctor"
+      ? "Bệnh nhân đã check-in đang chờ khám. Bấm “Đã khám” khi xong lượt."
+      : "Check-in khi bệnh nhân đến quầy; đánh dấu vắng khi đã quá giờ hẹn.";
+
+  return (
+    <PageFrame title={title} subtitle={subtitle} account={account}>
+      <main className="container layout layout--single">
+        <section className="panel" aria-labelledby="day-heading">
+          <div className="panel__header">
+            <div className="panel__title">
+              <span className="panel__icon" aria-hidden="true">
+                <ClipboardListIcon />
+              </span>
+              <div>
+                <h2 id="day-heading">
+                  {view === "doctor" ? "Bệnh nhân trong ngày" : "Danh sách lịch"}
+                </h2>
+                <p className="panel__subtitle">
+                  {visitsQuery.data
+                    ? `${visitsQuery.data.length} lịch · ${waiting} đang chờ khám`
+                    : " "}
+                </p>
+              </div>
+            </div>
+            <div className="toolbar">
+              <label className="field field--inline">
+                <span>Ngày</span>
+                <input
+                  type="date"
+                  name="day"
+                  value={date}
+                  onChange={(event) => {
+                    setDate(event.target.value);
+                    setNotice(null);
+                    setError(null);
+                  }}
+                />
+              </label>
+              {view === "reception" ? (
+                <DoctorFilter value={doctorId} onChange={setDoctorId} />
+              ) : null}
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                onClick={() => {
+                  void visitsQuery.refetch();
+                }}
+              >
+                <RefreshIcon />
+                Tải lại
+              </button>
+            </div>
+          </div>
+
+          <div className="feedback">
+            {notice ? <StatusBanner message={notice} /> : null}
+            {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
+          </div>
+
+          <DayVisits
+            view={view}
+            visits={visitsQuery.data}
+            isLoading={visitsQuery.isPending}
+            error={visitsQuery.error ? describeError(visitsQuery.error) : null}
+            pendingId={stepMutation.isPending ? (stepMutation.variables?.visit.id ?? null) : null}
+            onStep={(visit, step) => {
+              setNotice(null);
+              setError(null);
+              stepMutation.mutate({ visit, step });
+            }}
+            onRetry={() => {
+              void visitsQuery.refetch();
+            }}
+          />
+        </section>
+      </main>
+    </PageFrame>
+  );
+}
+
+function DoctorFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (doctorId: string) => void;
+}): ReactNode {
+  const doctorsQuery = useQuery({ queryKey: ["doctors", "all"], queryFn: () => fetchDoctors() });
+
+  return (
+    <label className="field field--inline">
+      <span>Bác sĩ</span>
+      <select
+        name="doctor"
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        <option value="">Tất cả bác sĩ</option>
+        {doctorsQuery.data?.map((doctor) => (
+          <option key={doctor.id} value={doctor.id}>
+            {doctorLabel(doctor)} — {doctor.specialty.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

@@ -35,7 +35,7 @@ export function SlotList({
   if (isLoading) {
     return (
       <p className="loading" role="status">
-        Đang tải slot trống…
+        Đang tải giờ khám…
       </p>
     );
   }
@@ -50,14 +50,14 @@ export function SlotList({
         <span className="empty__icon" aria-hidden="true">
           <CalendarIcon />
         </span>
-        <p className="empty__title">Không còn slot trống cho ngày này.</p>
-        <p className="empty__hint">Hãy thử chọn một ngày khác.</p>
+        <p className="empty__title">Bác sĩ không còn giờ trống trong ngày này.</p>
+        <p className="empty__hint">Hãy chọn ngày khác hoặc bác sĩ khác.</p>
       </div>
     );
   }
 
   return (
-    <ul className="slot-groups" aria-label="Slot trống">
+    <ul className="slot-groups" aria-label="Giờ khám trống">
       {groupSlotsByPeriod(slots).map((period) => (
         <li key={period.id} className={`slot-group slot-group--${period.id}`}>
           <div className="slot-group__header">
@@ -67,7 +67,7 @@ export function SlotList({
             <h3 className="slot-group__title" id={`slot-period-${period.id}`}>
               {period.label}
             </h3>
-            <span className="slot-group__count">{period.slots.length} slot</span>
+            <span className="slot-group__count">{period.slots.length} giờ trống</span>
           </div>
           <ul className="slot-grid" aria-labelledby={`slot-period-${period.id}`}>
             {period.slots.map((slot) => {

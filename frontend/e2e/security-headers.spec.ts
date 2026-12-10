@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { dateInBookingZone, fillBookingForm, openDay, SECURITY_HEADERS, slotList } from "./helpers";
+import { readClinic } from "./clinic-state";
+import {
+  dateInBookingZone,
+  openDoctorDay,
+  registerPatient,
+  SECURITY_HEADERS,
+  slotList,
+} from "./helpers";
 
 test("mọi location của Nginx đều gửi header bảo mật, kể cả response lỗi", async ({ request }) => {
   const index = await request.get("/");
@@ -40,10 +47,11 @@ test("UI chạy dưới CSP mà không bị chặn tài nguyên nào", async ({ 
     });
   });
 
-  await openDay(page, dateInBookingZone(12));
+  await registerPatient(page, "E2E CSP");
   await expect(page.getByTestId("version-footer")).toContainText("Release");
+  await openDoctorDay(page, readClinic(), dateInBookingZone(12));
   await slotList(page).getByRole("button").first().click();
-  await fillBookingForm(page, "E2E CSP");
+  await page.getByLabel("Lý do khám (không bắt buộc)").fill("E2E CSP");
 
   const violations = await page.evaluate(
     () => (window as unknown as { cspViolations: string[] }).cspViolations,

@@ -1,17 +1,18 @@
-import { browserUserId, USER_ID_HEADER } from "./identity";
-
 const REQUEST_TIMEOUT_MS = 10_000;
 export const RETRY_DELAYS_MS = [300, 900] as const;
 
 export interface ApiErrorInit {
   status: number;
   detail?: string;
+  /** Machine-readable reason, for errors that share a status with another one. */
+  code?: string;
   traceId?: string;
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly detail?: string;
+  readonly code?: string;
   readonly traceId?: string;
 
   constructor(message: string, init: ApiErrorInit) {
@@ -19,14 +20,28 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = init.status;
     this.detail = init.detail;
+    this.code = init.code;
     this.traceId = init.traceId;
   }
 }
 
+/** The slot was taken by someone else; the only 409 without a code. */
 export class ConflictError extends ApiError {
   constructor(traceId?: string) {
-    super("Slot đã có người đặt", { status: 409, detail: "slot_already_booked", traceId });
+    super("Giờ khám này vừa có người đặt. Hãy chọn giờ khác.", {
+      status: 409,
+      detail: "slot_already_booked",
+      traceId,
+    });
     this.name = "ConflictError";
+  }
+}
+
+/** No session, or it has ended. */
+export class UnauthorizedError extends ApiError {
+  constructor(message: string, traceId?: string) {
+    super(message, { status: 401, detail: "unauthorized", traceId });
+    this.name = "UnauthorizedError";
   }
 }
 
@@ -51,6 +66,19 @@ export class RateLimitError extends ApiError {
     this.name = "RateLimitError";
   }
 }
+
+// What the API's other 409 codes mean for the person using the page.
+const CONFLICT_MESSAGES: Record<string, string> = {
+  patient_time_conflict: "Bạn đã có một lịch khám khác trùng giờ này.",
+  specialty_daily_limit: "Mỗi ngày bạn chỉ đặt được một lịch cho mỗi chuyên khoa.",
+  doctor_unavailable: "Bác sĩ nghỉ vào giờ này. Hãy chọn giờ khác.",
+  cancellation_closed: "Đã quá hạn huỷ lịch này. Vui lòng gọi phòng khám nếu không đến được.",
+  check_in_closed: "Lịch này đang ngoài khung giờ check-in.",
+  no_show_too_early: "Bệnh nhân vẫn có thể đến, chưa đánh dấu vắng được.",
+  invalid_status: "Trạng thái lịch đã thay đổi. Hãy tải lại danh sách.",
+  email_taken: "Email này đã được đăng ký.",
+  catalog_conflict: "Mã chuyên khoa hoặc tài khoản của bác sĩ này đã tồn tại.",
+};
 
 export class NetworkError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -96,6 +124,16 @@ interface ErrorBody {
   detail?: string;
   /** Machine-readable reason, for errors that share a status with another one. */
   code?: string;
+  /** Fields a 422 rejected. */
+  fields?: string[];
+}
+
+function invalidFields(detail: unknown[]): string[] {
+  return detail.flatMap((error) => {
+    const loc = (error as { loc?: unknown }).loc;
+    const field = Array.isArray(loc) ? loc[loc.length - 1] : undefined;
+    return typeof field === "string" ? [field] : [];
+  });
 }
 
 async function readErrorBody(response: Response): Promise<ErrorBody> {
@@ -107,6 +145,7 @@ async function readErrorBody(response: Response): Promise<ErrorBody> {
     const { detail, code } = body as { detail?: unknown; code?: unknown };
     return {
       ...(typeof detail === "string" ? { detail } : {}),
+      ...(Array.isArray(detail) ? { fields: invalidFields(detail) } : {}),
       ...(typeof code === "string" ? { code } : {}),
     };
   } catch {
@@ -138,15 +177,18 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
     let response: Response;
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
-    if (!headers.has(USER_ID_HEADER)) {
-      headers.set(USER_ID_HEADER, browserUserId());
-    }
     if (init.body !== undefined) {
       headers.set("Content-Type", "application/json");
     }
 
     try {
-      response = await fetch(path, { ...init, headers, signal: controller.signal });
+      // The session cookie (HttpOnly) goes along with every same-origin request.
+      response = await fetch(path, {
+        ...init,
+        headers,
+        credentials: "same-origin",
+        signal: controller.signal,
+      });
     } catch (error) {
       const timeout = timedOut;
       throw new NetworkError(
@@ -160,21 +202,44 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
     }
 
     if (!response.ok) {
-      const { detail, code } = await readErrorBody(response);
+      const { detail, code, fields } = await readErrorBody(response);
       const traceId = traceIdFrom(response);
+      if (response.status === 401) {
+        throw new UnauthorizedError(
+          detail === "Email or password is incorrect"
+            ? "Email hoặc mật khẩu không đúng."
+            : "Bạn cần đăng nhập để tiếp tục.",
+          traceId,
+        );
+      }
       if (response.status === 409) {
-        // The other 409: this identity already holds as many upcoming bookings as allowed.
-        throw code === "booking_limit_reached"
-          ? new BookingLimitError(traceId)
-          : new ConflictError(traceId);
+        if (code === undefined) {
+          throw new ConflictError(traceId);
+        }
+        if (code === "booking_limit_reached") {
+          throw new BookingLimitError(traceId);
+        }
+        throw new ApiError(CONFLICT_MESSAGES[code] ?? detail ?? "Yêu cầu bị từ chối.", {
+          status: 409,
+          code,
+          ...(detail === undefined ? {} : { detail }),
+          ...(traceId === undefined ? {} : { traceId }),
+        });
       }
       if (response.status === 429) {
         // Nginx limits requests per client address; retrying at once only extends the wait.
         throw new RateLimitError(traceId);
       }
+      if (response.status === 422 && fields !== undefined) {
+        throw new ApiError(`Thông tin chưa hợp lệ: ${fields.join(", ")}.`, {
+          status: 422,
+          ...(traceId === undefined ? {} : { traceId }),
+        });
+      }
       throw new ApiError(detail ?? `Máy chủ trả về lỗi ${response.status}`, {
         status: response.status,
         ...(detail === undefined ? {} : { detail }),
+        ...(code === undefined ? {} : { code }),
         ...(traceId === undefined ? {} : { traceId }),
       });
     }
