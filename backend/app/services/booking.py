@@ -54,10 +54,23 @@ SLOT_MINUTES = 30
 DEFAULT_MAX_DAYS_AHEAD = 365
 DEFAULT_MAX_UPCOMING_PER_OWNER = 5
 DEFAULT_CANCEL_DEADLINE = timedelta(minutes=120)
+DEFAULT_CANCEL_GRACE = timedelta(minutes=15)
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def cancellable_until(
+    starts_at: datetime, created_at: datetime, deadline: timedelta, grace: timedelta
+) -> datetime:
+    """The last moment a patient may still cancel a booked visit.
+
+    Normally ``deadline`` before the start. A visit booked later than that can still be cancelled
+    for ``grace`` after booking, so a slip of the finger is not final, but never once it started.
+    """
+    starts_at = starts_at.astimezone(UTC)
+    return max(starts_at - deadline, min(created_at.astimezone(UTC) + grace, starts_at))
 
 
 def normalize_start_time(
@@ -186,6 +199,7 @@ class BookingService:
         max_upcoming_per_owner: int = DEFAULT_MAX_UPCOMING_PER_OWNER,
         doctors: DoctorCatalog | None = None,
         cancel_deadline: timedelta = DEFAULT_CANCEL_DEADLINE,
+        cancel_grace: timedelta = DEFAULT_CANCEL_GRACE,
     ) -> None:
         self.repository = repository
         self.now_provider = now_provider
@@ -197,6 +211,7 @@ class BookingService:
         self.max_upcoming_per_owner = max_upcoming_per_owner
         self.doctors = doctors
         self.cancel_deadline = cancel_deadline
+        self.cancel_grace = cancel_grace
 
     def _booking_span(self, operation: str) -> Any:
         if self.telemetry is None:
@@ -410,10 +425,18 @@ class BookingService:
                     raise InvalidTransition(
                         f"A visit that is {appointment.status} can no longer be cancelled"
                     )
-                if now > appointment.starts_at.astimezone(UTC) - self.cancel_deadline:
-                    minutes = int(self.cancel_deadline.total_seconds() // 60)
+                last_moment = cancellable_until(
+                    appointment.starts_at,
+                    appointment.created_at,
+                    self.cancel_deadline,
+                    self.cancel_grace,
+                )
+                if now > last_moment or now >= appointment.starts_at.astimezone(UTC):
+                    before = int(self.cancel_deadline.total_seconds() // 60)
+                    grace = int(self.cancel_grace.total_seconds() // 60)
                     raise CancellationClosed(
-                        f"A visit can be cancelled up to {minutes} minutes before it starts"
+                        f"A visit can be cancelled up to {before} minutes before it starts, "
+                        f"or within {grace} minutes of booking it"
                     )
             appointment.status = AppointmentStatus.CANCELLED.value
             appointment.cancelled_at = now

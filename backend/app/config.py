@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     max_upcoming_per_owner: int = Field(default=5, ge=1, le=10_000)
     # A patient may cancel until this long before the visit; staff cancel through time off.
     cancel_deadline_minutes: int = Field(default=120, ge=0, le=7 * 24 * 60)
+    # ...or for this long after booking, while the visit has not started yet.
+    cancel_grace_minutes: int = Field(default=15, ge=0, le=24 * 60)
     # Reception can check a patient in from this long before the start time...
     check_in_opens_minutes: int = Field(default=120, ge=0, le=24 * 60)
     # ...until this long after it; from then on the visit can be marked as a no-show.

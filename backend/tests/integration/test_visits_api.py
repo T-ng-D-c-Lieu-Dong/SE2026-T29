@@ -186,7 +186,12 @@ async def test_cancelling_frees_the_slot_until_the_deadline(
     client, user, patient = await patient_client(make_client, test_session_factory)
     booked = (await client.post("/api/visits", json=visit(doctor, at(11)))).json()
     soon = await insert_visit(
-        test_session_factory, doctor=doctor, user=user, patient=patient, starts_at=now_plus(60)
+        test_session_factory,
+        doctor=doctor,
+        user=user,
+        patient=patient,
+        starts_at=now_plus(60),
+        booked_minutes_ago=30,
     )
     checked_in = await insert_visit(
         test_session_factory,
@@ -205,7 +210,10 @@ async def test_cancelling_frees_the_slot_until_the_deadline(
     assert cancelled.status_code == again.status_code == 204
     assert too_late.status_code == 409
     assert too_late.json() == {
-        "detail": "A visit can be cancelled up to 120 minutes before it starts",
+        "detail": (
+            "A visit can be cancelled up to 120 minutes before it starts, "
+            "or within 15 minutes of booking it"
+        ),
         "code": "cancellation_closed",
     }
     assert in_progress.status_code == 409
@@ -221,6 +229,41 @@ async def test_cancelling_frees_the_slot_until_the_deadline(
     # The slot is free again for anyone.
     other, _, _ = await patient_client(make_client, test_session_factory)
     assert (await other.post("/api/visits", json=visit(doctor, at(11)))).status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("booked_minutes_ago", "starts_in", "status_code"),
+    [
+        (5, 60, 204),  # booked late, still in the 15 minutes after booking
+        (20, 60, 409),  # booked late, the 15 minutes are over
+        (5, -1, 409),  # in the 15 minutes, but the visit has started
+    ],
+)
+async def test_a_visit_booked_late_can_be_cancelled_for_15_minutes(
+    make_client, test_session_factory, booked_minutes_ago, starts_in, status_code
+) -> None:
+    doctor = await add_doctor(test_session_factory, await add_specialty(test_session_factory))
+    client, user, patient = await patient_client(make_client, test_session_factory)
+    late = await insert_visit(
+        test_session_factory,
+        doctor=doctor,
+        user=user,
+        patient=patient,
+        starts_at=now_plus(starts_in),
+        booked_minutes_ago=booked_minutes_ago,
+    )
+    listed = (await client.get("/api/visits")).json()["items"][0]
+
+    response = await client.delete(f"/api/visits/{late.id}")
+
+    assert response.status_code == status_code, response.text
+    if status_code == 204:
+        # The page offers the cancellation until 15 minutes after booking.
+        until = datetime.fromisoformat(listed["cancellable_until"])
+        assert until == late.created_at + timedelta(minutes=15)
+    else:
+        assert listed["cancellable_until"] is None
+        assert response.json()["code"] == "cancellation_closed"
 
 
 async def test_visits_are_private_to_their_patient(make_client, test_session_factory) -> None:
