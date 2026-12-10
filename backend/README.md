@@ -67,6 +67,22 @@ hoặc năm 9999 (`starts_at`, `date` của `/api/slots`, khoảng `from`/`to` c
 thay vì `500`, ví dụ `{"detail":"date is outside the supported date range"}`.
 Xem [kiểm chứng ngày 03/12/2026](../docs/evidence/2026-12-03-backend-date-range.md).
 
+Chỉ đặt được lịch trong `BOOKING_MAX_DAYS_AHEAD` ngày tới (mặc định 365, từ 1 đến 3650).
+Lịch xa hơn nhận `422` (`starts_at must be at most 365 days ahead`), còn `/api/slots` trả
+danh sách rỗng cho những ngày ngoài khoảng này, như với ngày đã qua.
+
+Mỗi `X-User-Id` giữ tối đa `BOOKING_MAX_UPCOMING_PER_OWNER` lịch sắp tới (mặc định 5, từ 1 đến
+10000); lịch đã huỷ, đã xoá mềm hoặc đã tới giờ bắt đầu không tính. Đặt thêm, hoặc khôi phục lịch
+đã xoá mềm khi đã đủ, nhận `409` kèm mã riêng:
+
+```json
+{"detail":"One identity may hold at most 5 upcoming bookings","code":"booking_limit_reached"}
+```
+
+`409` vì trùng slot không có `code`. Trước khi đếm, service khoá định danh bằng advisory lock của
+PostgreSQL trong transaction, nên nhiều request song song của cùng định danh không cùng lọt qua
+giới hạn. Harness tải đặt nhiều lịch bằng một định danh cần tăng biến này.
+
 ## Fault injection cho reliability drill
 
 Fault injection mặc định tắt và chỉ áp dụng cho thao tác tạo booking, trước khi ghi dữ liệu:

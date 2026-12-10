@@ -12,6 +12,9 @@ from app.domain import SlotAlreadyBooked
 from app.models import Appointment, AppointmentStatus
 
 ACTIVE_SLOT_CONSTRAINT = "uq_appointments_active_starts_at"
+# The advisory lock (OWNER_BOOKINGS_LOCK, hashtext(owner_id)) serializes one owner's bookings. Two
+# owners whose hashes collide only wait for each other.
+OWNER_BOOKINGS_LOCK = 1001
 
 
 class AppointmentRepository:
@@ -22,13 +25,12 @@ class AppointmentRepository:
         self,
         customer_name: str,
         starts_at: datetime,
-        owner_id: str | None = None,
+        owner_id: str,
     ) -> Appointment:
-        effective_owner = owner_id or customer_name
         appointment = Appointment(
             customer_name=customer_name,
             starts_at=starts_at,
-            owner_id=effective_owner,
+            owner_id=owner_id,
         )
         self.session.add(appointment)
         try:
@@ -105,6 +107,28 @@ class AppointmentRepository:
         rows = await self.session.scalars(query)
         total = await self.session.scalar(count_query)
         return list(rows), int(total or 0)
+
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        """Count the owner's active bookings that start after ``after``.
+
+        Locks the owner for the rest of the transaction first, so concurrent requests from one
+        owner count one after another and cannot all pass the same limit. Commit or rollback
+        releases the lock.
+        """
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(OWNER_BOOKINGS_LOCK, func.hashtext(owner_id)))
+        )
+        count = await self.session.scalar(
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.owner_id == owner_id,
+                Appointment.status == AppointmentStatus.BOOKED.value,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at > after,
+            )
+        )
+        return int(count or 0)
 
     async def is_slot_booked(self, starts_at: datetime, exclude_id: UUID | None = None) -> bool:
         query = (

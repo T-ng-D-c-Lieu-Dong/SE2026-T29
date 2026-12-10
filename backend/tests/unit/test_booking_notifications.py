@@ -74,17 +74,24 @@ class FakeRepository:
         self.appointment: SimpleNamespace | None = None
         self.commits = 0
 
-    async def create(self, customer_name: str, starts_at: datetime) -> SimpleNamespace:
+    async def create(
+        self, customer_name: str, starts_at: datetime, owner_id: str
+    ) -> SimpleNamespace:
         self.calls.append("create")
         self.appointment = SimpleNamespace(
             id=uuid4(),
             customer_name=customer_name,
+            owner_id=owner_id,
             starts_at=starts_at,
             status=AppointmentStatus.BOOKED.value,
             created_at=NOW,
             cancelled_at=None,
         )
         return self.appointment
+
+    async def lock_and_count_upcoming(self, owner_id: str, after: datetime) -> int:
+        self.calls.append("count")
+        return 0
 
     async def refresh(self, appointment: SimpleNamespace) -> None:
         self.calls.append("refresh")
@@ -294,7 +301,7 @@ async def test_tc04_booking_is_committed_before_notifying_and_survives_every_out
     calls: list[str] = []
     service, repository, notifier = service_with(behaviour, calls)
 
-    created = await service.create_and_notify("Cuong", LOCAL_START)
+    created = await service.create_and_notify("Cuong", LOCAL_START, owner_id="owner-1")
 
     assert created.notification is expected
     assert created.appointment.status == AppointmentStatus.BOOKED.value
@@ -311,7 +318,7 @@ async def test_tc05_invalid_slot_is_rejected_and_nothing_is_sent() -> None:
     service, repository, notifier = service_with("ok", calls)
 
     with pytest.raises(InvalidSlot):
-        await service.create_and_notify("Cuong", LOCAL_START.replace(minute=15))
+        await service.create_and_notify("Cuong", LOCAL_START.replace(minute=15), owner_id="owner-1")
 
     assert notifier.events == []
     assert repository.commits == 0
@@ -328,7 +335,7 @@ async def test_tc06_injected_fault_fails_booking_and_nothing_is_sent() -> None:
     service, repository, notifier = service_with("ok", calls, fault_injector=injector)
 
     with pytest.raises(InjectedBookingFault):
-        await service.create_and_notify("Cuong", LOCAL_START)
+        await service.create_and_notify("Cuong", LOCAL_START, owner_id="owner-1")
 
     assert notifier.events == []
     assert repository.commits == 0
