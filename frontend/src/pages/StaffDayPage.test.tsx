@@ -36,7 +36,7 @@ describe("StaffDayPage for reception", () => {
     await user.click(within(row).getByRole("button", { name: /^Check-in/ }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Đã check-in: Trần Thị Lan lúc 09:20",
+      "Đã ghi nhận đến khám: Trần Thị Lan lúc 09:20",
     );
     expect(mocked.advanceVisit).toHaveBeenCalledWith("v-1", "check-in");
   });
@@ -72,6 +72,25 @@ describe("StaffDayPage for reception", () => {
 });
 
 describe("StaffDayPage for a doctor", () => {
+  it("checks in and marks no-shows on the doctor's own visits, with no reception", async () => {
+    mocked.fetchStaffVisits.mockResolvedValue([
+      staffVisit({ status: "booked", reason: "Tái khám" }),
+    ]);
+    mocked.advanceVisit.mockResolvedValue(staffVisit({ status: "checked_in" }));
+    const user = userEvent.setup();
+    renderWithClient(<StaffDayPage account={doctorAccount} />);
+
+    const row = (await screen.findAllByRole("row"))[1];
+    expect(within(row).getByRole("button", { name: /^Đánh dấu vắng/ })).toBeVisible();
+    expect(within(row).queryByRole("button", { name: /^Check-in/ })).toBeNull();
+    await user.click(within(row).getByRole("button", { name: /^Đã đến Trần Thị Lan/ }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Đã ghi nhận đến khám: Trần Thị Lan lúc 09:20",
+    );
+    expect(mocked.advanceVisit).toHaveBeenCalledWith("v-1", "check-in");
+  });
+
   it("shows reasons, no phone and lets the doctor finish a checked-in visit", async () => {
     mocked.fetchStaffVisits.mockResolvedValue([
       staffVisit({
@@ -93,7 +112,7 @@ describe("StaffDayPage for a doctor", () => {
     const rows = (await screen.findAllByRole("row")).slice(1);
     expect(rows[0]).toHaveTextContent("Đau ngực khi gắng sức");
     expect(rows[0]).not.toHaveTextContent("0912345678");
-    expect(within(rows[1]).queryByRole("button")).toBeNull();
+    expect(within(rows[0]).queryByRole("button", { name: /^Đã đến/ })).toBeNull();
     expect(screen.queryByLabelText("Bác sĩ")).toBeNull();
 
     await user.click(within(rows[0]).getByRole("button", { name: /^Đã khám xong/ }));

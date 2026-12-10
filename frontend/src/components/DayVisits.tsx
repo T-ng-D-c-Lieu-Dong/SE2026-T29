@@ -18,7 +18,7 @@ interface DayVisitsProps {
   onRetry: () => void;
 }
 
-/** The day's visits in time order, with the steps the signed-in role may take. */
+/** The day's visits in time order, with the steps staff take on them. */
 export function DayVisits({
   view,
   visits,
@@ -28,6 +28,8 @@ export function DayVisits({
   onStep,
   onRetry,
 }: DayVisitsProps): ReactNode {
+  // Reception checks patients in at the desk; a clinic without one lets the doctor do it.
+  const arrivedLabel = view === "doctor" ? "Đã đến" : "Check-in";
   if (isLoading) {
     return (
       <p className="loading" role="status">
@@ -104,18 +106,18 @@ export function DayVisits({
                   <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
                 </td>
                 <td className="table__actions">
-                  {view === "reception" && visit.status === "booked" ? (
+                  {visit.status === "booked" ? (
                     <div className="row-actions">
                       <button
                         type="button"
                         className="button button--sm button--ghost"
                         disabled={busy}
-                        aria-label={`Check-in ${patient?.full_name ?? ""} lúc ${formatTime(visit.starts_at)}`}
+                        aria-label={`${arrivedLabel} ${patient?.full_name ?? ""} lúc ${formatTime(visit.starts_at)}`}
                         onClick={() => {
                           onStep(visit, "check-in");
                         }}
                       >
-                        Check-in
+                        {arrivedLabel}
                       </button>
                       <button
                         type="button"

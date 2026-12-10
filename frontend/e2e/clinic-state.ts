@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** What global-setup.ts created for this run: a doctor open around the clock and staff accounts. */
+/** What global-setup.ts created for this run: a doctor open around the clock and its account. */
 export interface ClinicState {
   runId: string;
   specialty: { id: string; name: string };
   doctor: { id: string; label: string };
-  receptionist: { email: string; password: string };
   doctorUser: { email: string; password: string };
 }
 

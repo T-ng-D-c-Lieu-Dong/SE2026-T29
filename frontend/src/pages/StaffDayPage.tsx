@@ -12,7 +12,7 @@ import { formatTime, todayInBookingZone } from "../time";
 import type { Account, StaffVisit } from "../types";
 
 const DONE_MESSAGES: Record<VisitStep, string> = {
-  "check-in": "Đã check-in",
+  "check-in": "Đã ghi nhận đến khám",
   "no-show": "Đã đánh dấu vắng",
   complete: "Đã ghi nhận khám xong",
 };
@@ -56,7 +56,7 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
       : "Lịch khám trong ngày";
   const subtitle =
     view === "doctor"
-      ? "Bệnh nhân đã check-in đang chờ khám. Bấm “Đã khám” khi xong lượt."
+      ? "Bấm “Đã đến” khi bệnh nhân vào khám và “Đã khám” khi xong lượt. Quá giờ hẹn mà bệnh nhân không đến thì bấm “Vắng”."
       : "Check-in khi bệnh nhân đến quầy; đánh dấu vắng khi đã quá giờ hẹn.";
 
   return (

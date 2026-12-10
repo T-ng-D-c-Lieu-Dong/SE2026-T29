@@ -18,8 +18,8 @@ async function expectOk(response: { ok(): boolean; status(): number; text(): Pro
 
 /**
  * Creates this run's doctor, open around the clock so the tests never depend on the hour they
- * run at, and a receptionist and a doctor account. Names carry the run id, so runs never share
- * data on a database that is kept between runs.
+ * run at, and the doctor's account; no receptionist, the doctor checks patients in. Names carry
+ * the run id, so runs never share data on a database that is kept between runs.
  */
 export default async function globalSetup(config: FullConfig): Promise<void> {
   const baseURL = config.projects[0]?.use.baseURL;
@@ -47,14 +47,10 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     await expectOk(doctor);
     const doctorBody = (await doctor.json()) as { id: string; full_name: string };
 
-    const password = randomBytes(12).toString("base64url");
-    const receptionist = { email: `e2e-reception-${runId}@example.test`, password };
-    const doctorUser = { email: `e2e-doctor-${runId}@example.test`, password };
-    await expectOk(
-      await admin.post("/api/admin/staff", {
-        data: { ...receptionist, full_name: `Lễ tân E2E ${runId}`, role: "receptionist" },
-      }),
-    );
+    const doctorUser = {
+      email: `e2e-doctor-${runId}@example.test`,
+      password: randomBytes(12).toString("base64url"),
+    };
     await expectOk(
       await admin.post("/api/admin/staff", {
         data: {
@@ -70,7 +66,6 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
       runId,
       specialty: { id: specialtyBody.id, name: specialtyBody.name },
       doctor: { id: doctorBody.id, label: `BS ${doctorBody.full_name}` },
-      receptionist,
       doctorUser,
     };
     mkdirSync(dirname(CLINIC_STATE_FILE), { recursive: true });

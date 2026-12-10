@@ -35,4 +35,7 @@ test("Nginx trả 429 dạng JSON khi một địa chỉ gửi dồn request API
   await expect
     .poll(async () => (await request.get("/api/version")).status(), { timeout: 5_000 })
     .toBe(200);
+  // One request through is not a refilled budget: wait until all 40 are back (2 s), so an E2E
+  // run or smoke test that starts right after this one does not inherit the flood.
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
 });

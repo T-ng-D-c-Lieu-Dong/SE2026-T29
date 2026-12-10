@@ -26,7 +26,7 @@ test("sai mật khẩu thì ở lại trang đăng nhập; đăng xuất thì ph
 }) => {
   const clinic = readClinic();
   await page.goto("/");
-  await page.getByLabel("Email").fill(clinic.receptionist.email);
+  await page.getByLabel("Email").fill(clinic.doctorUser.email);
   await page.getByLabel("Mật khẩu").fill("not-the-password");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
   await expect(page.getByRole("alert")).toContainText("Email hoặc mật khẩu không đúng.");
