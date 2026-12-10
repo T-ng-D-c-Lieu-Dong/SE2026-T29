@@ -14,7 +14,7 @@
   * Chỉ ra các cam kết cốt lõi: Cam kết p95 $< 500\text{ ms}$, phát hiện lỗi $< 3\text{ phút}$, rollback $< 5\text{ phút}$, và bảo toàn $100\%$ dữ liệu.
 * **Thao tác màn hình:**
   * Chiếu sơ đồ kiến trúc tổng quan trong `README.md`.
-  * Mở terminal gõ: `python3 -m scripts.sre_cli status` để cho thầy thấy trạng thái hệ thống lành và không bị khóa.
+  * Mở terminal gõ: `python3 -m scripts.sre_cli preflight --state-dir deploy` và `python3 -m scripts.sre_cli status` để cho thấy hệ thống sẵn sàng phát hành, lành mạnh và không bị khóa.
 
 ### Phút 02:00 – 04:00: Thử tải & Quan sát Hệ thống (Observability Demo)
 * **Nói gì:**
@@ -40,8 +40,9 @@
   * Chạy đối soát dữ liệu: $100\%$ booking cũ không bị mất mát. Cảnh báo tự động chuyển về `[RESOLVED]`.
 * **Thao tác màn hình:**
   * Thực thi lệnh: `python3 -m scripts.rollback --target-manifest docs/releases/v0.2.1.json --verify-slo`
-  * Chạy: `python3 -m scripts.booking_integrity verify --baseline deploy/baseline-bookings.json`
-  * Cho thầy thấy dòng chữ: `All bookings intact (100% matched)`.
+  * Chạy: `python3 -m scripts.booking_integrity verify --baseline deploy/baseline-bookings.json --caller-id <probe-id>`
+  * Kiểm tra lịch sử và báo cáo SLO: `python3 -m scripts.sre_cli history` và `python3 -m scripts.slo_report`
+  * Cho thấy dòng chữ: `[PASS] 100% pre-existing bookings preserved. Zero data loss.`
 
 ### Phút 09:00 – 10:00: Tổng kết & Trả lời Câu hỏi
 * **Nói gì:**
