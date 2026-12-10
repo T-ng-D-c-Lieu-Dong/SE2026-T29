@@ -1,0 +1,151 @@
+"""Migration 20261210_0004 on a real PostgreSQL, run with Alembic like a deploy does.
+
+It must keep the release before it working (migration policy, E14): old rows land with the
+default doctor, an insert without a doctor still works, and a double booking still violates
+the index the old code maps to 409. Runs in its own database next to the test database.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import asyncpg
+import pytest
+from sqlalchemy.engine import make_url
+
+pytestmark = pytest.mark.integration
+
+BACKEND = Path(__file__).resolve().parents[2]
+DEFAULT_DOCTOR_ID = "00000000-0000-4000-8000-000000000002"
+VIETNAM = timezone(timedelta(hours=7))
+NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
+NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
+
+
+@pytest.fixture(scope="module")
+def migration_database() -> str:
+    """A fresh database for this module: the URL Alembic gets, as the app would."""
+    test_url = os.getenv("TEST_DATABASE_URL")
+    if not test_url:
+        pytest.skip("TEST_DATABASE_URL is required for PostgreSQL integration tests")
+    url = make_url(test_url)
+    name = f"{url.database.removesuffix('_test')}_migration_test"
+    admin_dsn = url.set(drivername="postgresql", database="postgres").render_as_string(
+        hide_password=False
+    )
+
+    async def recreate(drop_only: bool = False) -> None:
+        connection = await asyncpg.connect(admin_dsn)
+        try:
+            await connection.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            if not drop_only:
+                await connection.execute(f'CREATE DATABASE "{name}"')
+        finally:
+            await connection.close()
+
+    asyncio.run(recreate())
+    yield url.set(database=name).render_as_string(hide_password=False)
+    asyncio.run(recreate(drop_only=True))
+
+
+def alembic(database_url: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=BACKEND,
+        env={**os.environ, "BOOKING_DATABASE_URL": database_url},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def sql(database_url: str, statement: str, *args: object) -> list[asyncpg.Record]:
+    dsn = make_url(database_url).set(drivername="postgresql").render_as_string(hide_password=False)
+
+    async def run() -> list[asyncpg.Record]:
+        connection = await asyncpg.connect(dsn)
+        try:
+            return await connection.fetch(statement, *args)
+        finally:
+            await connection.close()
+
+    return asyncio.run(run())
+
+
+# What the release before doctors sends for a booking: no doctor, no visit fields.
+OLD_INSERT = (
+    "INSERT INTO appointments (id, customer_name, owner_id, owner_access_enabled, starts_at) "
+    "VALUES (gen_random_uuid(), $1, 'probe', true, $2)"
+)
+
+
+def test_the_clinic_migration_keeps_the_previous_release_working(migration_database) -> None:
+    upgraded = alembic(migration_database, "upgrade", "20261109_0003")
+    assert upgraded.returncode == 0, upgraded.stderr
+    sql(migration_database, OLD_INSERT, "Khách cũ", NEW_YEAR)
+    sql(
+        migration_database,
+        "UPDATE appointments SET status = 'cancelled', cancelled_at = now()",
+    )
+    sql(migration_database, OLD_INSERT, "Khách cũ 2", NEW_YEAR)
+
+    upgraded = alembic(migration_database, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+
+    rows = sql(migration_database, "SELECT DISTINCT doctor_id::text AS doctor FROM appointments")
+    assert [row["doctor"] for row in rows] == [DEFAULT_DOCTOR_ID]
+    doctor = sql(
+        migration_database, "SELECT is_active FROM doctors WHERE id = $1::uuid", DEFAULT_DOCTOR_ID
+    )
+    assert doctor[0]["is_active"] is False
+
+    # The previous release inserts without a doctor and gets the default one.
+    inserted = sql(
+        migration_database,
+        f"{OLD_INSERT} RETURNING doctor_id::text",
+        "Khách mới",
+        NEXT_DAY,
+    )
+    assert inserted[0]["doctor_id"] == DEFAULT_DOCTOR_ID
+    # Its double booking still fails on the index name it maps to 409.
+    with pytest.raises(asyncpg.UniqueViolationError) as error:
+        sql(migration_database, OLD_INSERT, "Trùng", NEXT_DAY)
+    assert error.value.constraint_name == "uq_appointments_active_starts_at"
+
+    # Another doctor may see a patient at the same time.
+    sql(
+        migration_database,
+        "INSERT INTO doctors (id, specialty_id, full_name) "
+        "SELECT gen_random_uuid(), id, 'BS. Mới' FROM specialties LIMIT 1",
+    )
+    sql(
+        migration_database,
+        "INSERT INTO appointments (id, customer_name, owner_id, starts_at, doctor_id) "
+        "SELECT gen_random_uuid(), 'Bệnh nhân', 'user:x', '2030-01-02T09:00:00+07:00', id "
+        "FROM doctors WHERE full_name = 'BS. Mới'",
+    )
+
+    refused = alembic(migration_database, "downgrade", "20261109_0003")
+    assert refused.returncode != 0
+    assert "export and remove them before downgrading" in refused.stderr
+    assert sql(migration_database, "SELECT version_num FROM alembic_version")[0][0] == (
+        "20261210_0004"
+    )
+
+    sql(migration_database, "DELETE FROM appointments WHERE owner_id = 'user:x'")
+    downgraded = alembic(migration_database, "downgrade", "20261109_0003")
+    assert downgraded.returncode == 0, downgraded.stderr
+    assert sql(migration_database, "SELECT count(*) FROM appointments")[0][0] == 3
+    index = sql(
+        migration_database,
+        "SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_appointments_active_starts_at'",
+    )
+    assert "(starts_at)" in index[0]["indexdef"]
+
+    # And up again, as a redeploy after the rollback would.
+    assert alembic(migration_database, "upgrade", "head").returncode == 0

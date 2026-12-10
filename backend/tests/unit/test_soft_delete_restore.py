@@ -20,7 +20,7 @@ class InMemoryAppointmentRepository:
     def __init__(self) -> None:
         self.items: dict[UUID, Appointment] = {}
 
-    async def get(self, appointment_id, include_deleted: bool = False):
+    async def get(self, appointment_id, include_deleted: bool = False, for_update: bool = False):
         item = self.items.get(appointment_id)
         if item is None:
             return None
@@ -40,9 +40,10 @@ class InMemoryAppointmentRepository:
             for item in self.items.values()
         )
 
-    async def is_slot_booked(self, starts_at, exclude_id=None):
+    async def is_slot_booked(self, starts_at, exclude_id=None, doctor_id=None):
         return any(
-            item.starts_at == starts_at
+            item.doctor_id == doctor_id
+            and item.starts_at == starts_at
             and item.status == AppointmentStatus.BOOKED.value
             and not item.is_deleted
             and item.id != exclude_id

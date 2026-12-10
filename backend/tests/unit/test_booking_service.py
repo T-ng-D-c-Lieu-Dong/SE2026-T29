@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.domain import AppointmentNotFound, BookingLimitReached, InvalidSlot
-from app.models import AppointmentStatus
+from app.models import DEFAULT_DOCTOR_ID, AppointmentStatus
 from app.repositories import AppointmentRepository
 from app.services.booking import (
     BOOKING_TIMEZONE,
@@ -45,6 +45,7 @@ class FakeRepository:
             customer_name=customer_name,
             owner_id=owner_id,
             owner_access_enabled=True,
+            doctor_id=DEFAULT_DOCTOR_ID,
             starts_at=starts_at,
             status=AppointmentStatus.BOOKED.value,
             is_deleted=False,
@@ -60,7 +61,7 @@ class FakeRepository:
     async def refresh(self, appointment) -> None:
         return None
 
-    async def get(self, appointment_id, include_deleted: bool = False):
+    async def get(self, appointment_id, include_deleted: bool = False, for_update: bool = False):
         return self.appointment
 
     async def list(self, limit: int, offset: int, owner_id: str | None = None):
