@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from dataclasses import asdict, dataclass
@@ -64,6 +65,8 @@ def evaluate_rollback_slo(
     Checks DeploymentHistory first. If no rollback entry is recorded in history,
     falls back to DrillTimeline.
     """
+    if not math.isfinite(target_seconds) or target_seconds <= 0:
+        raise ValueError(f"target_seconds must be a positive finite number, got {target_seconds}")
     resolved_state_dir = Path(state_dir or os.getenv("BOOKING_STATE_DIR", "deploy")).resolve()
     history = DeploymentHistory(state_dir=resolved_state_dir)
     entries = history.load_entries()

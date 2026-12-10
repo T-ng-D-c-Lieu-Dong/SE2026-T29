@@ -133,3 +133,15 @@ class DeploymentHistory:
                     )
                 )
             raise
+
+    def filter_by_operation(self, operation: str | None = None) -> list[dict[str, Any]]:
+        """Return history entries, optionally filtered by operation ('deploy' or 'rollback')."""
+        entries = self.load_entries()
+        if operation is None:
+            return entries
+        return [entry for entry in entries if entry.get("operation") == operation]
+
+    def latest_entry(self, operation: str | None = None) -> dict[str, Any] | None:
+        """Return the most recent history entry, optionally filtered by operation."""
+        entries = self.filter_by_operation(operation=operation)
+        return entries[-1] if entries else None

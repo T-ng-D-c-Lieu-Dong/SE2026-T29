@@ -25,18 +25,30 @@ const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
 
 /**
  * Helper to compute the target query date.
- * Defaults to tomorrow (YYYY-MM-DD) to ensure querying upcoming available slots.
+ * Defaults to tomorrow (YYYY-MM-DD) or offsetDays ahead.
  */
-export function getTargetDate() {
+export function getTargetDate(offsetDays = 1) {
   if (__ENV.TARGET_DATE) {
     return __ENV.TARGET_DATE;
   }
   const target = new Date();
-  target.setDate(target.getDate() + 1);
+  target.setDate(target.getDate() + offsetDays);
   const year = target.getFullYear();
   const month = String(target.getMonth() + 1).padStart(2, '0');
   const day = String(target.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Pick a date across a configurable window (DATE_WINDOW_DAYS, default 1).
+ */
+export function pickTargetDate(randomFn = Math.random) {
+  if (__ENV.TARGET_DATE) {
+    return __ENV.TARGET_DATE;
+  }
+  const windowDays = Math.max(1, parseInt(__ENV.DATE_WINDOW_DAYS || '1', 10) || 1);
+  const offset = 1 + Math.floor(randomFn() * windowDays);
+  return getTargetDate(offset);
 }
 
 /**
@@ -105,7 +117,8 @@ export function buildSlotsSummary(data = {}) {
     server_error_rate: serverErrRate,
     e15_passed:
       (durationP95 === null || durationP95 < 500) &&
-      (successRate === null || successRate > 0.99),
+      (successRate === null || successRate > 0.99) &&
+      serverErrRate < 0.01,
   };
 }
 

@@ -154,3 +154,24 @@ Mọi thay đổi cấu trúc cơ sở dữ liệu phải tuân thủ nghiêm ng
 - Không xóa hoặc đổi tên cột trong một release đơn lẻ.
 - Mọi cột mới thêm trong cửa sổ rollback bắt buộc phải `nullable=True` hoặc có `server_default`.
 - Đảm bảo phiên bản phần mềm cũ vẫn có thể đọc/ghi dữ liệu bình thường sau khi rollback mà không gặp lỗi DB integrity.
+
+---
+
+## 7. Kiểm chứng Tiền phát hành & Báo cáo Định kỳ SRE
+
+- Chạy preflight cho Docker Compose demo host:
+  `python3 -m scripts.preflight_check --state-dir deploy --manifest docs/releases/v1.0.0.json`
+- Chạy preflight cho luồng ECR + EKS GitOps (kiểm tra workflow `.github/workflows/ecr-gitops.yml` và công cụ `aws`/`kubectl`):
+  `python3 -m scripts.preflight_check --state-dir deploy --target eks`
+- Quy trình delivery & rollback trên EKS GitOps:
+  1. Workflow `ecr-gitops.yml` build/push image lên Amazon ECR (OIDC) và cập nhật digest vào `SE2026-T29-gitops` (`clusters/dev/values/booking.yaml`).
+  2. Argo CD đồng bộ theo thứ tự `ExternalSecret -> migration Job -> Deployments`.
+  3. Khi cần rollback trên EKS, revert commit digest trong repo `SE2026-T29-gitops` để Argo CD tự đồng bộ lại phiên bản trước (tuân thủ chính sách tương thích schema mục 6).
+
+Trước mỗi đợt phát hành hoặc tổng kết tuần, thực hiện bộ kiểm tra tự động:
+
+1. **Preflight Check**: Chạy `make sre-preflight` (hoặc `python3 -m scripts.preflight_check --manifest deploy/current-manifest.json --json`) để xác nhận không có khóa triển khai kẹt, thư mục trạng thái ghi được và manifest hợp lệ.
+2. **Kiểm tra Unit Tests SRE & Loadtest**: Chạy `make test` để xác minh toàn bộ kiểm thử Python (`scripts/*`) và Node.js (`loadtest/*`) đều đạt 100%.
+3. **Báo cáo Tuân thủ SLO**: Chạy `make slo-report` (hoặc `python3 -m scripts.slo_report --format markdown`) để tổng hợp Error Budget, Rollback SLO và lịch sử deploy/rollback gần nhất.
+4. **Dọn dẹp Snapshot DB**: Chạy `make snapshot-prune` để giữ lại tối đa 5 bản sao lưu gần nhất.
+

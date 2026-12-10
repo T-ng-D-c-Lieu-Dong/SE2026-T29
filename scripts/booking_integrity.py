@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -17,6 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+VALID_BOOKING_STATUSES = frozenset({"booked", "checked_in", "completed", "no_show", "cancelled"})
+
 
 @dataclass
 class BookingRecord:
@@ -24,6 +27,9 @@ class BookingRecord:
     customer_name: str
     starts_at: str
     status: str
+    doctor_id: str | None = None
+    booking_code: str | None = None
+    is_deleted: bool | None = None
 
     def matches(self, other: BookingRecord) -> bool:
         return (
@@ -31,7 +37,15 @@ class BookingRecord:
             and self.customer_name == other.customer_name
             and self.starts_at == other.starts_at
             and self.status == other.status
+            and self.doctor_id == other.doctor_id
+            and self.booking_code == other.booking_code
+            and self.is_deleted == other.is_deleted
         )
+
+
+def has_valid_clinic_status(record: BookingRecord) -> bool:
+    """Return True when the booking status is one of the clinic workflow states."""
+    return record.status.lower() in VALID_BOOKING_STATUSES
 
 
 @dataclass
@@ -69,19 +83,25 @@ class IntegrityReport:
     def is_valid(self) -> bool:
         return len(self.missing_ids) == 0 and len(self.corrupted_ids) == 0
 
+    def to_dict(self) -> dict[str, Any]:
+        payload = asdict(self)
+        payload["is_valid"] = self.is_valid
+        return payload
+
 
 def fetch_bookings(
     base_url: str,
     timeout: float = 10.0,
     max_retries: int = 3,
     retry_delay: float = 1.0,
+    caller_id: str | None = None,
 ) -> list[BookingRecord]:
     """Fetch all appointments from /api/appointments with retry for transient resets."""
     url = f"{base_url.rstrip('/')}/api/appointments?limit=1000"
-    req = urllib.request.Request(
-        url,
-        headers={"Accept": "application/json", "User-Agent": "booking-integrity-check/1.0"},
-    )
+    headers = {"Accept": "application/json", "User-Agent": "booking-integrity-check/1.0"}
+    if caller_id:
+        headers["X-User-Id"] = caller_id
+    req = urllib.request.Request(url, headers=headers)
     last_err: Exception | None = None
     for attempt in range(max_retries):
         try:
@@ -116,13 +136,26 @@ def fetch_bookings(
                     customer_name=str(item.get("customer_name", "")),
                     starts_at=str(item.get("starts_at", "")),
                     status=str(item.get("status", "")),
+                    doctor_id=str(item["doctor_id"]) if item.get("doctor_id") is not None else None,
+                    booking_code=(
+                        str(item["booking_code"]) if item.get("booking_code") is not None else None
+                    ),
+                    is_deleted=(
+                        bool(item["is_deleted"]) if item.get("is_deleted") is not None else None
+                    ),
                 )
             )
     return records
 
 
-def create_snapshot(base_url: str, now: datetime | None = None) -> IntegritySnapshot:
-    records = fetch_bookings(base_url)
+def create_snapshot(
+    base_url: str,
+    now: datetime | None = None,
+    caller_id: str | None = None,
+) -> IntegritySnapshot:
+    records = (
+        fetch_bookings(base_url, caller_id=caller_id) if caller_id else fetch_bookings(base_url)
+    )
     ts = (now or datetime.now(UTC)).isoformat()
     mapping = {r.id: asdict(r) for r in records}
     return IntegritySnapshot(
@@ -179,11 +212,22 @@ def build_parser() -> argparse.ArgumentParser:
     snap_p = subparsers.add_parser("snapshot", help="Capture current bookings into snapshot file")
     snap_p.add_argument("--base-url", default="http://localhost:8000", help="Base API URL")
     snap_p.add_argument("--output", required=True, help="Path to save snapshot JSON")
+    snap_p.add_argument(
+        "--caller-id",
+        default=os.environ.get("BOOKING_CALLER_ID"),
+        help="Optional X-User-Id header for authenticated /api/appointments requests",
+    )
 
     ver_p = subparsers.add_parser("verify", help="Verify current bookings against snapshot")
     ver_p.add_argument("--base-url", default="http://localhost:8000", help="Base API URL")
     ver_p.add_argument("--baseline", required=True, help="Path to baseline snapshot JSON")
     ver_p.add_argument("--report", help="Optional path to output verification report JSON")
+    ver_p.add_argument("--json", action="store_true", help="Print verification report as JSON")
+    ver_p.add_argument(
+        "--caller-id",
+        default=os.environ.get("BOOKING_CALLER_ID"),
+        help="Optional X-User-Id header for authenticated /api/appointments requests",
+    )
 
     return parser
 
@@ -194,7 +238,11 @@ def main() -> None:
 
     if args.command == "snapshot":
         try:
-            snapshot = create_snapshot(args.base_url)
+            snapshot = (
+                create_snapshot(args.base_url, caller_id=args.caller_id)
+                if args.caller_id
+                else create_snapshot(args.base_url)
+            )
             snapshot.save(args.output)
             print(f"[OK] Captured {snapshot.count} bookings to {args.output}")
         except Exception as e:
@@ -204,13 +252,23 @@ def main() -> None:
     elif args.command == "verify":
         try:
             baseline = IntegritySnapshot.load(args.baseline)
-            current_records = fetch_bookings(args.base_url)
+            current_records = (
+                fetch_bookings(args.base_url, caller_id=args.caller_id)
+                if args.caller_id
+                else fetch_bookings(args.base_url)
+            )
             report = verify_integrity(baseline, current_records)
 
             if args.report:
                 Path(args.report).write_text(
-                    json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8"
+                    json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8"
                 )
+
+            if args.json:
+                print(json.dumps(report.to_dict(), indent=2))
+                if not report.is_valid:
+                    sys.exit(1)
+                return
 
             print(f"Baseline bookings : {report.baseline_count}")
             print(f"Current bookings  : {report.current_count}")

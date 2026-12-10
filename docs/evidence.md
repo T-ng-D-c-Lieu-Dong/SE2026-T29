@@ -79,16 +79,17 @@ Ghi kết quả review hoặc thêm kiểm tra dependency khi cần. Việc có 
 | Test results | CI artifacts và link trong file này | Commit SHA, command, số pass/fail, DB thực dùng |
 | Pipeline history | [Link GitHub Actions runs](evidence/2026-11-25-manifests-and-workflows.md#2-liên-kết-github-actions-workflow-runs) | Run thành công và fail, commit, release, thời gian |
 | Release manifest | [`docs/releases/`](releases/) và [bảng tổng hợp manifest](evidence/2026-11-25-manifests-and-workflows.md#1-danh-mục-release-manifests) | Git tag, SHA, frontend/backend digests, config revision, migration revision |
-| SLO/load report | `docs/evidence/slo-demo.md` | Cửa sổ đo, denominator/filter, request count, latency, môi trường |
+| SLO/load report | [docs/evidence/slo-demo.md](evidence/slo-demo.md) | Cửa sổ đo, denominator/filter, request count, latency, môi trường |
 | Telemetry screenshots/queries | `docs/evidence/observability/` | Time range, release, query, trace/log correlation |
 | Incident report | `docs/incidents/<date>-booking-drill.md` | Timeline, impact, detection, cause, mitigation, follow-up |
 | Rollback result | Workflow artifact + incident report | Bản trước/sau, duration, smoke result, data verification |
 
 Ảnh dashboard một thời điểm không chứng minh SLO 30 ngày. Báo cáo demo phải dùng đúng khoảng thời gian đã đo và phân biệt mục tiêu với kết quả.
 
-## 5. Mẫu incident report để điền sau drill
+## 5. Incident report thực tế & mẫu đối chiếu
 
-- **ID và ngày:** chưa thực nghiệm.
+- **Báo cáo diễn tập chính thức đã hoàn thành:** Xem [2026-11-23-official-drill-report.md](incidents/2026-11-23-official-drill-report.md) (và template chuẩn tại [incident-report-template.md](incidents/incident-report-template.md)).
+- **ID và ngày:** Official Drill — `2026-11-23` (trước đó rehearsal `2026-11-02`).
 - **Môi trường / commit / release / digest:** …
 - **Fault:** mô tả cấu hình và thời hạn.
 - **Timeline:** deploy → fault start → alert firing → điều tra → rollback start/end → business recovery → alert resolved.
