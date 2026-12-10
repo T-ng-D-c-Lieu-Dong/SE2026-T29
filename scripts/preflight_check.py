@@ -60,9 +60,7 @@ def run_preflight(
     checks: list[PreflightCheckItem] = []
     resolved_state = Path(state_dir).resolve()
     resolved_root = (
-        Path(repo_root).resolve()
-        if repo_root is not None
-        else Path(__file__).resolve().parents[1]
+        Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[1]
     )
 
     # 1. State directory writable check

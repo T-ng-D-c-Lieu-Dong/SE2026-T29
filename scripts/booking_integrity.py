@@ -18,9 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-VALID_BOOKING_STATUSES = frozenset(
-    {"booked", "checked_in", "completed", "no_show", "cancelled"}
-)
+VALID_BOOKING_STATUSES = frozenset({"booked", "checked_in", "completed", "no_show", "cancelled"})
 
 
 @dataclass
@@ -156,9 +154,7 @@ def create_snapshot(
     caller_id: str | None = None,
 ) -> IntegritySnapshot:
     records = (
-        fetch_bookings(base_url, caller_id=caller_id)
-        if caller_id
-        else fetch_bookings(base_url)
+        fetch_bookings(base_url, caller_id=caller_id) if caller_id else fetch_bookings(base_url)
     )
     ts = (now or datetime.now(UTC)).isoformat()
     mapping = {r.id: asdict(r) for r in records}
