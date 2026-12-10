@@ -111,14 +111,30 @@ describe("PatientPage", () => {
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows[0]).toHaveTextContent("K7Q2M9XA");
     expect(rows[0]).toHaveTextContent("Đã đặt");
+    expect(rows[0]).toHaveTextContent("Huỷ được đến 14/12/2026 07:20");
     expect(rows[1]).toHaveTextContent("Đã khám");
     expect(within(rows[1]).queryByRole("button")).toBeNull();
+    expect(rows[1]).not.toHaveTextContent("quá hạn huỷ");
 
     await user.click(within(rows[0]).getByRole("button", { name: /Huỷ lịch khám lúc/ }));
     await user.click(screen.getByRole("button", { name: "Xác nhận huỷ" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Đã huỷ lịch khám.");
     expect(mocked.cancelVisit.mock.calls[0]?.[0]).toBe("v-1");
+  });
+
+  it("says why a booked visit has no cancel button once the deadline passed", async () => {
+    mocked.listVisits.mockResolvedValue({
+      items: [{ ...bookedVisit, cancellable_until: null }],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    });
+    renderWithClient(<PatientPage account={patientAccount} />);
+
+    const row = (await screen.findAllByRole("row"))[1];
+    expect(row).toHaveTextContent("Đã quá hạn huỷ. Gọi phòng khám nếu không đến được.");
+    expect(within(row).queryByRole("button")).toBeNull();
   });
 
   it("explains a cancellation the clinic made", async () => {

@@ -469,16 +469,27 @@ function MyVisits({
               </td>
               <td className="table__actions">
                 {visit.cancellable_until ? (
-                  <button
-                    type="button"
-                    className="button button--danger-ghost"
-                    aria-label={`Huỷ lịch khám lúc ${formatDateTime(visit.starts_at)}`}
-                    onClick={() => {
-                      onRequestCancel(visit);
-                    }}
-                  >
-                    Huỷ lịch
-                  </button>
+                  <div className="cancel-cell">
+                    <button
+                      type="button"
+                      className="button button--danger-ghost"
+                      aria-label={`Huỷ lịch khám lúc ${formatDateTime(visit.starts_at)}`}
+                      onClick={() => {
+                        onRequestCancel(visit);
+                      }}
+                    >
+                      Huỷ lịch
+                    </button>
+                    <span className="cell-meta">
+                      Huỷ được đến {formatDateTime(visit.cancellable_until)}
+                    </span>
+                  </div>
+                ) : null}
+                {visit.status === "booked" && !visit.cancellable_until ? (
+                  // Say why there is no button: the patient would otherwise look for it.
+                  <span className="cell-meta cancel-closed">
+                    Đã quá hạn huỷ. Gọi phòng khám nếu không đến được.
+                  </span>
                 ) : null}
               </td>
             </tr>
