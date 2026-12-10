@@ -9,6 +9,7 @@ from scripts.booking_integrity import (
     BookingRecord,
     IntegritySnapshot,
     fetch_bookings,
+    has_valid_clinic_status,
     verify_integrity,
 )
 
@@ -231,3 +232,71 @@ def test_cli_verify_json_output_and_exit_code(tmp_path: Path, monkeypatch, capsy
     payload = json.loads(capsys.readouterr().out)
     assert payload["is_valid"] is True
     assert payload["intact_count"] == 1
+
+
+def test_fetch_bookings_with_caller_id_and_clinic_fields():
+    import json
+
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+    mock_resp.read.return_value = json.dumps(
+        {
+            "items": [
+                {
+                    "id": "b-clinic-1",
+                    "customer_name": "Lan",
+                    "starts_at": "2026-12-10T09:00:00Z",
+                    "status": "checked_in",
+                    "doctor_id": "doc-1",
+                    "booking_code": "BK-001",
+                    "is_deleted": False,
+                }
+            ]
+        }
+    ).encode()
+    mock_resp.__enter__.return_value = mock_resp
+
+    with patch("urllib.request.urlopen", return_value=mock_resp) as mock_open:
+        records = fetch_bookings("http://localhost:8000", caller_id="probe-user-1")
+
+    req = mock_open.call_args.args[0]
+    assert req.get_header("X-user-id") == "probe-user-1"
+    assert len(records) == 1
+    assert records[0].doctor_id == "doc-1"
+    assert records[0].booking_code == "BK-001"
+    assert records[0].is_deleted is False
+    assert has_valid_clinic_status(records[0]) is True
+
+
+def test_verify_integrity_detects_clinic_field_corruption():
+    baseline = IntegritySnapshot(
+        captured_at=T0.isoformat(),
+        base_url="http://localhost:8000",
+        count=1,
+        bookings={
+            "b-1": {
+                "id": "b-1",
+                "customer_name": "Lan",
+                "starts_at": "2026-12-10T09:00:00Z",
+                "status": "checked_in",
+                "doctor_id": "doc-1",
+                "booking_code": "BK-001",
+                "is_deleted": False,
+            }
+        },
+    )
+    drifted = [
+        BookingRecord(
+            id="b-1",
+            customer_name="Lan",
+            starts_at="2026-12-10T09:00:00Z",
+            status="no_show",
+            doctor_id="doc-1",
+            booking_code="BK-001",
+            is_deleted=False,
+        )
+    ]
+    report = verify_integrity(baseline, drifted, now=T0)
+    assert report.is_valid is False
+    assert "b-1" in report.corrupted_ids
+    assert has_valid_clinic_status(drifted[0]) is True
