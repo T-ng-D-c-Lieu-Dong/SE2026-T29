@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ConflictError } from "../api/client";
+import { BookingLimitError, ConflictError } from "../api/client";
 import type { Appointment, AppointmentList } from "../types";
 import { BookingPage } from "./BookingPage";
 import * as api from "../api/appointments";
@@ -137,6 +137,24 @@ describe("BookingPage", () => {
 
     expect(await screen.findByText("Slot đã có người đặt")).toBeInTheDocument();
     expect(screen.queryByText("Đặt lịch thành công.")).not.toBeInTheDocument();
+  });
+
+  it("keeps the chosen slot and name when the booking limit is reached", async () => {
+    mocked.createAppointment.mockRejectedValue(new BookingLimitError());
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "08:00" }));
+    await userEvent.type(screen.getByLabelText("Tên khách hàng"), "Nguyễn An");
+    await userEvent.click(screen.getByRole("button", { name: "Đặt lịch" }));
+
+    expect(
+      await screen.findByText(
+        "Bạn đã có đủ số lịch hẹn sắp tới được phép. Hãy huỷ bớt một lịch rồi đặt lại.",
+      ),
+    ).toBeInTheDocument();
+    // Unlike a slot conflict, the slot is still free: cancelling one booking is enough to retry.
+    expect(screen.getByRole("button", { name: "08:00" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Tên khách hàng")).toHaveValue("Nguyễn An");
   });
 
   it("cancels a booking after confirmation", async () => {
