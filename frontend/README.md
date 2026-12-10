@@ -59,15 +59,17 @@ Không commit file `.env.local` hay bất kỳ secret nào.
 npm run test -- --run
 ```
 
-Bao phủ: API client (409, traceparent, retry có giới hạn cho GET, timeout), helper thời gian
+Bao phủ: API client (409 trùng slot, 409 `booking_limit_reached`, 429, traceparent, retry có giới
+hạn cho GET, timeout), helper thời gian
 theo `Asia/Ho_Chi_Minh`, slot list (loading/rỗng/lỗi), đặt lịch thành công, xung đột 409, huỷ lịch
 có xác nhận và trường hợp bỏ xác nhận.
 
 ### E2E (Playwright)
 
-Playwright cấp header `X-User-Id` cho browser context thử nghiệm (mặc định `e2e-user`,
-có thể đổi bằng `E2E_USER_ID`). Ca tranh slot dùng hai identity riêng; ca thiếu identity
-phải nhận 401. Đây là assertion cho kiểm thử trong môi trường kiểm soát. UI production
+Playwright cấp header `X-User-Id` cho browser context thử nghiệm: mỗi lần chạy một identity mới
+`e2e-user-<thời điểm>` (đặt `E2E_USER_ID` để cố định; CI dùng `ci-e2e-<run id>`). API giới hạn số
+lịch sắp tới của mỗi identity, nên một identity cố định sẽ đầy sau vài lần chạy trên DB giữ dữ
+liệu. Ca tranh slot dùng hai identity riêng; ca thiếu identity phải nhận 401. Đây là assertion cho kiểm thử trong môi trường kiểm soát. UI production
 vẫn cần tầng xác thực phía trước cung cấp identity; cấu hình này không thêm đăng nhập cho UI.
 
 E2E chạy trên UI đã build phục vụ bởi Nginx trong stack Compose:
@@ -80,6 +82,9 @@ cd frontend
 npx playwright install --with-deps chromium   # lần đầu
 npm run test:e2e
 ```
+
+Project `rate-limit` chỉ chạy sau khi mọi test khác xong, vì nó cố ý gửi dồn request API (xem
+[Giới hạn tần suất](#giới-hạn-tần-suất)).
 
 Chạy bộ smoke sau khi deploy (tag `@smoke`):
 
@@ -108,6 +113,74 @@ docker run --rm -p 8080:80 --network booking_local_net booking-frontend:local
 - Log access dạng JSON để Loki đọc được; `gzip` bật; asset có hash được cache 1 năm,
   `index.html` dùng `no-cache`.
 - Healthcheck nội bộ: `GET /healthz`.
+- Mọi response, kể cả lỗi và response proxy từ backend, mang header bảo mật trong
+  `security-headers.conf` (xem mục dưới).
+- Request `/api/` bị giới hạn tần suất theo địa chỉ client; vượt mức nhận `429` dạng JSON (xem
+  mục dưới).
+
+### Header bảo mật
+
+| Header                    | Giá trị và tác dụng                                                                                                                                                                                                                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy` | Script, style, ảnh và request chỉ được tới chính origin (ảnh thêm `data:`); cấm `<object>`, cấm nhúng trang vào `iframe`, khóa `<base>` và đích của form. Nếu có XSS, script chèn vào không chạy, và fetch, ảnh hay form không gửi được dữ liệu (kể cả `booking.userId` trong `localStorage`) tới origin khác. |
+| `X-Content-Type-Options`  | `nosniff`: trình duyệt không đoán lại kiểu nội dung, ví dụ không chạy một response text như script.                                                                                                                                                                                                            |
+| `Referrer-Policy`         | `no-referrer`: không gửi URL trang khi tải tài nguyên hay chuyển sang trang khác.                                                                                                                                                                                                                              |
+| `Permissions-Policy`      | Tắt camera, micro và định vị; UI không dùng.                                                                                                                                                                                                                                                                   |
+
+Nginx chỉ kế thừa `add_header` từ khối cha khi khối con không khai báo `add_header` nào. Vì vậy
+`nginx.conf` include file ở cấp `server` (cho `/api/`, `/health/`) và **include lại trong mọi
+`location` có `add_header` riêng**. Thêm `location` mới có `add_header` thì phải thêm dòng include,
+nếu không header sẽ mất ở đúng location đó. Dockerfile copy file vào `/etc/nginx/snippets/` chứ
+không phải `conf.d/`, vì image nạp mọi `conf.d/*.conf` ở cấp `http`.
+
+- Bản build Vite không có script hay style inline nên CSP không cần `'unsafe-inline'`. React đặt
+  `style={...}` qua CSSOM nên không bị chặn; thẻ `<style>` hay thư viện CSS-in-JS chèn style lúc
+  chạy thì bị chặn.
+- Chưa bật `Strict-Transport-Security` vì máy demo chạy HTTP thường; bật khi đã có HTTPS.
+- `e2e/security-headers.spec.ts` kiểm tra đủ 4 header trên từng location, kể cả `404`, và mở UI
+  dưới CSP thật: test fail nếu trình duyệt chặn bất kỳ tài nguyên nào.
+
+### Giới hạn tần suất
+
+Nginx giới hạn request `/api/` theo địa chỉ client (`$binary_remote_addr`) để chống đặt lịch hàng
+loạt:
+
+| Vùng           | Áp dụng cho                                                           | Mức                            | Mục đích                                                                                                                  |
+| -------------- | --------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `api_writes`   | Mọi method trừ `GET`, `HEAD`, `OPTIONS`: đặt, huỷ, xoá mềm, khôi phục | 10 request/phút, dồn tối đa 30 | Người dùng thật không chạm tới; script đổi `X-User-Id` liên tục chỉ đặt được một lịch mỗi 6 giây khi đã dùng hết phần dồn |
+| `api_requests` | Mọi request `/api/`                                                   | 20 request/giây, dồn tối đa 40 | Chặn flood; UI và load test 10 request/giây còn cách xa                                                                   |
+
+Vượt mức, Nginx trả `429` ngay, không xếp hàng, kèm `Retry-After: 10` và body cùng dạng lỗi của
+API:
+
+```json
+{ "detail": "Too many requests from this address, retry later", "code": "rate_limited" }
+```
+
+UI báo "Bạn thao tác quá nhanh…" và không tự gửi lại. Request bị chặn có trong access log với status
+`429` và trong error log của Nginx ở mức `warn`. Response `429` đến từ named location
+`@rate_limited` có `add_header` riêng, nên location này cũng include lại header bảo mật.
+
+Giới hạn này đi cùng giới hạn lịch sắp tới của mỗi `X-User-Id` ở backend
+(`BOOKING_MAX_UPCOMING_PER_OWNER`, `409` với `code: booking_limit_reached`, UI báo "Bạn đã có đủ
+số lịch hẹn sắp tới…"): backend chặn một định danh giữ nhiều slot, Nginx làm chậm script đổi định
+danh liên tục. Cả hai chỉ tăng chi phí cho kẻ spam; người dùng nhiều địa chỉ IP vẫn đặt được nhiều
+lịch cho tới khi có xác thực thật (phương án C của ADR-002).
+
+- Cổng web được publish thẳng, không có proxy phía trước, nên `$remote_addr` là IP thật của client
+  qua LAN hay Tailscale. Nếu đặt sau proxy hoặc tunnel (ví dụ Cloudflare Tunnel), mọi người dùng sẽ
+  chung một địa chỉ; khi đó phải cấu hình `set_real_ip_from` và `real_ip_header` trước.
+- Công cụ chạy trên chính máy host (trình duyệt local, E2E, smoke test, load test) vào container
+  qua địa chỉ gateway của bridge Docker, nên dùng chung một ngân sách.
+- Workflow **Load Test on Demo Host** gửi khoảng 2 lượt đặt và 2 lượt huỷ mỗi giây qua cổng 80, vượt
+  `api_writes`. Hiện `loadtest/booking.js` cũng chưa gửi `X-User-Id` (bắt buộc từ 09/11/2026), nên
+  các lượt đặt đều nhận `401`. Khi sửa load test, chạy k6 trong mạng Compose tới thẳng
+  `backend:8000` để đo backend, hoặc tạm nới `api_writes` cho lần đo.
+- `e2e/rate-limit.spec.ts` gửi dồn 120 request `GET /api/version`, kiểm tra có `429` JSON mang đủ
+  header bảo mật, rồi chờ request qua lại. E2E không dồn cạn `api_writes`: vùng này hồi chậm, một
+  lượt mỗi 6 giây, nên lần chạy E2E kế tiếp sẽ fail. Kiểm tra thủ công nằm trong evidence.
+- Mỗi lần chạy E2E tạo 9 lượt ghi trong khoảng 2 giây, nên phần dồn 30 đủ cho ba lần chạy liền
+  nhau; chạy nhiều hơn, kể cả `--repeat-each`, thì chờ khoảng một phút.
 
 ## Cấu trúc
 
@@ -115,7 +188,7 @@ docker run --rm -p 8080:80 --network booking_local_net booking-frontend:local
 frontend/
 ├── e2e/                     # Playwright specs + helper
 ├── src/
-│   ├── api/                 # HTTP client (typed errors, retry), endpoint functions
+│   ├── api/                 # HTTP client (typed errors, retry, X-User-Id), endpoint functions
 │   ├── components/          # Slot list, form, danh sách, dialog, footer
 │   ├── pages/BookingPage.tsx
 │   ├── test/setup.ts
@@ -124,11 +197,26 @@ frontend/
 ├── Dockerfile
 ├── nginx.conf
 ├── playwright.config.ts
+├── security-headers.conf    # Header bảo mật, nginx.conf include ở mọi location cần
 └── vite.config.ts
 ```
+
+## Danh tính trình duyệt (`X-User-Id`)
+
+API chỉ trả và chỉ cho thao tác trên lịch của danh tính trong header `X-User-Id` (VT-116). Chưa có
+tài khoản, nên theo [ADR-002](../docs/architecture/adr/002-caller-identity-at-the-edge.md) UI tự tạo
+một UUID ngẫu nhiên, lưu trong `localStorage` (khóa `booking.userId`) và gửi kèm mọi request `/api`
+(`src/api/identity.ts`). Mỗi trình duyệt chỉ thấy lịch của chính nó, ở local, máy demo hay
+production, không cần cấu hình thêm.
+
+Đây là định danh của trình duyệt, không phải xác thực: xóa dữ liệu trang là mất quyền với các lịch
+cũ, và ai có được giá trị này thì thao tác được như trình duyệt đó. Muốn hai trình duyệt dùng chung
+một danh tính khi thử, chép giá trị `booking.userId` từ trình duyệt này sang trình duyệt kia.
+`e2e/identity.spec.ts` kiểm tra UI trong một context không được Playwright chèn header.
 
 ## Trạng thái E06
 
 UI phản ánh response thật của API: loading/empty/error/success, lỗi `409` hiển thị
-"Slot đã có người đặt" và không báo thành công, footer đọc `/api/version`. Kết quả kiểm chứng
+"Slot đã có người đặt" và không báo thành công, footer đọc `/api/version`. `409` có
+`code: booking_limit_reached` và `429` có thông báo riêng, và UI giữ nguyên slot đã chọn. Kết quả kiểm chứng
 được ghi trong `docs/evidence.md` (E06) và `docs/evidence/frontend/`.

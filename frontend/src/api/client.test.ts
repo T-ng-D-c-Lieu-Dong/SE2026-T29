@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, ConflictError, NetworkError, RETRY_DELAYS_MS } from "./client";
+import {
+  apiFetch,
+  ApiError,
+  BookingLimitError,
+  ConflictError,
+  NetworkError,
+  RateLimitError,
+  RETRY_DELAYS_MS,
+} from "./client";
+import { browserUserId } from "./identity";
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -35,6 +44,72 @@ describe("apiFetch", () => {
     await expect(apiFetch("/api/appointments", { method: "POST" })).rejects.toBeInstanceOf(
       ConflictError,
     );
+  });
+
+  it("maps a 409 with code booking_limit_reached to BookingLimitError, not a slot conflict", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: "One identity may hold at most 5 upcoming bookings",
+            code: "booking_limit_reached",
+          },
+          409,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/appointments", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(BookingLimitError);
+    expect(error).not.toBeInstanceOf(ConflictError);
+    expect((error as ApiError).message).toBe(
+      "Bạn đã có đủ số lịch hẹn sắp tới được phép. Hãy huỷ bớt một lịch rồi đặt lại.",
+    );
+  });
+
+  it("maps HTTP 429 to RateLimitError and does not retry it, even for GET", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse(
+          { detail: "Too many requests from this address, retry later", code: "rate_limited" },
+          429,
+          { "Retry-After": "10" },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const error = await apiFetch("/api/slots?date=2026-12-12").catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect((error as ApiError).message).toBe(
+      "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the browser's identity, which the API uses to scope appointments", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiFetch("/api/appointments");
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("X-User-Id")).toBe(browserUserId());
+  });
+
+  it("keeps an identity the caller sets explicitly", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiFetch("/api/appointments", { headers: { "X-User-Id": "e2e-user" } });
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("X-User-Id")).toBe("e2e-user");
   });
 
   it("exposes the trace id from the traceparent response header", async () => {

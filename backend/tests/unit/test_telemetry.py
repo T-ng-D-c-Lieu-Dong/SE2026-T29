@@ -12,12 +12,13 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
+from sqlalchemy import create_engine, text
 
 from app.models import AppointmentStatus
 from app.request_logging import (
@@ -308,6 +309,34 @@ def test_health_endpoints_are_excluded_from_fastapi_tracing() -> None:
         assert [span.attributes["http.route"] for span in server_spans] == ["/api/example"]
     finally:
         runtime.shutdown()
+
+
+def test_database_queries_produce_client_spans() -> None:
+    # OTel instrumentations silently do nothing when the installed library is outside their
+    # supported range (SQLAlchemy 2.1 vs instrumentation-sqlalchemy 0.66b: no DB spans in dev).
+    engine = create_engine("sqlite://")
+    span_exporter = InMemorySpanExporter()
+    runtime = configure_telemetry(
+        TelemetryConfig(enabled=True, export_logs=False),
+        engine=engine,
+        span_exporter=span_exporter,
+        metric_reader=InMemoryMetricReader(),
+    )
+
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        assert runtime.tracer_provider is not None
+        assert runtime.tracer_provider.force_flush()
+
+        client_spans = [
+            span for span in span_exporter.get_finished_spans() if span.kind is SpanKind.CLIENT
+        ]
+        assert client_spans, "SQLAlchemy instrumentation produced no spans"
+        assert client_spans[0].attributes["db.system"] == "sqlite"
+    finally:
+        runtime.shutdown()
+        engine.dispose()
 
 
 def test_only_one_enabled_runtime_can_own_process_instrumentation() -> None:

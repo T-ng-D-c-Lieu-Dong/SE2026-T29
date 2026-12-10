@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { formatDateTime } from "../time";
+import { formatDate, formatTime } from "../time";
+import { ArrowRightIcon, CalendarCheckIcon, CalendarIcon, UserIcon } from "./Icons";
 
 interface BookingFormProps {
   selectedSlot: string | null;
@@ -28,28 +29,44 @@ export function BookingForm({
         }
       }}
     >
-      <h3 className="booking-form__title">Thông tin đặt lịch</h3>
-      <p className="booking-form__slot">
-        Slot đã chọn:{" "}
-        <strong>{selectedSlot ? formatDateTime(selectedSlot) : "chưa chọn slot nào"}</strong>
-      </p>
+      <div
+        className={`slot-summary ${selectedSlot ? "slot-summary--active" : "slot-summary--empty"}`}
+      >
+        <span className="slot-summary__icon" aria-hidden="true">
+          {selectedSlot ? <CalendarCheckIcon /> : <CalendarIcon />}
+        </span>
+        <div>
+          <p className="slot-summary__label">Slot đã chọn</p>
+          <p className="slot-summary__value">
+            {selectedSlot
+              ? `${formatTime(selectedSlot)} · ${formatDate(selectedSlot)}`
+              : "Chưa chọn slot nào"}
+          </p>
+        </div>
+      </div>
       <label className="field">
         <span>Tên khách hàng</span>
-        <input
-          type="text"
-          name="customer_name"
-          value={customerName}
-          maxLength={100}
-          required
-          autoComplete="name"
-          placeholder="Ví dụ: Nguyễn An"
-          onChange={(event) => {
-            onNameChange(event.target.value);
-          }}
-        />
+        <span className="input-with-icon">
+          <span className="input-with-icon__icon" aria-hidden="true">
+            <UserIcon />
+          </span>
+          <input
+            type="text"
+            name="customer_name"
+            value={customerName}
+            maxLength={100}
+            required
+            autoComplete="name"
+            placeholder="Ví dụ: Nguyễn An"
+            onChange={(event) => {
+              onNameChange(event.target.value);
+            }}
+          />
+        </span>
       </label>
       <button type="submit" className="button button--primary" disabled={!canSubmit}>
         {isPending ? "Đang đặt…" : "Đặt lịch"}
+        {isPending ? null : <ArrowRightIcon className="button__icon" />}
       </button>
     </form>
   );
