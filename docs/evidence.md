@@ -14,6 +14,10 @@ ngày đặt trước; xem [kiểm chứng](evidence/2026-12-03-backend-service-
 Ngày 10/12/2026, mỗi `X-User-Id` giữ tối đa 5 lịch sắp tới, kể cả khi nhiều request đến cùng lúc;
 xem [kiểm chứng](evidence/2026-12-10-booking-limit.md).
 
+Bổ sung frontend ngày 09/12/2026: Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` và
+`Permissions-Policy` trên mọi location, kể cả response lỗi; E2E đạt **12 passed**. Xem
+[kết quả và lệnh tái lập](evidence/frontend/2026-12-09-security-headers.md).
+
 ## 1. Cấu trúc repository hiện tại
 
 | Nhóm | Các đường dẫn chính | Liên hệ thiết kế |
