@@ -9,3 +9,20 @@ Thư mục này chứa tài liệu và quy định liên quan đến quy trình 
 - [Manifest tham chiếu v0.1.0 (v0.1.0.json)](v0.1.0.json): Tệp release manifest mẫu cho phiên bản v0.1.0.
 - [Release drill và fault config](drill-release.md): Workflow k6 trên demo, fault có thời hạn
   trong manifest, duyệt deploy và khôi phục cấu hình khi rollback.
+
+## Khả năng truy vết của manifest
+
+Đối chiếu ngày 12/12/2026 giữa `commit_sha` trong từng manifest, lịch sử git và tag trên
+remote. Digest image chưa được đối chiếu với GHCR.
+
+| Manifest | Commit SHA có trong git | Tag trên remote | Ghi chú |
+| --- | --- | --- | --- |
+| [`v0.1.0.json`](v0.1.0.json) | Có (`e0426ba`) | Không có `v0.1.0` | Manifest tham chiếu |
+| [`v0.2.1.json`](v0.2.1.json) | Có (`8e9af63`) | `v0.2.1` trỏ đúng commit này | Đích rollback trong diễn tập |
+| [`v0.2.0-drill.json`](v0.2.0-drill.json) | **Không** (`d2dffaf000…000`) | Không có `v0.2.0-drill` | Dùng trong diễn tập 23/11 |
+| [`v1.0.0.json`](v1.0.0.json) | **Không** (`61c190a…`) | Không có `v1.0.0` | [Release notes v1.0.0](release-notes-v1.0.0.md) dựa vào manifest này |
+
+Tag `v0.3.0` có trên remote nhưng chưa có manifest trong thư mục này. Ghi chú để ở đây thay vì
+trong file JSON, vì manifest phải đúng schema của `scripts/release_manifest.py` (unit test đọc
+`v0.1.0.json` và `v0.2.1.json`). Khi có release thật, thay manifest bằng artifact
+`release-manifest-<tag>` do workflow `release.yml` sinh ra.

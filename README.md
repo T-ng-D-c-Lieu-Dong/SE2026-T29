@@ -5,8 +5,10 @@ triển khai, quan sát hệ thống và diễn tập sự cố**. Ngoài máy d
 `dev` còn chạy trên **AWS EKS theo GitOps** (xem [mục 5](#5-môi-trường-aws-eks-gitops)).
 Hệ thống đã chạy trên máy demo (`booking-demo`), đạt load test E15 (p95 35,8 ms ở 10 RPS
 trong 10 phút) và [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md)
-với MTTR 4 phút 30 giây; đủ 16/16 bằng chứng [E01–E16](docs/evidence.md). Giới hạn còn lại: mô
-hình một VM có thể gián đoạn khi recreate container, chưa có bằng chứng zero-downtime.
+với MTTR 4 phút 30 giây; cả 16 mục [E01–E16](docs/evidence.md) đều có bằng chứng, riêng E11
+còn phải đối chiếu lại với rule cảnh báo hiện tại (xem [TASK-006](docs/tasks/TASK-006-observability.md)).
+Giới hạn còn lại: mô hình một VM có thể gián đoạn khi recreate container, chưa có bằng chứng
+zero-downtime.
 
 ---
 
@@ -104,16 +106,23 @@ SE2026-T29/
 | **TASK-003** | [Xây dựng React UI](docs/tasks/TASK-003-react-ui.md) | M2 | **Done** | Lê Văn Cường | Giao diện đặt lịch, xem slot và quản lý lịch hẹn |
 | **TASK-004** | [Container hóa và CI](docs/tasks/TASK-004-container-ci.md) | M3 | **Done** | Nguyễn Mai Hoàng Anh | Dockerfile tối ưu multi-stage, CI workflow kiểm tra lint & test |
 | **TASK-005** | [Release, deploy và rollback](docs/tasks/TASK-005-release-deploy.md) | M4 | **Done** | Nguyễn Việt Anh | Release manifest, deploy/rollback automation, deploy lock, smoke test |
-| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **Done** | Vũ Thành Công; bản EKS: Nguyễn Mai Hoàng Anh | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection; port lên EKS (12/2026) |
+| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **In Progress** | Vũ Thành Công; bản EKS: Nguyễn Mai Hoàng Anh | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection; port lên EKS (12/2026) |
 | **TASK-007** | [Reliability demo và evidence](docs/tasks/TASK-007-reliability-demo.md) | M6 | **Done** | Nguyễn Việt Anh | Kịch bản diễn tập sự cố, bằng chứng cảnh báo và khôi phục hệ thống |
 
 Nghiệm thu mốc M0–M6 (26/11/2026): **6/7 task Done**; TASK-006 vẫn **In Progress** theo
-[file task](docs/tasks/TASK-006-observability.md) và [backlog](docs/tasks/README.md). Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`), hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút và lưu trữ đầy đủ 16/16 bằng chứng [E01–E16](docs/evidence.md).
+[file task](docs/tasks/TASK-006-observability.md) và [backlog](docs/tasks/README.md). Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`) và hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút.
+
+**Đối chiếu ngày 12/12/2026:** báo cáo diễn tập ghi alert `BookingHighHttpErrorRate` firing sau
+78 giây. Repo chưa từng có rule tên này; rule tương ứng là `HighErrorRate` với `for: 2m` từ
+21/10/2026, nên không thể firing trước 120 giây. E11 cần chạy lại với rule hiện tại hoặc đối
+chiếu với artifact gốc (ảnh Alertmanager, tin Discord có timestamp) trước khi chuyển TASK-006
+sang Done. Manifest `v0.2.0-drill` và `v1.0.0` cũng ghi commit SHA không có trong git; xem
+[docs/releases](docs/releases/README.md#khả-năng-truy-vết-của-manifest).
 
 **Danh tính `X-User-Id` (cập nhật 08/12/2026):** trước đây UI không gửi `X-User-Id`, nên trình
 duyệt thật nhận `401` khi xem và đặt lịch; E2E vẫn pass vì Playwright tự chèn header.
 [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md) chọn cho UI tự gửi một định
-danh ngẫu nhiên theo trình duyệt, thực hiện ở nhánh `fix/task-003-browser-identity`.
+danh ngẫu nhiên theo trình duyệt; thay đổi đã merge vào `main` qua PR #58 ngày 08/12/2026.
 
 ---
 
