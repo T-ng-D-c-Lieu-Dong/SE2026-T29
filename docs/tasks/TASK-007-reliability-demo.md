@@ -73,3 +73,8 @@ Chạy thử tải và incident drill để chứng minh khả năng phát hiệ
 - **Diễn tập sự cố chính thức (E11, E12, E14, E16):** Hoàn thành đợt diễn tập trên Demo Host theo [Báo cáo sự cố](../incidents/2026-11-23-official-drill-report.md) với Alert firing sau 78s (< 3 phút), Rollback hoàn tất sau 39,2s (< 300s), dữ liệu đặt lịch bảo toàn 100%.
 - **Bằng chứng và Release manifests:** Hệ thống hóa toàn bộ 16 bằng chứng E01–E16 tại [Evidence](../evidence.md) và [bảng manifests & workflow runs](../evidence/2026-11-25-manifests-and-workflows.md).
 - **Trạng thái:** TASK-005 và TASK-007 chính thức nghiệm thu **Done**.
+
+**Ghi chú ngày 12/12/2026:** số liệu E11 (firing sau 78 giây) trong báo cáo diễn tập chưa khớp
+với rule `HighErrorRate` có `for: 2m`, và manifest `v0.2.0-drill` ghi commit SHA không có trong
+git. Phần đối chiếu và việc còn lại nằm ở [TASK-006](TASK-006-observability.md#đối-chiếu-ngày-12122026).
+Khi có kết quả chạy lại, cập nhật báo cáo diễn tập cùng lúc với TASK-006.
