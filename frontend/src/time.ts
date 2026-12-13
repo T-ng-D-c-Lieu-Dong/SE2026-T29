@@ -86,6 +86,12 @@ export function addDays(date: string, days: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
+/** Day of the week of a YYYY-MM-DD calendar date, Monday first: 0 is Monday, 6 is Sunday. */
+export function weekdayOf(date: string): number {
+  const [year, month, day] = date.split("-").map(Number);
+  return (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+}
+
 /** Whole years between a YYYY-MM-DD birth date and today's date in the booking timezone. */
 export function ageOn(dateOfBirth: string, today: string = todayInBookingZone()): number {
   const [birthYear, birthMonth, birthDay] = dateOfBirth.split("-").map(Number);

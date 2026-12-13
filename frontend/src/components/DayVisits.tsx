@@ -14,6 +14,8 @@ interface DayVisitsProps {
   isLoading: boolean;
   error: ErrorDescription | null;
   pendingId: string | null;
+  /** False on a day still to come: nothing can be recorded on its visits yet. */
+  canAct: boolean;
   onStep: (visit: StaffVisit, step: VisitStep) => void;
   onRetry: () => void;
 }
@@ -25,6 +27,7 @@ export function DayVisits({
   isLoading,
   error,
   pendingId,
+  canAct,
   onStep,
   onRetry,
 }: DayVisitsProps): ReactNode {
@@ -106,7 +109,7 @@ export function DayVisits({
                   <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
                 </td>
                 <td className="table__actions">
-                  {visit.status === "booked" ? (
+                  {canAct && visit.status === "booked" ? (
                     <div className="row-actions">
                       <button
                         type="button"
@@ -132,7 +135,7 @@ export function DayVisits({
                       </button>
                     </div>
                   ) : null}
-                  {view === "doctor" && visit.status === "checked_in" ? (
+                  {canAct && view === "doctor" && visit.status === "checked_in" ? (
                     <button
                       type="button"
                       className="button button--sm button--ghost"

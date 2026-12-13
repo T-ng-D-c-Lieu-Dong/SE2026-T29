@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.repositories import AppointmentRepository, ClinicRepository, StaffVisit
 from app.services.scheduling import (
+    BOOKING_TIMEZONE,
     WorkingHours,
     local_day_bounds,
     overlaps,
@@ -345,6 +346,15 @@ class ClinicService:
     async def day_visits(self, day: date, doctor_id: UUID | None = None) -> list[StaffVisit]:
         start, end = local_day_bounds(day)
         return await self.appointments.staff_visits_between(start, end, doctor_id)
+
+    async def visit_days(self, doctor_id: UUID | None = None) -> list[tuple[date, int]]:
+        """Clinic-calendar days from today on that have visits, with how many each has.
+
+        A day counts what its day list shows, cancelled visits aside.
+        """
+        today = self._now().astimezone(BOOKING_TIMEZONE).date()
+        start, _ = local_day_bounds(today)
+        return await self.appointments.visit_days(start, BOOKING_TIMEZONE.key, doctor_id)
 
     async def _visit_for_update(
         self, appointment_id: UUID, doctor_id: UUID | None = None

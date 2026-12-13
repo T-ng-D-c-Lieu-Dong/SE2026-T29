@@ -7,6 +7,7 @@ import {
   formatTime,
   hourInBookingZone,
   todayInBookingZone,
+  weekdayOf,
 } from "./time";
 
 describe("time helpers", () => {
@@ -35,6 +36,10 @@ describe("time helpers", () => {
     expect(addDays("2026-10-31", 2)).toBe("2026-11-02");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    // Monday first, as WEEKDAY_LABELS: 14 December 2026 is a Monday.
+    expect(weekdayOf("2026-12-14")).toBe(0);
+    expect(weekdayOf("2026-12-13")).toBe(6);
+    expect(weekdayOf("2027-01-05")).toBe(1);
   });
 
   it("rejects malformed calendar dates", () => {
