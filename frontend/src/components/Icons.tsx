@@ -65,6 +65,27 @@ export function UserIcon(props: IconProps): ReactNode {
   );
 }
 
+export function StethoscopeIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M11 2v2" />
+      <path d="M5 2v2" />
+      <path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1" />
+      <path d="M8 15a6 6 0 0 0 12 0v-3" />
+      <circle cx="20" cy="10" r="2" />
+    </Icon>
+  );
+}
+
+export function TagIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+      <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
+    </Icon>
+  );
+}
+
 export function ClipboardListIcon(props: IconProps): ReactNode {
   return (
     <Icon {...props}>

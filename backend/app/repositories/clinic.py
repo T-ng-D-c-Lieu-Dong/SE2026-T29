@@ -96,6 +96,11 @@ class ClinicRepository:
         await self._flush()
         return doctor
 
+    async def delete_doctor(self, doctor: Doctor) -> None:
+        """Delete a doctor who never had a visit; hours and time off go with it (CASCADE)."""
+        await self.session.delete(doctor)
+        await self._flush()
+
     async def working_hours(self, doctor_ids: list[UUID]) -> dict[UUID, list[DoctorSchedule]]:
         hours: dict[UUID, list[DoctorSchedule]] = {doctor_id: [] for doctor_id in doctor_ids}
         if not doctor_ids:

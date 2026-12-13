@@ -13,6 +13,7 @@ from app.models import UserRole
 from app.repositories import AccountRepository
 from app.schemas.clinic import (
     DoctorCreate,
+    DoctorCreated,
     DoctorRead,
     DoctorUpdate,
     SpecialtyCreate,
@@ -25,6 +26,7 @@ from app.schemas.clinic import (
     TimeOffRead,
     WorkingHoursUpdate,
 )
+from app.services.scheduling import DEFAULT_WORKING_HOURS
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -61,19 +63,35 @@ async def list_doctors(_: AdminAccount, session: SessionDependency) -> list[Doct
     return [doctor_read(profile) for profile in profiles]
 
 
-@router.post("/doctors", response_model=DoctorRead, status_code=status.HTTP_201_CREATED)
+@router.post("/doctors", response_model=DoctorCreated, status_code=status.HTTP_201_CREATED)
 async def create_doctor(
     payload: DoctorCreate, _: AdminAccount, session: SessionDependency
-) -> DoctorRead:
+) -> DoctorCreated:
+    """Add a doctor together with the account they sign in with to receive their visits.
+
+    Both are written in one transaction: when the doctor cannot be added (unknown specialty,
+    invalid hours) the session ends without a commit, so the account is not kept either.
+    """
+    account = await account_service(session).add_doctor_account(
+        email=payload.account.email,
+        password=payload.account.password,
+        full_name=payload.full_name,
+    )
+    hours = (
+        list(DEFAULT_WORKING_HOURS)
+        if payload.working_hours is None
+        else [block.to_hours() for block in payload.working_hours]
+    )
     profile = await clinic_service(session).add_doctor(
         specialty_id=payload.specialty_id,
         full_name=payload.full_name,
         title=payload.title,
         room=payload.room,
         slot_minutes=payload.slot_minutes,
-        hours=[block.to_hours() for block in payload.working_hours],
+        hours=hours,
+        user_id=account.id,
     )
-    return doctor_read(profile)
+    return DoctorCreated(**doctor_read(profile).model_dump(), account_email=account.email)
 
 
 @router.patch("/doctors/{doctor_id}", response_model=DoctorRead)
@@ -154,12 +172,12 @@ async def list_staff(_: AdminAccount, session: SessionDependency) -> list[StaffR
 async def create_staff(
     payload: StaffCreate, _: AdminAccount, session: SessionDependency
 ) -> StaffRead:
+    """Add a reception or administrator account; doctors get theirs with POST /doctors."""
     user = await account_service(session).create_staff(
         email=payload.email,
         password=payload.password,
         full_name=payload.full_name,
         role=UserRole(payload.role),
-        doctor_id=payload.doctor_id,
     )
     return StaffRead(
         id=user.id,
@@ -167,5 +185,4 @@ async def create_staff(
         full_name=user.full_name,
         role=user.role,
         is_active=user.is_active,
-        doctor_id=payload.doctor_id,
     )

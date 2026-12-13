@@ -150,12 +150,34 @@ export interface BookVisitInput {
   reason: string | null;
 }
 
+/** Roles an administrator gives on their own; a doctor's account comes with the doctor. */
+export type NewStaffRole = Exclude<StaffRole, "doctor">;
+
 export interface StaffInput {
   email: string;
   password: string;
   full_name: string;
-  role: StaffRole;
-  doctor_id: string | null;
+  role: NewStaffRole;
+}
+
+export interface SpecialtyInput {
+  code: string;
+  name: string;
+  description: string | null;
+}
+
+/** A new doctor and the account they sign in with; they get the clinic's default hours. */
+export interface DoctorInput {
+  specialty_id: string;
+  full_name: string;
+  title: string | null;
+  room: string | null;
+  slot_minutes: number;
+  account: { email: string; password: string };
+}
+
+export interface DoctorCreated extends Doctor {
+  account_email: string;
 }
 
 export interface TimeOffInput {

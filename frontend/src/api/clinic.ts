@@ -1,8 +1,11 @@
 import type {
   BookVisitInput,
   Doctor,
+  DoctorCreated,
+  DoctorInput,
   Slot,
   Specialty,
+  SpecialtyInput,
   StaffInput,
   StaffMember,
   StaffVisit,
@@ -70,8 +73,22 @@ export function advanceVisit(id: string, step: VisitStep): Promise<StaffVisit> {
 
 // Administration.
 
+/** Every specialty, hidden ones included. */
+export function fetchAdminSpecialties(): Promise<Specialty[]> {
+  return apiFetch<Specialty[]>("/api/admin/specialties");
+}
+
+export function createSpecialty(input: SpecialtyInput): Promise<Specialty> {
+  return post<Specialty>("/api/admin/specialties", input);
+}
+
 export function fetchAllDoctors(): Promise<Doctor[]> {
   return apiFetch<Doctor[]>("/api/admin/doctors");
+}
+
+/** A doctor together with the account they sign in with to receive their visits. */
+export function createDoctor(input: DoctorInput): Promise<DoctorCreated> {
+  return post<DoctorCreated>("/api/admin/doctors", input);
 }
 
 export function fetchStaff(): Promise<StaffMember[]> {

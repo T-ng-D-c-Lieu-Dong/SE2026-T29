@@ -6,12 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
-from app.domain import (
-    CatalogConflict,
-    DoctorNotFound,
-    EmailAlreadyRegistered,
-    InvalidCredentials,
-)
+from app.domain import EmailAlreadyRegistered, InvalidCredentials
 from app.models import STAFF_ROLES, Patient, User, UserRole, UserSession
 from app.repositories import AccountRepository, ClinicRepository
 from app.security import (
@@ -86,30 +81,41 @@ class AccountService:
         return user
 
     async def create_staff(
-        self,
-        *,
-        email: str,
-        password: str,
-        full_name: str,
-        role: UserRole,
-        doctor_id: UUID | None = None,
+        self, *, email: str, password: str, full_name: str, role: UserRole
     ) -> User:
+        """Create a reception or administrator account and commit.
+
+        A doctor's account is made together with the doctor: see ``add_doctor_account``.
+        """
         if role not in STAFF_ROLES:
             raise ValueError(f"{role} is not a staff role")
-        doctor = None
         if role == UserRole.DOCTOR:
-            if doctor_id is None:
-                raise ValueError("A doctor account needs the doctor it signs in as")
-            found = await self.clinic.get_doctor(doctor_id, for_update=True)
-            if found is None:
-                raise DoctorNotFound("Doctor was not found")
-            doctor = found[0]
-            if doctor.user_id is not None:
-                raise CatalogConflict("This doctor already has an account")
+            raise ValueError("A doctor account is created together with the doctor")
         user = await self._new_user(email, password, full_name, role)
-        if doctor is not None:
-            doctor.user_id = user.id
         await self.accounts.commit()
+        return user
+
+    async def add_doctor_account(self, *, email: str, password: str, full_name: str) -> User:
+        """Add the account a new doctor signs in with, without committing.
+
+        The caller links the doctor to it and commits both together, so neither exists alone.
+        """
+        return await self._new_user(email, password, full_name, UserRole.DOCTOR)
+
+    async def retire_account(self, user_id: UUID, *, delete: bool) -> User | None:
+        """Delete the account, or disable it, and end its sessions; the caller commits.
+
+        Returns the account as it was found, or None when there is none.
+        """
+        user = await self.accounts.get_user(user_id)
+        if user is None:
+            return None
+        await self.accounts.delete_sessions_for_user(user.id)
+        if delete:
+            await self.accounts.delete_user(user)
+        else:
+            user.is_active = False
+            await self.accounts.flush()
         return user
 
     async def authenticate(self, email: str, password: str) -> User:

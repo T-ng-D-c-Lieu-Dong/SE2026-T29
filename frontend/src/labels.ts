@@ -4,6 +4,18 @@ export function doctorLabel(doctor: { title: string | null; full_name: string })
   return doctor.title ? `${doctor.title} ${doctor.full_name}` : doctor.full_name;
 }
 
+/** A specialty code from its name: no accents, lower case, words joined by "-" (at most 40). */
+export function specialtyCode(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 40)
+    .replace(/^-+|-+$/g, "");
+}
+
 export const GENDER_LABELS: Record<Gender, string> = {
   female: "Nữ",
   male: "Nam",

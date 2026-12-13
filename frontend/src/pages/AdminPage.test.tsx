@@ -1,16 +1,19 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clinic from "../api/clinic";
 import { cardiologist } from "../test/fixtures";
 import { renderWithClient } from "../test/render";
-import type { Account } from "../types";
+import type { Account, Specialty } from "../types";
 import { AdminPage } from "./AdminPage";
 
 vi.mock("../api/clinic", () => ({
   fetchVersion: vi.fn(),
   fetchAllDoctors: vi.fn(),
+  fetchAdminSpecialties: vi.fn(),
   fetchStaff: vi.fn(),
+  createDoctor: vi.fn(),
+  createSpecialty: vi.fn(),
   createStaff: vi.fn(),
   addTimeOff: vi.fn(),
 }));
@@ -24,42 +27,123 @@ const admin: Account = {
   patient: null,
   doctor: null,
 };
+const heart: Specialty = {
+  id: "s-1",
+  code: "tim-mach",
+  name: "Tim mạch",
+  description: null,
+  is_active: true,
+};
+const hiddenChildren: Specialty = {
+  id: "s-2",
+  code: "nhi-khoa",
+  name: "Nhi khoa",
+  description: null,
+  is_active: false,
+};
+
+async function panel(name: string) {
+  return within(await screen.findByRole("region", { name }));
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.fetchVersion.mockResolvedValue({ release: "v2.0.0", commit_sha: "abcdef1234567" });
-  mocked.fetchAllDoctors.mockResolvedValue([{ ...cardiologist, has_account: false }]);
+  mocked.fetchAllDoctors.mockResolvedValue([cardiologist]);
+  mocked.fetchAdminSpecialties.mockResolvedValue([heart, hiddenChildren]);
   mocked.fetchStaff.mockResolvedValue([]);
 });
 
 describe("AdminPage", () => {
-  it("creates a doctor account linked to an unlinked doctor", async () => {
-    mocked.createStaff.mockResolvedValue({
-      id: "u-2",
-      email: "an@example.test",
-      full_name: "Nguyễn Văn An",
-      role: "doctor",
-      is_active: true,
-      doctor_id: "d-1",
+  it("adds a doctor together with the account they sign in with", async () => {
+    mocked.createDoctor.mockResolvedValue({
+      ...cardiologist,
+      id: "d-2",
+      account_email: "an@example.test",
     });
     const user = userEvent.setup();
     renderWithClient(<AdminPage account={admin} />);
 
-    await user.type(await screen.findByLabelText("Họ và tên"), "Nguyễn Văn An");
-    await user.type(screen.getByLabelText("Email đăng nhập"), "an@example.test");
-    await user.selectOptions(screen.getByLabelText("Vai trò"), "Bác sĩ");
-    await screen.findByRole("option", { name: "ThS.BS Nguyễn Văn An" });
-    await user.selectOptions(screen.getByLabelText("Là bác sĩ"), "ThS.BS Nguyễn Văn An");
-    await user.type(screen.getByLabelText("Mật khẩu ban đầu (ít nhất 8 ký tự)"), "doctor-pass-1");
-    await user.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+    const form = await panel("Thêm bác sĩ");
+    await form.findByRole("option", { name: "Tim mạch" });
+    // A hidden specialty takes no new doctors.
+    expect(form.queryByRole("option", { name: "Nhi khoa" })).toBeNull();
+    await user.type(form.getByLabelText("Họ và tên"), " Nguyễn Văn An ");
+    await user.type(form.getByLabelText("Học hàm, học vị (không bắt buộc)"), "ThS.BS");
+    await user.selectOptions(form.getByLabelText("Chuyên khoa"), "Tim mạch");
+    await user.clear(form.getByLabelText("Số phút mỗi lượt khám"));
+    await user.type(form.getByLabelText("Số phút mỗi lượt khám"), "20");
+    await user.type(form.getByLabelText("Email đăng nhập"), "an@example.test");
+    await user.type(form.getByLabelText("Mật khẩu ban đầu (ít nhất 8 ký tự)"), "doctor-pass-1");
+    expect(form.getByText(/T2–T6 07:30–11:30 và 13:30–16:30, T7 07:30–11:30/)).toBeVisible();
+    await user.click(form.getByRole("button", { name: "Tạo bác sĩ" }));
 
-    expect(await screen.findByText("Đã tạo tài khoản Bác sĩ cho an@example.test.")).toBeVisible();
-    expect(mocked.createStaff.mock.calls[0]?.[0]).toEqual({
+    expect(
+      await form.findByText("Đã tạo bác sĩ ThS.BS Nguyễn Văn An, đăng nhập bằng an@example.test."),
+    ).toBeVisible();
+    expect(mocked.createDoctor.mock.calls[0]?.[0]).toEqual({
+      specialty_id: "s-1",
       full_name: "Nguyễn Văn An",
-      email: "an@example.test",
-      role: "doctor",
-      doctor_id: "d-1",
-      password: "doctor-pass-1",
+      title: "ThS.BS",
+      room: null,
+      slot_minutes: 20,
+      account: { email: "an@example.test", password: "doctor-pass-1" },
+    });
+  });
+
+  it("gives staff accounts only to reception and administrators", async () => {
+    mocked.createStaff.mockResolvedValue({
+      id: "u-2",
+      email: "mai@example.test",
+      full_name: "Lê Thị Mai",
+      role: "receptionist",
+      is_active: true,
+      doctor_id: null,
+    });
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const staff = await panel("Tài khoản nhân viên");
+    const roles = within(staff.getByLabelText("Vai trò")).getAllByRole("option");
+    expect(roles.map((option) => option.textContent)).toEqual(["Lễ tân", "Quản trị"]);
+    expect(staff.queryByLabelText("Là bác sĩ")).toBeNull();
+    await user.type(staff.getByLabelText("Họ và tên"), "Lê Thị Mai");
+    await user.type(staff.getByLabelText("Email đăng nhập"), "mai@example.test");
+    await user.type(staff.getByLabelText("Mật khẩu ban đầu (ít nhất 8 ký tự)"), "reception-1");
+    await user.click(staff.getByRole("button", { name: "Tạo tài khoản" }));
+
+    expect(await staff.findByText("Đã tạo tài khoản Lễ tân cho mai@example.test.")).toBeVisible();
+    expect(mocked.createStaff.mock.calls[0]?.[0]).toEqual({
+      full_name: "Lê Thị Mai",
+      email: "mai@example.test",
+      role: "receptionist",
+      password: "reception-1",
+    });
+  });
+
+  it("adds a specialty with a code made from its name", async () => {
+    mocked.createSpecialty.mockResolvedValue({
+      id: "s-3",
+      code: "tai-mui-hong",
+      name: "Tai Mũi Họng",
+      description: "Viêm xoang",
+      is_active: true,
+    });
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const specialties = await panel("Chuyên khoa");
+    expect(await specialties.findByText("nhi-khoa · đang ẩn")).toBeVisible();
+    await user.type(specialties.getByLabelText("Tên chuyên khoa"), "Tai Mũi Họng");
+    expect(specialties.getByLabelText("Mã chuyên khoa")).toHaveValue("tai-mui-hong");
+    await user.type(specialties.getByLabelText("Mô tả (không bắt buộc)"), "Viêm xoang");
+    await user.click(specialties.getByRole("button", { name: "Thêm chuyên khoa" }));
+
+    expect(await specialties.findByText("Đã thêm chuyên khoa Tai Mũi Họng.")).toBeVisible();
+    expect(mocked.createSpecialty.mock.calls[0]?.[0]).toEqual({
+      code: "tai-mui-hong",
+      name: "Tai Mũi Họng",
+      description: "Viêm xoang",
     });
   });
 

@@ -34,6 +34,11 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     await expectOk(specialty);
     const specialtyBody = (await specialty.json()) as { id: string; name: string };
 
+    // The doctor comes with the account they sign in with, as on the administration page.
+    const doctorUser = {
+      email: `e2e-doctor-${runId}@example.test`,
+      password: randomBytes(12).toString("base64url"),
+    };
     const doctor = await admin.post("/api/admin/doctors", {
       data: {
         specialty_id: specialtyBody.id,
@@ -42,25 +47,11 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
         room: "P.E2E",
         slot_minutes: 30,
         working_hours: AROUND_THE_CLOCK,
+        account: doctorUser,
       },
     });
     await expectOk(doctor);
     const doctorBody = (await doctor.json()) as { id: string; full_name: string };
-
-    const doctorUser = {
-      email: `e2e-doctor-${runId}@example.test`,
-      password: randomBytes(12).toString("base64url"),
-    };
-    await expectOk(
-      await admin.post("/api/admin/staff", {
-        data: {
-          ...doctorUser,
-          full_name: doctorBody.full_name,
-          role: "doctor",
-          doctor_id: doctorBody.id,
-        },
-      }),
-    );
 
     const state: ClinicState = {
       runId,

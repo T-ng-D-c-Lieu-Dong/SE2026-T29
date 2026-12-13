@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from clinic_support import (
+    PASSWORD,
     add_doctor,
     add_patient,
     add_specialty,
@@ -14,10 +16,11 @@ from clinic_support import (
     insert_visit,
     local_day,
     sign_in,
+    unique_email,
 )
 from sqlalchemy import select
 
-from app.models import Appointment, AppointmentStatus, UserRole
+from app.models import Appointment, AppointmentStatus, User, UserRole
 from app.services.scheduling import BOOKING_TIMEZONE, WorkingHours
 
 pytestmark = pytest.mark.integration
@@ -147,6 +150,7 @@ async def test_an_administrator_manages_specialties_and_doctors(
                 {"weekday": 0, "start": "13:30", "end": "16:30"},
                 {"weekday": 0, "start": "07:30", "end": "11:30"},
             ],
+            "account": {"email": unique_email("doctor"), "password": PASSWORD},
         },
     )
     assert doctor.status_code == 201, doctor.text
@@ -183,6 +187,105 @@ async def test_an_administrator_manages_specialties_and_doctors(
     assert (await make_client().get(f"/api/doctors/{doctor_id}")).status_code == 404
     listed = (await admin.get("/api/admin/doctors")).json()
     assert [doctor["is_active"] for doctor in listed] == [False]
+
+
+async def test_a_new_doctor_comes_with_the_account_that_receives_their_visits(
+    make_client, test_session_factory
+) -> None:
+    admin = await admin_client(make_client, test_session_factory)
+    specialty = await add_specialty(test_session_factory, name="Tim mạch")
+    email = unique_email("doctor")
+
+    created = await admin.post(
+        "/api/admin/doctors",
+        json={
+            "specialty_id": str(specialty.id),
+            "full_name": "Nguyễn Văn An",
+            "title": "ThS.BS",
+            "slot_minutes": 15,
+            "account": {"email": email.upper(), "password": PASSWORD},
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["has_account"] is True
+    assert body["account_email"] == email
+    # No hours given: the clinic's, Monday to Friday twice a day and Saturday morning.
+    assert len(body["working_hours"]) == 11
+    assert body["working_hours"][:2] == [
+        {"weekday": 0, "start": "07:30", "end": "11:30"},
+        {"weekday": 0, "start": "13:30", "end": "16:30"},
+    ]
+    assert body["working_hours"][-1] == {"weekday": 5, "start": "07:30", "end": "11:30"}
+
+    doctor = await sign_in(make_client(), email)
+    me = (await doctor.get("/api/auth/me")).json()
+    assert me["role"] == "doctor"
+    assert me["doctor"] == {
+        "id": body["id"],
+        "full_name": "Nguyễn Văn An",
+        "specialty_name": "Tim mạch",
+    }
+    day_list = await doctor.get(f"/api/staff/appointments?date={local_day(0)}")
+    assert day_list.status_code == 200, day_list.text
+    staff = (await admin.get("/api/admin/staff")).json()
+    assert [
+        (member["email"], member["doctor_id"]) for member in staff if member["role"] == "doctor"
+    ] == [(email, body["id"])]
+
+
+async def test_a_doctor_and_their_account_are_added_together_or_not_at_all(
+    make_client, test_session_factory
+) -> None:
+    admin = await admin_client(make_client, test_session_factory)
+    specialty = await add_specialty(test_session_factory)
+    taken = await add_staff(test_session_factory, UserRole.RECEPTIONIST)
+    unknown_email, overlap_email = unique_email("doctor"), unique_email("doctor")
+
+    def doctor(email: str, **changes: object) -> dict[str, object]:
+        return {
+            "specialty_id": str(specialty.id),
+            "full_name": "BS. Bình",
+            "account": {"email": email, "password": PASSWORD},
+            **changes,
+        }
+
+    email_taken = await admin.post("/api/admin/doctors", json=doctor(taken.email))
+    unknown_specialty = await admin.post(
+        "/api/admin/doctors", json=doctor(unknown_email, specialty_id=str(uuid4()))
+    )
+    overlapping_hours = await admin.post(
+        "/api/admin/doctors",
+        json=doctor(
+            overlap_email,
+            working_hours=[
+                {"weekday": 1, "start": "07:00", "end": "10:00"},
+                {"weekday": 1, "start": "09:00", "end": "11:00"},
+            ],
+        ),
+    )
+    no_account = await admin.post(
+        "/api/admin/doctors", json={"specialty_id": str(specialty.id), "full_name": "BS. Bình"}
+    )
+    short_password = await admin.post(
+        "/api/admin/doctors",
+        json=doctor(unique_email("doctor"), account={"email": "a@b.test", "password": "short"}),
+    )
+
+    assert email_taken.status_code == 409
+    assert email_taken.json()["code"] == "email_taken"
+    assert unknown_specialty.status_code == 404
+    assert overlapping_hours.status_code == 422
+    assert no_account.status_code == 422
+    assert short_password.status_code == 422
+    # Nothing was kept from the refused requests: no doctor, and no account without a doctor.
+    assert (await admin.get("/api/admin/doctors")).json() == []
+    async with test_session_factory() as session:
+        emails = await session.scalars(
+            select(User.email).where(User.email.in_([unknown_email, overlap_email]))
+        )
+        assert list(emails) == []
 
 
 @pytest.mark.parametrize(
