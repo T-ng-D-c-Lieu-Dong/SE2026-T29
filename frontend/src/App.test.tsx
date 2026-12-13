@@ -25,11 +25,9 @@ vi.mock("./api/clinic", () => ({
   fetchStaffVisits: vi.fn(),
   advanceVisit: vi.fn(),
   fetchAdminSpecialties: vi.fn(),
-  createSpecialty: vi.fn(),
   fetchAllDoctors: vi.fn(),
   createDoctor: vi.fn(),
   fetchStaff: vi.fn(),
-  addTimeOff: vi.fn(),
 }));
 
 const mockedAuth = vi.mocked(auth);

@@ -116,15 +116,6 @@ export interface StaffMember {
   doctor_id: string | null;
 }
 
-export interface TimeOffCreated {
-  id: string;
-  doctor_id: string;
-  starts_at: string;
-  ends_at: string;
-  reason: string | null;
-  cancelled_visits: number;
-}
-
 export interface VersionInfo {
   release: string;
   commit_sha: string;
@@ -150,12 +141,6 @@ export interface BookVisitInput {
   reason: string | null;
 }
 
-export interface SpecialtyInput {
-  code: string;
-  name: string;
-  description: string | null;
-}
-
 /** A new doctor and the account they sign in with; they get the clinic's default hours. */
 export interface DoctorInput {
   specialty_id: string;
@@ -168,10 +153,4 @@ export interface DoctorInput {
 
 export interface DoctorCreated extends Doctor {
   account_email: string;
-}
-
-export interface TimeOffInput {
-  starts_at: string;
-  ends_at: string;
-  reason: string | null;
 }

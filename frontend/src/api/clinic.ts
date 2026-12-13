@@ -5,11 +5,8 @@ import type {
   DoctorInput,
   Slot,
   Specialty,
-  SpecialtyInput,
   StaffMember,
   StaffVisit,
-  TimeOffCreated,
-  TimeOffInput,
   VersionInfo,
   Visit,
   VisitList,
@@ -77,10 +74,6 @@ export function fetchAdminSpecialties(): Promise<Specialty[]> {
   return apiFetch<Specialty[]>("/api/admin/specialties");
 }
 
-export function createSpecialty(input: SpecialtyInput): Promise<Specialty> {
-  return post<Specialty>("/api/admin/specialties", input);
-}
-
 export function fetchAllDoctors(): Promise<Doctor[]> {
   return apiFetch<Doctor[]>("/api/admin/doctors");
 }
@@ -93,10 +86,6 @@ export function createDoctor(input: DoctorInput): Promise<DoctorCreated> {
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */
 export function fetchStaff(): Promise<StaffMember[]> {
   return apiFetch<StaffMember[]>("/api/admin/staff");
-}
-
-export function addTimeOff(doctorId: string, input: TimeOffInput): Promise<TimeOffCreated> {
-  return post<TimeOffCreated>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/time-off`, input);
 }
 
 export function fetchVersion(): Promise<VersionInfo> {

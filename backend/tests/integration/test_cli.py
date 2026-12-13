@@ -27,20 +27,13 @@ def cli_database(test_session_factory, monkeypatch):
     monkeypatch.setattr(cli, "SessionFactory", test_session_factory)
 
 
-async def test_seed_demo_adds_the_specialties_once_and_no_doctors(
-    cli_database, make_client, capsys
-) -> None:
-    assert await cli.seed_demo() == 0
-    assert await cli.seed_demo() == 0
+def test_seed_demo_is_gone(capsys) -> None:
+    # Migration 20261213_0005 adds the clinic's specialties; doctors come from the administrator.
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["seed-demo"])
 
-    output = capsys.readouterr().out
-    assert output.count("added:") == 5
-    assert output.count("skip:") == 5
-    client = make_client()
-    specialties = (await client.get("/api/specialties")).json()
-    assert len(specialties) == 5
-    # Doctors come only from the administrator, each with the account they sign in with.
-    assert (await client.get("/api/doctors")).json() == []
+    assert refused.value.code == 2
+    assert "invalid choice: 'seed-demo'" in capsys.readouterr().err
 
 
 async def test_create_staff_makes_an_administrator_with_the_password_from_the_environment(

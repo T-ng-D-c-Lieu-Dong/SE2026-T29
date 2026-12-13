@@ -1,29 +1,22 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  addTimeOff,
-  createDoctor,
-  createSpecialty,
-  fetchAdminSpecialties,
-  fetchAllDoctors,
-  fetchStaff,
-} from "../api/clinic";
+import { createDoctor, fetchAdminSpecialties, fetchAllDoctors, fetchStaff } from "../api/clinic";
 import { describeError } from "../api/client";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
-import { CalendarIcon, ClipboardListIcon, StethoscopeIcon, TagIcon } from "../components/Icons";
+import { ClipboardListIcon, StethoscopeIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
-import { doctorLabel, specialtyCode, WEEKDAY_LABELS } from "../labels";
-import { clinicTimeToIso } from "../time";
+import { doctorLabel, WEEKDAY_LABELS } from "../labels";
 import type { Account, Doctor, Specialty, StaffMember } from "../types";
 
 /** The clinic's hours every new doctor gets: DEFAULT_WORKING_HOURS on the server. */
 const DEFAULT_HOURS_NOTE =
   "Lịch làm việc mặc định: T2–T6 07:30–11:30 và 13:30–16:30, T7 07:30–11:30.";
 
-/** Doctors, each added together with the account they sign in with to receive their visits;
- * specialties; doctors' time off and the doctor list with each doctor's login email.
- * A new doctor gets the clinic's default hours, which only the admin API changes. No other
- * accounts are made here: administrators come from `python -m app.cli create-staff`. */
+/** Doctors, each added together with the account they sign in with to receive their visits,
+ * and the doctor list with each doctor's login email. A new doctor gets the clinic's default
+ * hours. Specialties come with the database (migration 20261213_0005); specialties, hours and
+ * time off change only through the admin API. No other accounts are made here: administrators
+ * come from `python -m app.cli create-staff`. */
 export function AdminPage({ account }: { account: Account }): ReactNode {
   const doctorsQuery = useQuery({ queryKey: ["admin-doctors"], queryFn: fetchAllDoctors });
   const specialtiesQuery = useQuery({
@@ -37,21 +30,19 @@ export function AdminPage({ account }: { account: Account }): ReactNode {
   return (
     <PageFrame
       title="Quản trị phòng khám"
-      subtitle="Thêm bác sĩ kèm tài khoản đăng nhập, quản lý chuyên khoa và ngày nghỉ của bác sĩ."
+      subtitle="Thêm bác sĩ kèm tài khoản đăng nhập để bác sĩ tiếp nhận lịch khám."
       account={account}
     >
       <main className="container layout">
         <div className="side-column">
           <DoctorCreatePanel specialties={specialties} />
+        </div>
+        <div className="side-column">
           <DoctorsPanel
             doctors={doctors}
             accounts={staffQuery.data ?? []}
             isLoading={doctorsQuery.isPending}
           />
-        </div>
-        <div className="side-column">
-          <SpecialtiesPanel specialties={specialties} isLoading={specialtiesQuery.isPending} />
-          <TimeOffPanel doctors={doctors} />
         </div>
       </main>
     </PageFrame>
@@ -223,242 +214,12 @@ function DoctorCreatePanel({ specialties }: { specialties: Specialty[] }): React
         </label>
         <p className="form-note">{DEFAULT_HOURS_NOTE}</p>
         {activeSpecialties.length === 0 ? (
-          <p className="form-note">Chưa có chuyên khoa nào: hãy thêm ở mục “Chuyên khoa” trước.</p>
+          <p className="form-note">Chưa có chuyên khoa nào đang nhận lịch.</p>
         ) : null}
         {notice ? <StatusBanner message={notice} /> : null}
         {mutation.error ? <ErrorBanner message={describeError(mutation.error).message} /> : null}
         <button type="submit" className="button button--primary" disabled={mutation.isPending}>
           {mutation.isPending ? "Đang tạo…" : "Tạo bác sĩ"}
-        </button>
-      </form>
-    </section>
-  );
-}
-
-function SpecialtiesPanel({
-  specialties,
-  isLoading,
-}: {
-  specialties: Specialty[];
-  isLoading: boolean;
-}): ReactNode {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  // The code follows the name until someone types a code of their own.
-  const [typedCode, setTypedCode] = useState<string | null>(null);
-  const [description, setDescription] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const code = typedCode ?? specialtyCode(name);
-  const mutation = useMutation({
-    mutationFn: createSpecialty,
-    onSuccess: (specialty) => {
-      setNotice(`Đã thêm chuyên khoa ${specialty.name}.`);
-      setName("");
-      setTypedCode(null);
-      setDescription("");
-      void queryClient.invalidateQueries({ queryKey: ["admin-specialties"] });
-    },
-    onError: () => {
-      setNotice(null);
-    },
-  });
-
-  return (
-    <section className="panel" aria-labelledby="specialties-heading">
-      <div className="panel__header">
-        <div className="panel__title">
-          <span className="panel__icon" aria-hidden="true">
-            <TagIcon />
-          </span>
-          <div>
-            <h2 id="specialties-heading">Chuyên khoa</h2>
-            <p className="panel__subtitle">{specialties.length} chuyên khoa</p>
-          </div>
-        </div>
-      </div>
-
-      <form
-        className="stack-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          mutation.mutate({ code, name: name.trim(), description: optionalText(description) });
-        }}
-      >
-        <div className="field-row">
-          <label className="field">
-            <span>Tên chuyên khoa</span>
-            <input
-              name="specialty_name"
-              required
-              maxLength={100}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          </label>
-          <label className="field">
-            <span>Mã chuyên khoa</span>
-            <input
-              name="specialty_code"
-              required
-              pattern="[a-z0-9\-]{2,40}"
-              title="Chữ thường không dấu, số và dấu gạch ngang, 2–40 ký tự"
-              value={code}
-              onChange={(event) => {
-                setTypedCode(event.target.value);
-              }}
-            />
-          </label>
-        </div>
-        <label className="field">
-          <span>Mô tả (không bắt buộc)</span>
-          <input
-            name="specialty_description"
-            maxLength={500}
-            value={description}
-            onChange={(event) => {
-              setDescription(event.target.value);
-            }}
-          />
-        </label>
-        {notice ? <StatusBanner message={notice} /> : null}
-        {mutation.error ? <ErrorBanner message={describeError(mutation.error).message} /> : null}
-        <button type="submit" className="button button--primary" disabled={mutation.isPending}>
-          {mutation.isPending ? "Đang lưu…" : "Thêm chuyên khoa"}
-        </button>
-      </form>
-
-      {isLoading ? (
-        <p className="loading" role="status">
-          Đang tải…
-        </p>
-      ) : (
-        <ul className="doctor-roster" aria-label="Các chuyên khoa">
-          {specialties.map((specialty) => (
-            <li key={specialty.id} className={specialty.is_active ? undefined : "is-inactive"}>
-              <span className="cell-strong">{specialty.name}</span>
-              <span className="cell-meta">
-                {specialty.code}
-                {specialty.is_active ? "" : " · đang ẩn"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function TimeOffPanel({ doctors }: { doctors: Doctor[] }): ReactNode {
-  const [doctorId, setDoctorId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
-  const [reason, setReason] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: () =>
-      addTimeOff(doctorId, {
-        starts_at: clinicTimeToIso(startsAt),
-        ends_at: clinicTimeToIso(endsAt),
-        reason: reason.trim() === "" ? null : reason.trim(),
-      }),
-    onSuccess: (timeOff) => {
-      setNotice(
-        timeOff.cancelled_visits > 0
-          ? `Đã ghi ngày nghỉ và huỷ ${timeOff.cancelled_visits} lịch khám trong thời gian đó.`
-          : "Đã ghi ngày nghỉ. Không có lịch khám nào bị ảnh hưởng.",
-      );
-      setReason("");
-    },
-    onError: () => {
-      setNotice(null);
-    },
-  });
-
-  return (
-    <section className="panel" aria-labelledby="time-off-heading">
-      <div className="panel__header">
-        <div className="panel__title">
-          <span className="panel__icon" aria-hidden="true">
-            <CalendarIcon />
-          </span>
-          <div>
-            <h2 id="time-off-heading">Ngày nghỉ của bác sĩ</h2>
-            <p className="panel__subtitle">
-              Lịch đã đặt trong thời gian nghỉ sẽ bị huỷ (giờ Việt Nam)
-            </p>
-          </div>
-        </div>
-      </div>
-      <form
-        className="stack-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          mutation.mutate();
-        }}
-      >
-        <label className="field">
-          <span>Bác sĩ</span>
-          <select
-            name="time_off_doctor"
-            required
-            value={doctorId}
-            onChange={(event) => {
-              setDoctorId(event.target.value);
-            }}
-          >
-            <option value="">— Chọn bác sĩ —</option>
-            {doctors
-              .filter((doctor) => doctor.is_active)
-              .map((doctor) => (
-                <option key={doctor.id} value={doctor.id}>
-                  {doctorLabel(doctor)} — {doctor.specialty.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <div className="field-row">
-          <label className="field">
-            <span>Từ</span>
-            <input
-              type="datetime-local"
-              name="time_off_start"
-              required
-              value={startsAt}
-              onChange={(event) => {
-                setStartsAt(event.target.value);
-              }}
-            />
-          </label>
-          <label className="field">
-            <span>Đến</span>
-            <input
-              type="datetime-local"
-              name="time_off_end"
-              required
-              value={endsAt}
-              onChange={(event) => {
-                setEndsAt(event.target.value);
-              }}
-            />
-          </label>
-        </div>
-        <label className="field">
-          <span>Lý do (không bắt buộc)</span>
-          <input
-            name="time_off_reason"
-            maxLength={200}
-            value={reason}
-            onChange={(event) => {
-              setReason(event.target.value);
-            }}
-          />
-        </label>
-        {notice ? <StatusBanner message={notice} /> : null}
-        {mutation.error ? <ErrorBanner message={describeError(mutation.error).message} /> : null}
-        <button type="submit" className="button button--primary" disabled={mutation.isPending}>
-          {mutation.isPending ? "Đang lưu…" : "Ghi ngày nghỉ"}
         </button>
       </form>
     </section>

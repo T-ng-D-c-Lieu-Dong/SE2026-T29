@@ -13,8 +13,6 @@ vi.mock("../api/clinic", () => ({
   fetchAdminSpecialties: vi.fn(),
   fetchStaff: vi.fn(),
   createDoctor: vi.fn(),
-  createSpecialty: vi.fn(),
-  addTimeOff: vi.fn(),
 }));
 
 const mocked = vi.mocked(clinic);
@@ -90,7 +88,7 @@ describe("AdminPage", () => {
     });
   });
 
-  it("makes no other accounts and shows the email each doctor signs in with", async () => {
+  it("only adds doctors, and lists each one with the email they sign in with", async () => {
     mocked.fetchAllDoctors.mockResolvedValue([
       cardiologist,
       { ...cardiologist, id: "d-2", full_name: "Phạm Quốc Dũng", is_active: false },
@@ -130,61 +128,12 @@ describe("AdminPage", () => {
       roster.getByText(/tài khoản dung@example\.test đã khoá · ngừng nhận lịch/),
     ).toBeVisible();
     expect(roster.getByText(/chưa có tài khoản/)).toBeVisible();
-    // Administrators come from the shell; there is no staff account form any more.
-    expect(screen.queryByRole("region", { name: "Tài khoản nhân viên" })).toBeNull();
+    expect(roster.getAllByText("T2 07:30–11:30")).toHaveLength(3);
+    // Administrators come from the shell and specialties with the database; specialties, hours
+    // and time off change only through the admin API.
+    expect(
+      screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby")),
+    ).toEqual(["doctor-create-heading", "doctors-heading"]);
     expect(screen.queryByText("Lễ tân")).toBeNull();
-  });
-
-  it("adds a specialty with a code made from its name", async () => {
-    mocked.createSpecialty.mockResolvedValue({
-      id: "s-3",
-      code: "tai-mui-hong",
-      name: "Tai Mũi Họng",
-      description: "Viêm xoang",
-      is_active: true,
-    });
-    const user = userEvent.setup();
-    renderWithClient(<AdminPage account={admin} />);
-
-    const specialties = await panel("Chuyên khoa");
-    expect(await specialties.findByText("nhi-khoa · đang ẩn")).toBeVisible();
-    await user.type(specialties.getByLabelText("Tên chuyên khoa"), "Tai Mũi Họng");
-    expect(specialties.getByLabelText("Mã chuyên khoa")).toHaveValue("tai-mui-hong");
-    await user.type(specialties.getByLabelText("Mô tả (không bắt buộc)"), "Viêm xoang");
-    await user.click(specialties.getByRole("button", { name: "Thêm chuyên khoa" }));
-
-    expect(await specialties.findByText("Đã thêm chuyên khoa Tai Mũi Họng.")).toBeVisible();
-    expect(mocked.createSpecialty.mock.calls[0]?.[0]).toEqual({
-      code: "tai-mui-hong",
-      name: "Tai Mũi Họng",
-      description: "Viêm xoang",
-    });
-  });
-
-  it("records time off in clinic time and says how many visits it cancelled", async () => {
-    mocked.addTimeOff.mockResolvedValue({
-      id: "t-1",
-      doctor_id: "d-1",
-      starts_at: "2026-12-15T01:00:00Z",
-      ends_at: "2026-12-15T05:00:00Z",
-      reason: null,
-      cancelled_visits: 2,
-    });
-    const user = userEvent.setup();
-    renderWithClient(<AdminPage account={admin} />);
-
-    await screen.findByRole("option", { name: "ThS.BS Nguyễn Văn An — Tim mạch" });
-    await user.selectOptions(screen.getByLabelText("Bác sĩ"), "ThS.BS Nguyễn Văn An — Tim mạch");
-    await user.type(screen.getByLabelText("Từ"), "2026-12-15T08:00");
-    await user.type(screen.getByLabelText("Đến"), "2026-12-15T12:00");
-    await user.click(screen.getByRole("button", { name: "Ghi ngày nghỉ" }));
-
-    expect(await screen.findByText(/huỷ 2 lịch khám/)).toBeVisible();
-    expect(mocked.addTimeOff).toHaveBeenCalledWith("d-1", {
-      starts_at: "2026-12-15T08:00:00+07:00",
-      ends_at: "2026-12-15T12:00:00+07:00",
-      reason: null,
-    });
-    expect(screen.getByText(/T2 07:30–11:30/)).toBeVisible();
   });
 });

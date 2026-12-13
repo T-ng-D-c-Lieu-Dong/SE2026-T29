@@ -4,9 +4,7 @@ create-staff         Create an administrator account (--role admin is the only r
                      default). The password is read from BOOKING_NEW_USER_PASSWORD, or asked
                      for when that is not set. A doctor's account is made together with the
                      doctor, on the administration page; no reception accounts are made.
-seed-demo            Add the demo specialties. Specialties that already exist (same code) are
-                     left alone, so running it again changes nothing. It adds no doctors.
-remove-demo-doctors  Take out the demo doctors that earlier versions of seed-demo added. One who
+remove-demo-doctors  Take out the demo doctors that the seed-demo command used to add. One who
                      never had a visit is deleted, with their account. One who had visits keeps
                      them on record but stops taking bookings: their booked visits are cancelled
                      for the clinic and their account is disabled. Without --apply it only shows
@@ -32,16 +30,7 @@ from app.services.clinic import DoctorRetirement
 PASSWORD_ENV = "BOOKING_NEW_USER_PASSWORD"
 MIN_PASSWORD_LENGTH = 8
 
-# Demo specialties: (code, name, description).
-DEMO_SPECIALTIES: list[tuple[str, str, str]] = [
-    ("noi-tong-quat", "Nội tổng quát", "Khám và theo dõi các bệnh nội khoa thường gặp"),
-    ("tim-mach", "Tim mạch", "Tăng huyết áp, rối loạn nhịp tim, bệnh mạch vành"),
-    ("nhi-khoa", "Nhi khoa", "Khám sức khoẻ và các bệnh thường gặp ở trẻ em"),
-    ("da-lieu", "Da liễu", "Bệnh về da, tóc và móng"),
-    ("tai-mui-hong", "Tai Mũi Họng", "Viêm xoang, viêm họng, nghe kém"),
-]
-
-# The made-up doctors earlier versions of seed-demo added, without accounts:
+# The made-up doctors the seed-demo command used to add, without accounts:
 # (specialty code, full name, title, room). Only remove-demo-doctors uses them, to find them.
 LEGACY_DEMO_DOCTORS: frozenset[tuple[str, str, str, str]] = frozenset(
     {
@@ -81,20 +70,6 @@ async def create_admin(email: str, full_name: str) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
     print(f"Created the {user.role} account {user.email} ({user.id})")
-    return 0
-
-
-async def seed_demo() -> int:
-    async with SessionFactory() as session:
-        clinic = ClinicRepository(session)
-        service = ClinicService(clinic, AppointmentRepository(session))
-        existing = {specialty.code for specialty in await clinic.list_specialties(True)}
-        for code, name, description in DEMO_SPECIALTIES:
-            if code in existing:
-                print(f"skip: the specialty {code} already exists")
-                continue
-            await service.add_specialty(code=code, name=name, description=description)
-            print(f"added: {name}")
     return 0
 
 
@@ -156,8 +131,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Kept so existing scripts (CI, runbooks) that pass --role admin go on working.
     staff.add_argument("--role", default=UserRole.ADMIN, choices=[UserRole.ADMIN])
 
-    commands.add_parser("seed-demo", help="add the demo specialties")
-
     remove = commands.add_parser("remove-demo-doctors", help="take out the old demo doctors")
     remove.add_argument(
         "--apply", action="store_true", help="make the changes; without it nothing is changed"
@@ -166,9 +139,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "create-staff":
         return asyncio.run(create_admin(args.email, args.full_name))
-    if args.command == "remove-demo-doctors":
-        return asyncio.run(remove_demo_doctors(apply=args.apply))
-    return asyncio.run(seed_demo())
+    return asyncio.run(remove_demo_doctors(apply=args.apply))
 
 
 if __name__ == "__main__":

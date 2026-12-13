@@ -1,8 +1,10 @@
-"""Migration 20261210_0004 on a real PostgreSQL, run with Alembic like a deploy does.
+"""Migrations 20261210_0004 and 20261213_0005 on a real PostgreSQL, run with Alembic like a
+deploy does.
 
-It must keep the release before it working (migration policy, E14): old rows land with the
+0004 must keep the release before it working (migration policy, E14): old rows land with the
 default doctor, an insert without a doctor still works, and a double booking still violates
-the index the old code maps to 409. Runs in its own database next to the test database.
+the index the old code maps to 409. 0005 adds the clinic's specialties once. Each test runs in a
+fresh database of its own next to the test database.
 """
 
 from __future__ import annotations
@@ -27,9 +29,19 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-@pytest.fixture(scope="module")
+HEAD = "20261213_0005"
+CLINIC_SPECIALTIES = {
+    "noi-tong-quat": "Nội tổng quát",
+    "tim-mach": "Tim mạch",
+    "nhi-khoa": "Nhi khoa",
+    "da-lieu": "Da liễu",
+    "tai-mui-hong": "Tai Mũi Họng",
+}
+
+
+@pytest.fixture
 def migration_database() -> str:
-    """A fresh database for this module: the URL Alembic gets, as the app would."""
+    """A fresh database for one test: the URL Alembic gets, as the app would."""
     test_url = os.getenv("TEST_DATABASE_URL")
     if not test_url:
         pytest.skip("TEST_DATABASE_URL is required for PostgreSQL integration tests")
@@ -133,9 +145,7 @@ def test_the_clinic_migration_keeps_the_previous_release_working(migration_datab
     refused = alembic(migration_database, "downgrade", "20261109_0003")
     assert refused.returncode != 0
     assert "export and remove them before downgrading" in refused.stderr
-    assert sql(migration_database, "SELECT version_num FROM alembic_version")[0][0] == (
-        "20261210_0004"
-    )
+    assert sql(migration_database, "SELECT version_num FROM alembic_version")[0][0] == HEAD
 
     sql(migration_database, "DELETE FROM appointments WHERE owner_id = 'user:x'")
     downgraded = alembic(migration_database, "downgrade", "20261109_0003")
@@ -149,3 +159,35 @@ def test_the_clinic_migration_keeps_the_previous_release_working(migration_datab
 
     # And up again, as a redeploy after the rollback would.
     assert alembic(migration_database, "upgrade", "head").returncode == 0
+
+
+def test_the_specialties_migration_adds_the_clinic_specialties_once(migration_database) -> None:
+    def specialties() -> dict[str, tuple[str, bool]]:
+        rows = sql(migration_database, "SELECT code, name, is_active FROM specialties")
+        return {row["code"]: (row["name"], row["is_active"]) for row in rows}
+
+    assert alembic(migration_database, "upgrade", "20261210_0004").returncode == 0
+    # As on a database where seed-demo added it and an administrator changed it since.
+    sql(
+        migration_database,
+        "INSERT INTO specialties (id, code, name, is_active) "
+        "VALUES (gen_random_uuid(), 'tim-mach', 'Tim mạch (cũ)', false)",
+    )
+
+    upgraded = alembic(migration_database, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+
+    expected = {
+        "general": ("Lịch hẹn chung", False),
+        **{code: (name, True) for code, name in CLINIC_SPECIALTIES.items()},
+        "tim-mach": ("Tim mạch (cũ)", False),
+    }
+    assert specialties() == expected
+
+    # Down and up again, as a rollback and a redeploy would: kept, and not added twice.
+    downgraded = alembic(migration_database, "downgrade", "20261210_0004")
+    assert downgraded.returncode == 0, downgraded.stderr
+    assert specialties() == expected
+    assert alembic(migration_database, "upgrade", "head").returncode == 0
+    assert specialties() == expected
+    assert sql(migration_database, "SELECT count(*) FROM specialties")[0][0] == len(expected)
