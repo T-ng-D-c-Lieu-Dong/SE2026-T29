@@ -29,7 +29,6 @@ vi.mock("./api/clinic", () => ({
   fetchAllDoctors: vi.fn(),
   createDoctor: vi.fn(),
   fetchStaff: vi.fn(),
-  createStaff: vi.fn(),
   addTimeOff: vi.fn(),
 }));
 

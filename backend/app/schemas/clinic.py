@@ -180,15 +180,6 @@ class TimeOffCreated(TimeOffRead):
 
 
 StaffRole = Literal["receptionist", "doctor", "admin"]
-# A doctor's account is made together with the doctor (DoctorCreate), never on its own.
-NewStaffRole = Literal["receptionist", "admin"]
-
-
-class StaffCreate(BaseModel):
-    email: EmailAddress
-    password: NewPassword
-    full_name: Name
-    role: NewStaffRole
 
 
 class StaffRead(BaseModel):

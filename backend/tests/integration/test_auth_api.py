@@ -9,6 +9,7 @@ import pytest
 from clinic_support import (
     PASSWORD,
     add_doctor,
+    add_doctor_account,
     add_patient,
     add_specialty,
     add_staff,
@@ -217,41 +218,30 @@ async def test_each_role_reaches_only_its_own_endpoints(make_client, test_sessio
     assert (await anonymous.get("/api/specialties")).status_code == 200
 
 
-async def test_an_administrator_creates_reception_and_administrator_accounts(
+async def test_the_administration_api_makes_no_reception_or_administrator_accounts(
     make_client, test_session_factory
 ) -> None:
     admin_user = await add_staff(test_session_factory, UserRole.ADMIN)
     doctor = await add_doctor(test_session_factory, await add_specialty(test_session_factory))
+    doctor_user = await add_doctor_account(test_session_factory, doctor)
     admin = await sign_in(make_client(), admin_user.email)
-    reception_email = unique_email("reception")
 
-    def staff(email: str, role: str, **changes: object) -> dict[str, object]:
-        return {
-            "email": email,
-            "password": PASSWORD,
-            "full_name": "Nhân viên",
-            "role": role,
-            **changes,
-        }
+    # Doctors' accounts come with the doctor (POST /api/admin/doctors); administrators come from
+    # the shell (python -m app.cli create-staff); reception accounts are not made any more.
+    for role in ("receptionist", "admin"):
+        refused = await admin.post(
+            "/api/admin/staff",
+            json={
+                "email": unique_email(role),
+                "password": PASSWORD,
+                "full_name": "Nhân viên",
+                "role": role,
+            },
+        )
+        assert refused.status_code == 405, refused.text
 
-    reception = await admin.post("/api/admin/staff", json=staff(reception_email, "receptionist"))
-    second_admin = await admin.post("/api/admin/staff", json=staff(unique_email("admin"), "admin"))
-    # A doctor's account is made with the doctor (POST /api/admin/doctors), never here.
-    doctor_account = await admin.post(
-        "/api/admin/staff", json=staff(unique_email("doctor"), "doctor", doctor_id=str(doctor.id))
-    )
-    taken = await admin.post("/api/admin/staff", json=staff(reception_email, "admin"))
-
-    assert reception.status_code == 201, reception.text
-    assert reception.json()["role"] == "receptionist"
-    assert reception.json()["doctor_id"] is None
-    assert second_admin.status_code == 201, second_admin.text
-    assert doctor_account.status_code == 422
-    assert taken.status_code == 409
-    assert taken.json()["code"] == "email_taken"
-
-    me = (await (await sign_in(make_client(), reception_email)).get("/api/auth/me")).json()
-    assert me["role"] == "receptionist"
-    assert me["doctor"] is None
     staff_list = (await admin.get("/api/admin/staff")).json()
-    assert sorted(member["role"] for member in staff_list) == ["admin", "admin", "receptionist"]
+    assert {(member["email"], member["role"], member["doctor_id"]) for member in staff_list} == {
+        (admin_user.email, "admin", None),
+        (doctor_user.email, "doctor", str(doctor.id)),
+    }

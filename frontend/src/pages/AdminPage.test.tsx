@@ -14,7 +14,6 @@ vi.mock("../api/clinic", () => ({
   fetchStaff: vi.fn(),
   createDoctor: vi.fn(),
   createSpecialty: vi.fn(),
-  createStaff: vi.fn(),
   addTimeOff: vi.fn(),
 }));
 
@@ -91,34 +90,49 @@ describe("AdminPage", () => {
     });
   });
 
-  it("gives staff accounts only to reception and administrators", async () => {
-    mocked.createStaff.mockResolvedValue({
-      id: "u-2",
-      email: "mai@example.test",
-      full_name: "Lê Thị Mai",
-      role: "receptionist",
-      is_active: true,
-      doctor_id: null,
-    });
-    const user = userEvent.setup();
+  it("makes no other accounts and shows the email each doctor signs in with", async () => {
+    mocked.fetchAllDoctors.mockResolvedValue([
+      cardiologist,
+      { ...cardiologist, id: "d-2", full_name: "Phạm Quốc Dũng", is_active: false },
+      { ...cardiologist, id: "d-3", full_name: "Lê Minh Châu", has_account: false },
+    ]);
+    mocked.fetchStaff.mockResolvedValue([
+      {
+        id: "u-admin",
+        email: "admin@example.test",
+        full_name: "Quản trị",
+        role: "admin",
+        is_active: true,
+        doctor_id: null,
+      },
+      {
+        id: "u-an",
+        email: "an@example.test",
+        full_name: "Nguyễn Văn An",
+        role: "doctor",
+        is_active: true,
+        doctor_id: "d-1",
+      },
+      {
+        id: "u-dung",
+        email: "dung@example.test",
+        full_name: "Phạm Quốc Dũng",
+        role: "doctor",
+        is_active: false,
+        doctor_id: "d-2",
+      },
+    ]);
     renderWithClient(<AdminPage account={admin} />);
 
-    const staff = await panel("Tài khoản nhân viên");
-    const roles = within(staff.getByLabelText("Vai trò")).getAllByRole("option");
-    expect(roles.map((option) => option.textContent)).toEqual(["Lễ tân", "Quản trị"]);
-    expect(staff.queryByLabelText("Là bác sĩ")).toBeNull();
-    await user.type(staff.getByLabelText("Họ và tên"), "Lê Thị Mai");
-    await user.type(staff.getByLabelText("Email đăng nhập"), "mai@example.test");
-    await user.type(staff.getByLabelText("Mật khẩu ban đầu (ít nhất 8 ký tự)"), "reception-1");
-    await user.click(staff.getByRole("button", { name: "Tạo tài khoản" }));
-
-    expect(await staff.findByText("Đã tạo tài khoản Lễ tân cho mai@example.test.")).toBeVisible();
-    expect(mocked.createStaff.mock.calls[0]?.[0]).toEqual({
-      full_name: "Lê Thị Mai",
-      email: "mai@example.test",
-      role: "receptionist",
-      password: "reception-1",
-    });
+    const roster = await panel("Bác sĩ và lịch làm việc");
+    expect(await roster.findByText(/đăng nhập: an@example\.test/)).toBeVisible();
+    expect(
+      roster.getByText(/tài khoản dung@example\.test đã khoá · ngừng nhận lịch/),
+    ).toBeVisible();
+    expect(roster.getByText(/chưa có tài khoản/)).toBeVisible();
+    // Administrators come from the shell; there is no staff account form any more.
+    expect(screen.queryByRole("region", { name: "Tài khoản nhân viên" })).toBeNull();
+    expect(screen.queryByText("Lễ tân")).toBeNull();
   });
 
   it("adds a specialty with a code made from its name", async () => {

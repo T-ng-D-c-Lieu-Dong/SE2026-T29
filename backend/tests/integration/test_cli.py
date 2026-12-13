@@ -43,18 +43,19 @@ async def test_seed_demo_adds_the_specialties_once_and_no_doctors(
     assert (await client.get("/api/doctors")).json() == []
 
 
-async def test_create_staff_reads_the_password_from_the_environment(
+async def test_create_staff_makes_an_administrator_with_the_password_from_the_environment(
     cli_database, make_client, monkeypatch, capsys
 ) -> None:
     email = unique_email("admin")
     monkeypatch.setenv(cli.PASSWORD_ENV, PASSWORD)
 
-    created = await cli.create_staff(email, "Quản trị", cli.UserRole.ADMIN)
-    again = await cli.create_staff(email, "Quản trị", cli.UserRole.ADMIN)
+    created = await cli.create_admin(email, "Quản trị")
+    again = await cli.create_admin(email, "Quản trị")
 
     assert (created, again) == (0, 1)
     assert "An account already uses this email" in capsys.readouterr().err
     admin = await sign_in(make_client(), email)
+    assert (await admin.get("/api/auth/me")).json()["role"] == "admin"
     assert (await admin.get("/api/admin/staff")).status_code == 200
 
 
@@ -65,14 +66,28 @@ def test_create_staff_refuses_a_short_password(monkeypatch) -> None:
         cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A", "--role", "admin"])
 
 
-def test_create_staff_makes_no_doctor_accounts(monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("role", ["doctor", "receptionist"])
+def test_create_staff_makes_only_administrators(role, monkeypatch, capsys) -> None:
     monkeypatch.setenv(cli.PASSWORD_ENV, PASSWORD)
 
     with pytest.raises(SystemExit) as refused:
-        cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A", "--role", "doctor"])
+        cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A", "--role", role])
 
     assert refused.value.code == 2
-    assert "invalid choice: 'doctor'" in capsys.readouterr().err
+    assert f"invalid choice: '{role}'" in capsys.readouterr().err
+
+
+def test_create_staff_makes_an_administrator_without_a_role(monkeypatch) -> None:
+    calls: list[tuple[str, str]] = []
+
+    async def create_admin(email: str, full_name: str) -> int:
+        calls.append((email, full_name))
+        return 0
+
+    monkeypatch.setattr(cli, "create_admin", create_admin)
+
+    assert cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A"]) == 0
+    assert calls == [("a@b.test", "A")]
 
 
 async def test_remove_demo_doctors_deletes_or_retires_them_and_leaves_the_rest(

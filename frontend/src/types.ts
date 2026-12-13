@@ -150,16 +150,6 @@ export interface BookVisitInput {
   reason: string | null;
 }
 
-/** Roles an administrator gives on their own; a doctor's account comes with the doctor. */
-export type NewStaffRole = Exclude<StaffRole, "doctor">;
-
-export interface StaffInput {
-  email: string;
-  password: string;
-  full_name: string;
-  role: NewStaffRole;
-}
-
 export interface SpecialtyInput {
   code: string;
   name: string;

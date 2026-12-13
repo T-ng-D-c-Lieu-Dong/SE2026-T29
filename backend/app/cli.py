@@ -1,8 +1,9 @@
 """Administration from a shell: ``python -m app.cli <command>``.
 
-create-staff         Create a reception or administrator account. The password is read from
-                     BOOKING_NEW_USER_PASSWORD, or asked for when that is not set. A doctor's
-                     account is made together with the doctor, on the administration page.
+create-staff         Create an administrator account (--role admin is the only role, and the
+                     default). The password is read from BOOKING_NEW_USER_PASSWORD, or asked
+                     for when that is not set. A doctor's account is made together with the
+                     doctor, on the administration page; no reception accounts are made.
 seed-demo            Add the demo specialties. Specialties that already exist (same code) are
                      left alone, so running it again changes nothing. It adds no doctors.
 remove-demo-doctors  Take out the demo doctors that earlier versions of seed-demo added. One who
@@ -68,13 +69,13 @@ def _read_password() -> str:
     return password
 
 
-async def create_staff(email: str, full_name: str, role: UserRole) -> int:
+async def create_admin(email: str, full_name: str) -> int:
     password = _read_password()
     async with SessionFactory() as session:
         service = AccountService(AccountRepository(session), ClinicRepository(session))
         try:
             user = await service.create_staff(
-                email=email, password=password, full_name=full_name, role=role
+                email=email, password=password, full_name=full_name, role=UserRole.ADMIN
             )
         except (AccountError, BookingError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -149,10 +150,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
-    staff = commands.add_parser("create-staff", help="create a reception or admin account")
+    staff = commands.add_parser("create-staff", help="create an administrator account")
     staff.add_argument("--email", required=True)
     staff.add_argument("--full-name", required=True)
-    staff.add_argument("--role", required=True, choices=[UserRole.RECEPTIONIST, UserRole.ADMIN])
+    # Kept so existing scripts (CI, runbooks) that pass --role admin go on working.
+    staff.add_argument("--role", default=UserRole.ADMIN, choices=[UserRole.ADMIN])
 
     commands.add_parser("seed-demo", help="add the demo specialties")
 
@@ -163,7 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "create-staff":
-        return asyncio.run(create_staff(args.email, args.full_name, UserRole(args.role)))
+        return asyncio.run(create_admin(args.email, args.full_name))
     if args.command == "remove-demo-doctors":
         return asyncio.run(remove_demo_doctors(apply=args.apply))
     return asyncio.run(seed_demo())
