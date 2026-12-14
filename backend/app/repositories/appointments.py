@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Date, cast, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -407,6 +407,31 @@ class AppointmentRepository:
             query = query.where(Appointment.doctor_id == doctor_id)
         rows = await self.session.execute(query)
         return [StaffVisit(*row) for row in rows]
+
+    async def visit_days(
+        self, start: datetime, zone: str, doctor_id: UUID | None = None
+    ) -> list[tuple[date, int]]:
+        """Days with visits from ``start`` on, as dates in ``zone``, with how many each has.
+
+        Counted as on the clinic's day list, without cancelled visits: deleted visits and
+        bookings without a doctor do not count.
+        """
+        day = cast(func.timezone(zone, Appointment.starts_at), Date).label("day")
+        query = (
+            select(day, func.count())
+            .where(
+                Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+                Appointment.is_deleted.is_(False),
+                OCCUPYING,
+                Appointment.starts_at >= start,
+            )
+            .group_by(day)
+            .order_by(day)
+        )
+        if doctor_id is not None:
+            query = query.where(Appointment.doctor_id == doctor_id)
+        rows = await self.session.execute(query)
+        return [(row[0], row[1]) for row in rows]
 
     async def staff_visit(self, appointment_id: UUID) -> StaffVisit | None:
         row = (

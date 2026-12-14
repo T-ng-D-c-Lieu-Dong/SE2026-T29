@@ -76,6 +76,13 @@ class StaffPatient(BaseModel):
     phone: str | None = None
 
 
+class VisitDayRead(BaseModel):
+    """A clinic-calendar day with visits, and how many are not cancelled."""
+
+    date: date
+    visits: int
+
+
 class StaffVisitRead(BaseModel):
     id: UUID
     booking_code: str | None = None

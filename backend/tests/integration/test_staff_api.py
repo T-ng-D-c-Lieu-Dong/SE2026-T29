@@ -1,4 +1,5 @@
-"""Reception and doctors on PostgreSQL: the day list, check-in, no-shows and finished visits."""
+"""Reception and doctors on PostgreSQL: the day list, the days that have visits, check-in,
+no-shows and finished visits."""
 
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from clinic_support import (
 )
 from sqlalchemy import update
 
-from app.models import AppointmentStatus, Doctor, UserRole
+from app.models import Appointment, AppointmentStatus, Doctor, UserRole
 
 pytestmark = pytest.mark.integration
 
@@ -272,3 +273,48 @@ async def test_a_doctor_account_without_a_doctor_is_refused(
     response = await doctor.get(f"/api/staff/appointments?date={local_day()}")
 
     assert response.status_code == 403
+
+
+async def test_the_days_with_visits_count_each_day_list_from_today_in_clinic_time(
+    make_client, test_session_factory, clinic
+) -> None:
+    factory = test_session_factory
+    colleague = clinic["colleague"]
+    await visit_at(factory, clinic, at(0, 30, days=0))
+    await visit_at(factory, clinic, at(23, 30, days=-1), status=AppointmentStatus.COMPLETED)
+    await visit_at(factory, clinic, at(9))
+    await visit_at(factory, clinic, at(10), doctor=colleague)
+    for when in (at(1, days=0), at(11)):
+        await visit_at(factory, clinic, when, status=AppointmentStatus.CANCELLED)
+    # 00:30 in Vietnam is 17:30 UTC the day before: it counts on the clinic's day.
+    await visit_at(factory, clinic, at(0, 30, days=2))
+    deleted = await visit_at(factory, clinic, at(9, days=3))
+    async with factory() as session:
+        await session.execute(
+            update(Appointment).where(Appointment.id == deleted.id).values(is_deleted=True)
+        )
+        await session.commit()
+    legacy = await make_client().post(
+        "/api/appointments",
+        json={"customer_name": "Probe", "starts_at": at(9, days=4).isoformat()},
+        headers={"X-User-Id": "probe"},
+    )
+    assert legacy.status_code == 201
+    doctor = await sign_in(make_client(), clinic["doctor_account"].email)
+    reception = await sign_in(make_client(), clinic["reception"].email)
+
+    def day(days: int, visits: int) -> dict[str, object]:
+        return {"date": local_day(days).isoformat(), "visits": visits}
+
+    own = await doctor.get(f"/api/staff/appointments/days?doctor_id={colleague.id}")
+    every = await reception.get("/api/staff/appointments/days")
+    one = await reception.get(f"/api/staff/appointments/days?doctor_id={colleague.id}")
+
+    # A doctor gets only their own days, whatever doctor_id says.
+    assert own.status_code == 200, own.text
+    assert own.json() == [day(0, 1), day(1, 1), day(2, 1)]
+    assert every.json() == [day(0, 1), day(1, 2), day(2, 1)]
+    assert one.json() == [day(1, 1)]
+    patient = await sign_in(make_client(), clinic["user"].email)
+    assert (await patient.get("/api/staff/appointments/days")).status_code == 403
+    assert (await make_client().get("/api/staff/appointments/days")).status_code == 401

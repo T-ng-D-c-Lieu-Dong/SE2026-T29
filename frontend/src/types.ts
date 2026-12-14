@@ -107,6 +107,12 @@ export interface StaffVisit {
   cancelled_by: "patient" | "clinic" | null;
 }
 
+/** A day from today on that has visits (cancelled ones aside), as YYYY-MM-DD in clinic time. */
+export interface VisitDay {
+  date: string;
+  visits: number;
+}
+
 export interface StaffMember {
   id: string;
   email: string;

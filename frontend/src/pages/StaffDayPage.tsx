@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { advanceVisit, fetchDoctors, fetchStaffVisits } from "../api/clinic";
+import { advanceVisit, fetchDoctors, fetchStaffVisits, fetchVisitDays } from "../api/clinic";
 import type { VisitStep } from "../api/clinic";
 import { describeError, type ErrorDescription } from "../api/client";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
 import { DayVisits } from "../components/DayVisits";
 import { ClipboardListIcon, RefreshIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
+import { VisitDayStrip } from "../components/VisitDayStrip";
 import { doctorLabel } from "../labels";
 import { formatTime, todayInBookingZone } from "../time";
 import type { Account, StaffVisit } from "../types";
@@ -17,7 +18,9 @@ const DONE_MESSAGES: Record<VisitStep, string> = {
   complete: "Đã ghi nhận khám xong",
 };
 
-/** Reception (and administrators) see every doctor's day; a doctor sees their own. */
+/** Reception (and administrators) see every doctor's day; a doctor sees their own. Above the
+ * list, the days from today that have visits open their day in one click. Days still to come
+ * are only to look at: check-in opens shortly before a visit. */
 export function StaffDayPage({ account }: { account: Account }): ReactNode {
   const view = account.role === "doctor" ? "doctor" : "reception";
   const queryClient = useQueryClient();
@@ -26,11 +29,25 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
 
+  const today = todayInBookingZone();
   const visitsQuery = useQuery({
     queryKey: ["staff-visits", date, doctorId],
     queryFn: () => fetchStaffVisits(date, doctorId || undefined),
     refetchInterval: 30_000,
   });
+  // Under "staff-visits" too, so a recorded step refreshes the day counts with the list.
+  const daysQuery = useQuery({
+    queryKey: ["staff-visits", "days", doctorId],
+    queryFn: () => fetchVisitDays(doctorId || undefined),
+    refetchInterval: 60_000,
+  });
+  const upcoming = date > today;
+
+  const chooseDate = (day: string): void => {
+    setDate(day);
+    setNotice(null);
+    setError(null);
+  };
 
   const stepMutation = useMutation({
     mutationFn: ({ visit, step }: { visit: StaffVisit; step: VisitStep }) =>
@@ -87,9 +104,7 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
                   name="day"
                   value={date}
                   onChange={(event) => {
-                    setDate(event.target.value);
-                    setNotice(null);
-                    setError(null);
+                    chooseDate(event.target.value);
                   }}
                 />
               </label>
@@ -101,6 +116,7 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
                 className="button button--ghost button--sm"
                 onClick={() => {
                   void visitsQuery.refetch();
+                  void daysQuery.refetch();
                 }}
               >
                 <RefreshIcon />
@@ -108,6 +124,19 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
               </button>
             </div>
           </div>
+
+          <VisitDayStrip
+            days={daysQuery.data}
+            today={today}
+            selected={date}
+            onSelect={chooseDate}
+          />
+
+          {upcoming ? (
+            <p className="form-note">
+              Ngày chưa tới: chỉ xem lịch. Các nút “Đã đến”, “Vắng”, “Đã khám” hiện vào ngày khám.
+            </p>
+          ) : null}
 
           <div className="feedback">
             {notice ? <StatusBanner message={notice} /> : null}
@@ -120,6 +149,7 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
             isLoading={visitsQuery.isPending}
             error={visitsQuery.error ? describeError(visitsQuery.error) : null}
             pendingId={stepMutation.isPending ? (stepMutation.variables?.visit.id ?? null) : null}
+            canAct={!upcoming}
             onStep={(visit, step) => {
               setNotice(null);
               setError(null);

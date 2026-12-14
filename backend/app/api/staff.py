@@ -1,4 +1,5 @@
-"""Reception and doctors: the day's visits, check-in, no-shows and finished visits.
+"""Reception and doctors: the day's visits, the days ahead that have visits, check-in,
+no-shows and finished visits.
 
 Reception is optional: a doctor checks in and marks no-shows on their own visits too.
 """
@@ -22,7 +23,7 @@ from app.api.deps import (
 from app.api.visits import visit_doctor
 from app.models import User, UserRole
 from app.repositories import ClinicRepository, StaffVisit
-from app.schemas.visits import StaffPatient, StaffVisitRead
+from app.schemas.visits import StaffPatient, StaffVisitRead, VisitDayRead
 
 router = APIRouter(prefix="/api/staff", tags=["staff"])
 
@@ -77,6 +78,21 @@ async def list_day_visits(
     own = await _own_doctor_id(session, user)
     visits = await clinic_service(session).day_visits(day, own or doctor_id)
     return [staff_visit_read(visit, user.role) for visit in visits]
+
+
+@router.get("/appointments/days", response_model=list[VisitDayRead])
+async def list_visit_days(
+    user: StaffAccount,
+    session: SessionDependency,
+    doctor_id: Annotated[UUID | None, Query()] = None,
+) -> list[VisitDayRead]:
+    """Days from today (clinic time) that have visits, with how many each has, oldest first.
+
+    Cancelled visits do not count. A doctor always gets only their own days.
+    """
+    own = await _own_doctor_id(session, user)
+    days = await clinic_service(session).visit_days(own or doctor_id)
+    return [VisitDayRead(date=day, visits=count) for day, count in days]
 
 
 @router.post("/appointments/{appointment_id}/check-in", response_model=StaffVisitRead)

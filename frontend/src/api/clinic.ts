@@ -9,6 +9,7 @@ import type {
   StaffVisit,
   VersionInfo,
   Visit,
+  VisitDay,
   VisitList,
 } from "../types";
 import { apiFetch } from "./client";
@@ -59,6 +60,13 @@ export function fetchStaffVisits(date: string, doctorId?: string): Promise<Staff
   return apiFetch<StaffVisit[]>(
     `/api/staff/appointments?date=${encodeURIComponent(date)}${doctor}`,
   );
+}
+
+/** Days from today (clinic time) that have visits, with how many each has; a doctor gets
+ * only their own. */
+export function fetchVisitDays(doctorId?: string): Promise<VisitDay[]> {
+  const doctor = doctorId ? `?doctor_id=${encodeURIComponent(doctorId)}` : "";
+  return apiFetch<VisitDay[]>(`/api/staff/appointments/days${doctor}`);
 }
 
 export type VisitStep = "check-in" | "no-show" | "complete";
