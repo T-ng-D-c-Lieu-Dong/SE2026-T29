@@ -1,75 +1,99 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { addTimeOff, createStaff, fetchAllDoctors, fetchStaff } from "../api/clinic";
+import { createDoctor, fetchAdminSpecialties, fetchAllDoctors, fetchStaff } from "../api/clinic";
 import { describeError } from "../api/client";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
-import { CalendarIcon, ClipboardListIcon, UserIcon } from "../components/Icons";
+import { ClipboardListIcon, StethoscopeIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
-import { doctorLabel, ROLE_LABELS, WEEKDAY_LABELS } from "../labels";
-import { clinicTimeToIso } from "../time";
-import type { Account, Doctor, StaffRole } from "../types";
+import { doctorLabel, WEEKDAY_LABELS } from "../labels";
+import type { Account, Doctor, Specialty, StaffMember } from "../types";
 
-/** Staff accounts, doctors' time off and the doctor list. Specialties and doctors themselves
- * are created through the admin API or ``python -m app.cli seed-demo``. */
+/** The clinic's hours every new doctor gets: DEFAULT_WORKING_HOURS on the server. */
+const DEFAULT_HOURS_NOTE =
+  "Lịch làm việc mặc định: T2–T6 07:30–11:30 và 13:30–16:30, T7 07:30–11:30.";
+
+/** Doctors, each added together with the account they sign in with to receive their visits,
+ * and the doctor list with each doctor's login email. A new doctor gets the clinic's default
+ * hours. Specialties come with the database (migration 20261213_0005); specialties, hours and
+ * time off change only through the admin API. No other accounts are made here: administrators
+ * come from `python -m app.cli create-staff`. */
 export function AdminPage({ account }: { account: Account }): ReactNode {
   const doctorsQuery = useQuery({ queryKey: ["admin-doctors"], queryFn: fetchAllDoctors });
+  const specialtiesQuery = useQuery({
+    queryKey: ["admin-specialties"],
+    queryFn: fetchAdminSpecialties,
+  });
+  const staffQuery = useQuery({ queryKey: ["staff"], queryFn: fetchStaff });
   const doctors = doctorsQuery.data ?? [];
+  const specialties = specialtiesQuery.data ?? [];
 
   return (
     <PageFrame
       title="Quản trị phòng khám"
-      subtitle="Cấp tài khoản cho nhân viên, ghi ngày nghỉ của bác sĩ và xem lịch làm việc."
+      subtitle="Thêm bác sĩ kèm tài khoản đăng nhập để bác sĩ tiếp nhận lịch khám."
       account={account}
     >
       <main className="container layout">
         <div className="side-column">
-          <StaffPanel doctors={doctors} />
+          <DoctorCreatePanel specialties={specialties} />
         </div>
         <div className="side-column">
-          <TimeOffPanel doctors={doctors} />
-          <DoctorsPanel doctors={doctors} isLoading={doctorsQuery.isPending} />
+          <DoctorsPanel
+            doctors={doctors}
+            accounts={staffQuery.data ?? []}
+            isLoading={doctorsQuery.isPending}
+          />
         </div>
       </main>
     </PageFrame>
   );
 }
 
-function StaffPanel({ doctors }: { doctors: Doctor[] }): ReactNode {
+function optionalText(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+function DoctorCreatePanel({ specialties }: { specialties: Specialty[] }): ReactNode {
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
+  const [title, setTitle] = useState("");
+  const [room, setRoom] = useState("");
+  const [specialtyId, setSpecialtyId] = useState("");
+  const [slotMinutes, setSlotMinutes] = useState("15");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole>("receptionist");
-  const [doctorId, setDoctorId] = useState("");
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const staffQuery = useQuery({ queryKey: ["staff"], queryFn: fetchStaff });
   const mutation = useMutation({
-    mutationFn: createStaff,
-    onSuccess: (member) => {
-      setNotice(`Đã tạo tài khoản ${ROLE_LABELS[member.role]} cho ${member.email}.`);
+    mutationFn: createDoctor,
+    onSuccess: (doctor) => {
+      setNotice(`Đã tạo bác sĩ ${doctorLabel(doctor)}, đăng nhập bằng ${doctor.account_email}.`);
       setFullName("");
+      setTitle("");
+      setRoom("");
       setEmail("");
       setPassword("");
-      setDoctorId("");
-      void queryClient.invalidateQueries({ queryKey: ["staff"] });
       void queryClient.invalidateQueries({ queryKey: ["admin-doctors"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff"] });
     },
     onError: () => {
       setNotice(null);
     },
   });
-  const unlinkedDoctors = doctors.filter((doctor) => !doctor.has_account);
+  const activeSpecialties = specialties.filter((specialty) => specialty.is_active);
 
   return (
-    <section className="panel" aria-labelledby="staff-heading">
+    <section className="panel" aria-labelledby="doctor-create-heading">
       <div className="panel__header">
         <div className="panel__title">
           <span className="panel__icon" aria-hidden="true">
-            <UserIcon />
+            <StethoscopeIcon />
           </span>
           <div>
-            <h2 id="staff-heading">Tài khoản nhân viên</h2>
-            <p className="panel__subtitle">Bệnh nhân tự đăng ký; nhân viên do quản trị tạo</p>
+            <h2 id="doctor-create-heading">Thêm bác sĩ</h2>
+            <p className="panel__subtitle">
+              Bác sĩ có tài khoản ngay để đăng nhập và tiếp nhận lịch khám
+            </p>
           </div>
         </div>
       </div>
@@ -79,18 +103,19 @@ function StaffPanel({ doctors }: { doctors: Doctor[] }): ReactNode {
         onSubmit={(event) => {
           event.preventDefault();
           mutation.mutate({
+            specialty_id: specialtyId,
             full_name: fullName.trim(),
-            email: email.trim(),
-            role,
-            doctor_id: role === "doctor" ? doctorId : null,
-            password,
+            title: optionalText(title),
+            room: optionalText(room),
+            slot_minutes: Number(slotMinutes),
+            account: { email: email.trim(), password },
           });
         }}
       >
         <label className="field">
           <span>Họ và tên</span>
           <input
-            name="staff_full_name"
+            name="doctor_full_name"
             required
             maxLength={100}
             value={fullName}
@@ -99,210 +124,102 @@ function StaffPanel({ doctors }: { doctors: Doctor[] }): ReactNode {
             }}
           />
         </label>
+        <div className="field-row">
+          <label className="field">
+            <span>Học hàm, học vị (không bắt buộc)</span>
+            <input
+              name="doctor_title"
+              maxLength={60}
+              placeholder="BS, ThS.BS, BS.CKI…"
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>Phòng khám (không bắt buộc)</span>
+            <input
+              name="doctor_room"
+              maxLength={60}
+              placeholder="P.101"
+              value={room}
+              onChange={(event) => {
+                setRoom(event.target.value);
+              }}
+            />
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Chuyên khoa</span>
+            <select
+              name="doctor_specialty"
+              required
+              value={specialtyId}
+              onChange={(event) => {
+                setSpecialtyId(event.target.value);
+              }}
+            >
+              <option value="">— Chọn chuyên khoa —</option>
+              {activeSpecialties.map((specialty) => (
+                <option key={specialty.id} value={specialty.id}>
+                  {specialty.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Số phút mỗi lượt khám</span>
+            <input
+              type="number"
+              name="doctor_slot_minutes"
+              required
+              min={5}
+              max={240}
+              value={slotMinutes}
+              onChange={(event) => {
+                setSlotMinutes(event.target.value);
+              }}
+            />
+          </label>
+        </div>
         <label className="field">
           <span>Email đăng nhập</span>
           <input
             type="email"
-            name="staff_email"
+            name="doctor_email"
             required
+            maxLength={254}
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
             }}
           />
         </label>
-        <div className="field-row">
-          <label className="field">
-            <span>Vai trò</span>
-            <select
-              name="staff_role"
-              value={role}
-              onChange={(event) => {
-                setRole(event.target.value as StaffRole);
-              }}
-            >
-              <option value="receptionist">Lễ tân</option>
-              <option value="doctor">Bác sĩ</option>
-              <option value="admin">Quản trị</option>
-            </select>
-          </label>
-          {role === "doctor" ? (
-            <label className="field">
-              <span>Là bác sĩ</span>
-              <select
-                name="staff_doctor"
-                required
-                value={doctorId}
-                onChange={(event) => {
-                  setDoctorId(event.target.value);
-                }}
-              >
-                <option value="">— Chọn bác sĩ —</option>
-                {unlinkedDoctors.map((doctor) => (
-                  <option key={doctor.id} value={doctor.id}>
-                    {doctorLabel(doctor)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
         <label className="field">
           <span>Mật khẩu ban đầu (ít nhất 8 ký tự)</span>
           <input
             type="password"
-            name="staff_password"
+            name="doctor_password"
             autoComplete="new-password"
             required
             minLength={8}
+            maxLength={128}
             value={password}
             onChange={(event) => {
               setPassword(event.target.value);
             }}
           />
         </label>
+        <p className="form-note">{DEFAULT_HOURS_NOTE}</p>
+        {activeSpecialties.length === 0 ? (
+          <p className="form-note">Chưa có chuyên khoa nào đang nhận lịch.</p>
+        ) : null}
         {notice ? <StatusBanner message={notice} /> : null}
         {mutation.error ? <ErrorBanner message={describeError(mutation.error).message} /> : null}
         <button type="submit" className="button button--primary" disabled={mutation.isPending}>
-          {mutation.isPending ? "Đang tạo…" : "Tạo tài khoản"}
-        </button>
-      </form>
-
-      {staffQuery.data && staffQuery.data.length > 0 ? (
-        <table className="table">
-          <caption className="sr-only">Nhân viên</caption>
-          <thead>
-            <tr>
-              <th scope="col">Nhân viên</th>
-              <th scope="col">Vai trò</th>
-            </tr>
-          </thead>
-          <tbody>
-            {staffQuery.data.map((member) => (
-              <tr key={member.id}>
-                <td data-label="Nhân viên">
-                  <span className="cell-strong">{member.full_name}</span>
-                  <span className="cell-meta">{member.email}</span>
-                </td>
-                <td data-label="Vai trò">{ROLE_LABELS[member.role]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-    </section>
-  );
-}
-
-function TimeOffPanel({ doctors }: { doctors: Doctor[] }): ReactNode {
-  const [doctorId, setDoctorId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
-  const [reason, setReason] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: () =>
-      addTimeOff(doctorId, {
-        starts_at: clinicTimeToIso(startsAt),
-        ends_at: clinicTimeToIso(endsAt),
-        reason: reason.trim() === "" ? null : reason.trim(),
-      }),
-    onSuccess: (timeOff) => {
-      setNotice(
-        timeOff.cancelled_visits > 0
-          ? `Đã ghi ngày nghỉ và huỷ ${timeOff.cancelled_visits} lịch khám trong thời gian đó.`
-          : "Đã ghi ngày nghỉ. Không có lịch khám nào bị ảnh hưởng.",
-      );
-      setReason("");
-    },
-    onError: () => {
-      setNotice(null);
-    },
-  });
-
-  return (
-    <section className="panel" aria-labelledby="time-off-heading">
-      <div className="panel__header">
-        <div className="panel__title">
-          <span className="panel__icon" aria-hidden="true">
-            <CalendarIcon />
-          </span>
-          <div>
-            <h2 id="time-off-heading">Ngày nghỉ của bác sĩ</h2>
-            <p className="panel__subtitle">
-              Lịch đã đặt trong thời gian nghỉ sẽ bị huỷ (giờ Việt Nam)
-            </p>
-          </div>
-        </div>
-      </div>
-      <form
-        className="stack-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          mutation.mutate();
-        }}
-      >
-        <label className="field">
-          <span>Bác sĩ</span>
-          <select
-            name="time_off_doctor"
-            required
-            value={doctorId}
-            onChange={(event) => {
-              setDoctorId(event.target.value);
-            }}
-          >
-            <option value="">— Chọn bác sĩ —</option>
-            {doctors
-              .filter((doctor) => doctor.is_active)
-              .map((doctor) => (
-                <option key={doctor.id} value={doctor.id}>
-                  {doctorLabel(doctor)} — {doctor.specialty.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <div className="field-row">
-          <label className="field">
-            <span>Từ</span>
-            <input
-              type="datetime-local"
-              name="time_off_start"
-              required
-              value={startsAt}
-              onChange={(event) => {
-                setStartsAt(event.target.value);
-              }}
-            />
-          </label>
-          <label className="field">
-            <span>Đến</span>
-            <input
-              type="datetime-local"
-              name="time_off_end"
-              required
-              value={endsAt}
-              onChange={(event) => {
-                setEndsAt(event.target.value);
-              }}
-            />
-          </label>
-        </div>
-        <label className="field">
-          <span>Lý do (không bắt buộc)</span>
-          <input
-            name="time_off_reason"
-            maxLength={200}
-            value={reason}
-            onChange={(event) => {
-              setReason(event.target.value);
-            }}
-          />
-        </label>
-        {notice ? <StatusBanner message={notice} /> : null}
-        {mutation.error ? <ErrorBanner message={describeError(mutation.error).message} /> : null}
-        <button type="submit" className="button button--primary" disabled={mutation.isPending}>
-          {mutation.isPending ? "Đang lưu…" : "Ghi ngày nghỉ"}
+          {mutation.isPending ? "Đang tạo…" : "Tạo bác sĩ"}
         </button>
       </form>
     </section>
@@ -324,13 +241,31 @@ function hoursSummary(doctor: Doctor): string {
     .join(" · ");
 }
 
+/** How a doctor signs in: their account's email, or why they cannot. */
+function loginSummary(doctor: Doctor, account: StaffMember | undefined): string {
+  if (!doctor.has_account) {
+    return "chưa có tài khoản";
+  }
+  if (account === undefined) {
+    return "có tài khoản";
+  }
+  return account.is_active ? `đăng nhập: ${account.email}` : `tài khoản ${account.email} đã khoá`;
+}
+
 function DoctorsPanel({
   doctors,
+  accounts,
   isLoading,
 }: {
   doctors: Doctor[];
+  accounts: StaffMember[];
   isLoading: boolean;
 }): ReactNode {
+  const accountOf = new Map(
+    accounts
+      .filter((member) => member.doctor_id !== null)
+      .map((member) => [member.doctor_id, member]),
+  );
   return (
     <section className="panel" aria-labelledby="doctors-heading">
       <div className="panel__header">
@@ -356,8 +291,7 @@ function DoctorsPanel({
                 {doctorLabel(doctor)} · {doctor.specialty.name}
               </span>
               <span className="cell-meta">
-                {doctor.slot_minutes} phút/lượt ·{" "}
-                {doctor.has_account ? "có tài khoản" : "chưa có tài khoản"}
+                {doctor.slot_minutes} phút/lượt · {loginSummary(doctor, accountOf.get(doctor.id))}
                 {doctor.is_active ? "" : " · ngừng nhận lịch"}
               </span>
               <span className="cell-meta">{hoursSummary(doctor)}</span>

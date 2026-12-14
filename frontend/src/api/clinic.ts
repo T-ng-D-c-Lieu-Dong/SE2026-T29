@@ -1,13 +1,12 @@
 import type {
   BookVisitInput,
   Doctor,
+  DoctorCreated,
+  DoctorInput,
   Slot,
   Specialty,
-  StaffInput,
   StaffMember,
   StaffVisit,
-  TimeOffCreated,
-  TimeOffInput,
   VersionInfo,
   Visit,
   VisitList,
@@ -70,20 +69,23 @@ export function advanceVisit(id: string, step: VisitStep): Promise<StaffVisit> {
 
 // Administration.
 
+/** Every specialty, hidden ones included. */
+export function fetchAdminSpecialties(): Promise<Specialty[]> {
+  return apiFetch<Specialty[]>("/api/admin/specialties");
+}
+
 export function fetchAllDoctors(): Promise<Doctor[]> {
   return apiFetch<Doctor[]>("/api/admin/doctors");
 }
 
+/** A doctor together with the account they sign in with to receive their visits. */
+export function createDoctor(input: DoctorInput): Promise<DoctorCreated> {
+  return post<DoctorCreated>("/api/admin/doctors", input);
+}
+
+/** Staff accounts; the admin page reads from it the email each doctor signs in with. */
 export function fetchStaff(): Promise<StaffMember[]> {
   return apiFetch<StaffMember[]>("/api/admin/staff");
-}
-
-export function createStaff(input: StaffInput): Promise<StaffMember> {
-  return post<StaffMember>("/api/admin/staff", input);
-}
-
-export function addTimeOff(doctorId: string, input: TimeOffInput): Promise<TimeOffCreated> {
-  return post<TimeOffCreated>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/time-off`, input);
 }
 
 export function fetchVersion(): Promise<VersionInfo> {

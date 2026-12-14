@@ -77,7 +77,7 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   no_show_too_early: "Bệnh nhân vẫn có thể đến, chưa đánh dấu vắng được.",
   invalid_status: "Trạng thái lịch đã thay đổi. Hãy tải lại danh sách.",
   email_taken: "Email này đã được đăng ký.",
-  catalog_conflict: "Mã chuyên khoa hoặc tài khoản của bác sĩ này đã tồn tại.",
+  catalog_conflict: "Mã chuyên khoa này đã có. Hãy chọn mã khác.",
 };
 
 export class NetworkError extends Error {

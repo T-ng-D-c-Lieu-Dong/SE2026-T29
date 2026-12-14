@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from clinic_support import (
     add_doctor,
+    add_doctor_account,
     add_patient,
     add_specialty,
     add_staff,
@@ -34,8 +35,8 @@ async def clinic(test_session_factory):
         "user": user,
         "patient": patient,
         "reception": await add_staff(test_session_factory, UserRole.RECEPTIONIST),
-        "doctor_account": await add_staff(test_session_factory, UserRole.DOCTOR, doctor=first),
-        "colleague_account": await add_staff(test_session_factory, UserRole.DOCTOR, doctor=second),
+        "doctor_account": await add_doctor_account(test_session_factory, first),
+        "colleague_account": await add_doctor_account(test_session_factory, second),
         "admin": await add_staff(test_session_factory, UserRole.ADMIN),
     }
 

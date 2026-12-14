@@ -74,6 +74,22 @@ class TimeOffOutcome:
     cancelled: list[Appointment]
 
 
+@dataclass(frozen=True, slots=True)
+class DoctorRetirement:
+    """What retiring a doctor did: deleted them, or stopped their bookings."""
+
+    doctor: Doctor
+    specialty: Specialty
+    deleted: bool
+    visits: int
+    cancelled: list[Appointment]
+    user_id: UUID | None
+
+
+# Later than any visit: retiring a doctor cancels every booked visit from now on.
+END_OF_TIME = datetime(9999, 1, 1, tzinfo=UTC)
+
+
 class ClinicService:
     def __init__(
         self,
@@ -182,7 +198,9 @@ class ClinicService:
         room: str | None,
         slot_minutes: int,
         hours: Iterable[WorkingHours],
+        user_id: UUID | None = None,
     ) -> DoctorProfile:
+        """Add a doctor, signing in with ``user_id`` when given, and commit."""
         specialty = await self.clinic.get_specialty(specialty_id)
         if specialty is None:
             raise SpecialtyNotFound("Specialty was not found")
@@ -190,6 +208,7 @@ class ClinicService:
         doctor = await self.clinic.add_doctor(
             Doctor(
                 specialty_id=specialty.id,
+                user_id=user_id,
                 full_name=full_name,
                 title=title,
                 room=room,
@@ -228,6 +247,44 @@ class ClinicService:
         )
         await self.clinic.commit()
         return await self.doctor(doctor_id, include_inactive=True)
+
+    async def retire_doctor(self, doctor_id: UUID) -> DoctorRetirement:
+        """Take a doctor out of the clinic, without committing.
+
+        A doctor who never had a visit is deleted, hours and time off included. One who had
+        visits keeps them on record: they stop taking bookings and the clinic cancels their
+        booked visits from now on. Their account is the caller's to retire (``user_id``).
+        """
+        found = await self.clinic.get_doctor(doctor_id, for_update=True)
+        if found is None:
+            raise DoctorNotFound("Doctor was not found")
+        doctor, specialty = found
+        user_id = doctor.user_id
+        # Bookings take this lock first, so none can be added between the count and the end.
+        await self.appointments.lock_doctor(doctor.id)
+        visits = await self.appointments.count_for_doctor(doctor.id)
+        if visits == 0:
+            await self.clinic.delete_doctor(doctor)
+            return DoctorRetirement(
+                doctor=doctor,
+                specialty=specialty,
+                deleted=True,
+                visits=0,
+                cancelled=[],
+                user_id=user_id,
+            )
+        now = self._now()
+        doctor.is_active = False
+        cancelled = await self.appointments.cancel_booked_between(doctor.id, now, END_OF_TIME, now)
+        await self.clinic.flush()
+        return DoctorRetirement(
+            doctor=doctor,
+            specialty=specialty,
+            deleted=False,
+            visits=visits,
+            cancelled=cancelled,
+            user_id=user_id,
+        )
 
     @staticmethod
     def _schedule_rows(doctor_id: UUID, hours: list[WorkingHours]) -> list[DoctorSchedule]:

@@ -110,13 +110,30 @@ class DoctorRead(BaseModel):
     working_hours: list[WorkingHoursBlock]
 
 
+EmailAddress = Annotated[str, Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+NewPassword = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+class DoctorAccountCreate(BaseModel):
+    """The account a new doctor signs in with to receive their visits."""
+
+    email: EmailAddress
+    password: NewPassword
+
+
 class DoctorCreate(BaseModel):
     specialty_id: UUID
     full_name: Name
     title: ShortText = None
     room: ShortText = None
     slot_minutes: int = Field(default=30, ge=5, le=240)
-    working_hours: list[WorkingHoursBlock] = Field(default_factory=list, max_length=50)
+    # Left out, the doctor gets the clinic's hours (DEFAULT_WORKING_HOURS).
+    working_hours: list[WorkingHoursBlock] | None = Field(default=None, max_length=50)
+    account: DoctorAccountCreate
+
+
+class DoctorCreated(DoctorRead):
+    account_email: str
 
 
 class DoctorUpdate(BaseModel):
@@ -163,20 +180,6 @@ class TimeOffCreated(TimeOffRead):
 
 
 StaffRole = Literal["receptionist", "doctor", "admin"]
-
-
-class StaffCreate(BaseModel):
-    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    password: str = Field(min_length=8, max_length=128)
-    full_name: Name
-    role: StaffRole
-    doctor_id: UUID | None = None
-
-    @model_validator(mode="after")
-    def _doctor_link(self) -> Self:
-        if (self.role == "doctor") != (self.doctor_id is not None):
-            raise ValueError("doctor_id is required for a doctor account and only for one")
-        return self
 
 
 class StaffRead(BaseModel):

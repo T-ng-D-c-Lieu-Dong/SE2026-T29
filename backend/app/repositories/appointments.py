@@ -223,6 +223,13 @@ class AppointmentRepository:
         )
         return int(count or 0)
 
+    async def count_for_doctor(self, doctor_id: UUID) -> int:
+        """Every visit the doctor ever had, whatever its status, deleted ones included."""
+        count = await self.session.scalar(
+            select(func.count()).select_from(Appointment).where(Appointment.doctor_id == doctor_id)
+        )
+        return int(count or 0)
+
     async def lock_doctor(self, doctor_id: UUID) -> None:
         """Serialize bookings with one doctor until the transaction ends."""
         await self.session.execute(

@@ -26,6 +26,21 @@ class WorkingHours:
     end_minute: int
 
 
+MORNING_SHIFT = (7 * 60 + 30, 11 * 60 + 30)
+AFTERNOON_SHIFT = (13 * 60 + 30, 16 * 60 + 30)
+
+# The clinic's hours, given to a doctor the administrator adds without hours of their own:
+# Monday to Friday 07:30-11:30 and 13:30-16:30, Saturday 07:30-11:30.
+DEFAULT_WORKING_HOURS: tuple[WorkingHours, ...] = (
+    *(
+        WorkingHours(weekday, start, end)
+        for weekday in range(5)
+        for start, end in (MORNING_SHIFT, AFTERNOON_SHIFT)
+    ),
+    WorkingHours(5, *MORNING_SHIFT),
+)
+
+
 def parse_clock(value: str, *, end_of_day: bool = False) -> int:
     """Minutes from midnight of "HH:MM"; "24:00" only where a block ends at midnight."""
     match = _CLOCK.fullmatch(value)

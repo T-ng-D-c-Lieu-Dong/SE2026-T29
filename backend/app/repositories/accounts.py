@@ -17,8 +17,16 @@ class AccountRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def get_user(self, user_id: UUID) -> User | None:
+        return await self.session.get(User, user_id)
+
     async def get_user_by_email(self, email: str) -> User | None:
         return await self.session.scalar(select(User).where(User.email == email))
+
+    async def delete_user(self, user: User) -> None:
+        """Delete the account; its sessions and patient record go with it (ON DELETE CASCADE)."""
+        await self.session.delete(user)
+        await self.session.flush()
 
     async def add_user(self, user: User) -> User:
         self.session.add(user)
@@ -63,6 +71,9 @@ class AccountRepository:
             delete(UserSession).where(UserSession.user_id == user_id, UserSession.expires_at <= now)
         )
 
+    async def delete_sessions_for_user(self, user_id: UUID) -> None:
+        await self.session.execute(delete(UserSession).where(UserSession.user_id == user_id))
+
     async def list_staff(self) -> list[tuple[User, Doctor | None]]:
         rows = await self.session.execute(
             select(User, Doctor)
@@ -71,6 +82,9 @@ class AccountRepository:
             .order_by(User.role, User.full_name)
         )
         return [(row[0], row[1]) for row in rows]
+
+    async def flush(self) -> None:
+        await self.session.flush()
 
     async def commit(self) -> None:
         await self.session.commit()
