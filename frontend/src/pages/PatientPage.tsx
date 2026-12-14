@@ -125,6 +125,7 @@ export function PatientPage({ account }: { account: Account }): ReactNode {
                 <UserIcon />
               </span>
               <div>
+                <p className="panel__step">Bước 1</p>
                 <h2 id="choose-heading">Chọn bác sĩ và giờ khám</h2>
                 <p className="panel__subtitle">Mỗi lượt khám dài theo từng bác sĩ</p>
               </div>
@@ -215,6 +216,7 @@ export function PatientPage({ account }: { account: Account }): ReactNode {
                   <CalendarCheckIcon />
                 </span>
                 <div>
+                  <p className="panel__step">Bước 2</p>
                   <h2 id="confirm-heading">Xác nhận lịch khám</h2>
                   <p className="panel__subtitle">Kiểm tra lại trước khi đặt</p>
                 </div>

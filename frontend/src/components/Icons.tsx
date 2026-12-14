@@ -77,6 +77,52 @@ export function StethoscopeIcon(props: IconProps): ReactNode {
   );
 }
 
+/** The medical cross of the clinic's mark. */
+export function MedicalCrossIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M10 3h4a1 1 0 0 1 1 1v5h5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-5v5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-5H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h5V4a1 1 0 0 1 1-1Z" />
+    </Icon>
+  );
+}
+
+export function HeartPulseIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+      <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+    </Icon>
+  );
+}
+
+export function BabyIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M9 12h.01" />
+      <path d="M15 12h.01" />
+      <path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5" />
+      <path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1" />
+    </Icon>
+  );
+}
+
+export function EarIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0" />
+      <path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4" />
+    </Icon>
+  );
+}
+
+export function DropletIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z" />
+    </Icon>
+  );
+}
+
 export function ClipboardListIcon(props: IconProps): ReactNode {
   return (
     <Icon {...props}>

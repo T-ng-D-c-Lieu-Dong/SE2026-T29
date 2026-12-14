@@ -1,14 +1,31 @@
 import { useState, type ReactNode } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { login, register } from "../api/auth";
+import { fetchSpecialties } from "../api/clinic";
 import { describeError } from "../api/client";
 import { ErrorBanner } from "../components/Banners";
 import { UserIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
+import { SpecialtyIcon } from "../components/SpecialtyIcon";
 import { useSignedIn } from "../session";
 import type { Gender } from "../types";
 
 type Mode = "login" | "register";
+
+const BOOKING_STEPS = [
+  {
+    title: "Chọn chuyên khoa và bác sĩ",
+    detail: "Xem phòng khám và thời gian mỗi lượt khám của từng bác sĩ.",
+  },
+  {
+    title: "Chọn ngày và giờ còn trống",
+    detail: "Chỉ hiện những giờ bác sĩ còn nhận, theo giờ Việt Nam.",
+  },
+  {
+    title: "Nhận mã lịch khám",
+    detail: "Đọc mã cho lễ tân khi đến. Không đến được thì huỷ lịch trên trang, càng sớm càng tốt.",
+  },
+];
 
 export function AuthPage(): ReactNode {
   const [mode, setMode] = useState<Mode>("login");
@@ -16,10 +33,12 @@ export function AuthPage(): ReactNode {
   return (
     <PageFrame
       title="Đặt lịch khám bệnh"
-      subtitle="Chọn chuyên khoa, bác sĩ và giờ khám phù hợp. Đăng nhập để đặt và theo dõi lịch của bạn."
+      subtitle="Chọn chuyên khoa, bác sĩ và giờ khám phù hợp. Đặt xong nhận ngay mã lịch để đọc cho lễ tân khi đến khám."
     >
-      <main className="container layout layout--narrow">
-        <section className="panel" aria-labelledby="auth-heading">
+      <main className="container layout layout--auth">
+        <BookingIntro />
+
+        <section className="panel auth-panel" aria-labelledby="auth-heading">
           <div className="panel__header">
             <div className="panel__title">
               <span className="panel__icon" aria-hidden="true">
@@ -30,7 +49,9 @@ export function AuthPage(): ReactNode {
                   {mode === "login" ? "Đăng nhập" : "Tạo tài khoản bệnh nhân"}
                 </h2>
                 <p className="panel__subtitle">
-                  Nhân viên phòng khám dùng tài khoản do quản trị viên cấp.
+                  {mode === "login"
+                    ? "Bệnh nhân đăng nhập để đặt và xem lịch. Nhân viên dùng tài khoản do quản trị viên cấp."
+                    : "Tạo tài khoản để đặt và theo dõi lịch khám của bạn."}
                 </p>
               </div>
             </div>
@@ -65,6 +86,51 @@ export function AuthPage(): ReactNode {
         </section>
       </main>
     </PageFrame>
+  );
+}
+
+/** How booking goes, and the specialties that take bookings; shown before signing in. */
+function BookingIntro(): ReactNode {
+  const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
+  const specialties = specialtiesQuery.data ?? [];
+
+  return (
+    <section className="panel booking-intro" aria-labelledby="steps-heading">
+      <div>
+        <h2 id="steps-heading">Đặt lịch khám trong 3 bước</h2>
+        <ol className="steps">
+          {BOOKING_STEPS.map((step, index) => (
+            <li key={step.title} className="steps__item">
+              <span className="steps__number" aria-hidden="true">
+                {index + 1}
+              </span>
+              <div>
+                <p className="steps__title">{step.title}</p>
+                <p className="steps__detail">{step.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      {specialties.length > 0 ? (
+        <div>
+          <h3 id="specialties-heading" className="booking-intro__heading">
+            Chuyên khoa đang nhận lịch
+          </h3>
+          <ul className="specialty-grid" aria-labelledby="specialties-heading">
+            {specialties.map((specialty) => (
+              <li key={specialty.id} className="specialty-tile">
+                <span className="specialty-tile__icon" aria-hidden="true">
+                  <SpecialtyIcon code={specialty.code} />
+                </span>
+                <span>{specialty.name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
