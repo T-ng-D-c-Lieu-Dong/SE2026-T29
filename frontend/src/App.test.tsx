@@ -23,6 +23,7 @@ vi.mock("./api/clinic", () => ({
   bookVisit: vi.fn(),
   cancelVisit: vi.fn(),
   fetchStaffVisits: vi.fn(),
+  fetchVisitDays: vi.fn(),
   advanceVisit: vi.fn(),
   fetchAdminSpecialties: vi.fn(),
   fetchAllDoctors: vi.fn(),
@@ -39,6 +40,7 @@ beforeEach(() => {
   mockedClinic.fetchSpecialties.mockResolvedValue([]);
   mockedClinic.listVisits.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
   mockedClinic.fetchStaffVisits.mockResolvedValue([]);
+  mockedClinic.fetchVisitDays.mockResolvedValue([]);
   mockedClinic.fetchDoctors.mockResolvedValue([]);
 });
 

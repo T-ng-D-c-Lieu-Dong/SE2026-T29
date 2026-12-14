@@ -54,3 +54,38 @@ test("không cần lễ tân: bác sĩ ghi nhận bệnh nhân đến, thấy l�
     await doctorContext.close();
   }
 });
+
+test("bác sĩ thấy những ngày sắp tới có lịch, mở xem được nhưng chưa ghi nhận được", async ({
+  browser,
+}) => {
+  const clinic = readClinic();
+  // A day no other spec books on, so this run's doctor has exactly this one visit there.
+  const date = dateInBookingZone(9);
+  const [, month, day] = date.split("-");
+
+  const patientContext = await browser.newContext();
+  const doctorContext = await browser.newContext();
+  try {
+    const patientPage = await patientContext.newPage();
+    const patient = await registerPatient(patientPage, "E2E Khám tuần sau");
+    await openDoctorDay(patientPage, clinic, date);
+    const time = await bookFirstSlot(patientPage, "E2E tái khám tuần sau");
+
+    const doctor = await doctorContext.newPage();
+    await signIn(doctor, clinic.doctorUser.email, clinic.doctorUser.password);
+    await doctor
+      .getByRole("list", { name: "Ngày có lịch" })
+      .getByRole("button", { name: new RegExp(`${day}/${month}(/\\d{4})?: 1 lịch$`) })
+      .click();
+
+    await expect(doctor.getByLabel("Ngày", { exact: true })).toHaveValue(date);
+    const row = doctor.getByRole("row").filter({ hasText: patient.fullName });
+    await expect(row).toContainText(time);
+    await expect(row).toContainText("E2E tái khám tuần sau");
+    await expect(row.getByRole("button")).toHaveCount(0);
+    await expect(doctor.getByText(/Ngày chưa tới: chỉ xem lịch/)).toBeVisible();
+  } finally {
+    await patientContext.close();
+    await doctorContext.close();
+  }
+});

@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import * as clinic from "../api/clinic";
 import { cardiologist, doctorAccount, receptionAccount, staffVisit } from "../test/fixtures";
@@ -11,6 +11,7 @@ vi.mock("../api/clinic", () => ({
   fetchVersion: vi.fn(),
   fetchDoctors: vi.fn(),
   fetchStaffVisits: vi.fn(),
+  fetchVisitDays: vi.fn(),
   advanceVisit: vi.fn(),
 }));
 
@@ -20,6 +21,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocked.fetchVersion.mockResolvedValue({ release: "v2.0.0", commit_sha: "abcdef1234567" });
   mocked.fetchDoctors.mockResolvedValue([cardiologist]);
+  mocked.fetchVisitDays.mockResolvedValue([]);
 });
 
 describe("StaffDayPage for reception", () => {
@@ -120,5 +122,75 @@ describe("StaffDayPage for a doctor", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Đã ghi nhận khám xong");
     expect(mocked.advanceVisit).toHaveBeenCalledWith("v-1", "complete");
     expect(mocked.fetchStaffVisits).toHaveBeenCalledWith(expect.any(String), undefined);
+  });
+});
+
+describe("StaffDayPage days with visits", () => {
+  // Sunday 13 December 2026, 10:00 in Vietnam. Only Date is faked; timers stay real.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-13T03:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens a day ahead from its count, to look at without recording anything", async () => {
+    mocked.fetchVisitDays.mockResolvedValue([
+      { date: "2026-12-13", visits: 2 },
+      { date: "2026-12-14", visits: 1 },
+      { date: "2026-12-17", visits: 3 },
+      { date: "2027-01-05", visits: 1 },
+    ]);
+    mocked.fetchStaffVisits.mockResolvedValue([staffVisit({ reason: "Tái khám" })]);
+    const user = userEvent.setup();
+    renderWithClient(<StaffDayPage account={doctorAccount} />);
+
+    const today = await screen.findByRole("button", { name: "Hôm nay: 2 lịch" });
+    expect(today).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "T5 17/12: 3 lịch" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "T3 05/01/2027: 1 lịch" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: /^Đã đến/ })).toBeVisible();
+    expect(screen.queryByText(/Ngày chưa tới/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Ngày mai: 1 lịch" }));
+
+    expect(mocked.fetchStaffVisits).toHaveBeenLastCalledWith("2026-12-14", undefined);
+    expect(screen.getByLabelText("Ngày")).toHaveValue("2026-12-14");
+    expect(screen.getByRole("button", { name: "Ngày mai: 1 lịch" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(today).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/Ngày chưa tới: chỉ xem lịch/)).toBeVisible();
+    const row = (await screen.findAllByRole("row"))[1];
+    expect(row).toHaveTextContent("Tái khám");
+    expect(within(row).queryByRole("button")).toBeNull();
+    expect(mocked.fetchVisitDays).toHaveBeenCalledWith(undefined);
+  });
+
+  it("counts the chosen doctor's days and shows more on request", async () => {
+    const days = Array.from({ length: 12 }, (_, index) => ({
+      date: `2026-12-${String(14 + index).padStart(2, "0")}`,
+      visits: index + 1,
+    }));
+    mocked.fetchVisitDays.mockImplementation((doctorId) =>
+      Promise.resolve(doctorId === "d-1" ? days : []),
+    );
+    mocked.fetchStaffVisits.mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderWithClient(<StaffDayPage account={receptionAccount} />);
+
+    expect(await screen.findByText("Chưa có lịch nào từ hôm nay trở đi.")).toBeVisible();
+    await screen.findByRole("option", { name: "ThS.BS Nguyễn Văn An — Tim mạch" });
+    await user.selectOptions(screen.getByLabelText("Bác sĩ"), "ThS.BS Nguyễn Văn An — Tim mạch");
+
+    const strip = within(await screen.findByRole("list", { name: "Ngày có lịch" }));
+    expect(await strip.findAllByRole("button", { name: /lịch$/ })).toHaveLength(10);
+    await user.click(strip.getByRole("button", { name: "Xem thêm 2 ngày" }));
+    expect(strip.getAllByRole("button", { name: /lịch$/ })).toHaveLength(12);
+    expect(strip.getByRole("button", { name: "Thu gọn" })).toBeVisible();
+    expect(mocked.fetchVisitDays).toHaveBeenLastCalledWith("d-1");
   });
 });

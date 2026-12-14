@@ -1516,6 +1516,90 @@ h2 {
 
 /* ---------- Responsive ---------- */
 
+/* ---------- Days with visits ---------- */
+
+.day-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-strip__label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.day-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-strip__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.day-strip__more {
+  height: 100%;
+}
+
+.day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 96px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.day-chip:hover {
+  border-color: var(--brand-400);
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+
+.day-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.day-chip[aria-pressed="true"],
+.day-chip[aria-pressed="true"]:hover {
+  border-color: var(--brand-700);
+  background: var(--brand-700);
+  color: #ffffff;
+}
+
+.day-chip__day {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.day-chip__count {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
 @media (max-width: 980px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
