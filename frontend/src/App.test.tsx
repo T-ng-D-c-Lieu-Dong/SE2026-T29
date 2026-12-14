@@ -63,6 +63,23 @@ describe("Shell", () => {
     expect(screen.getByTestId("account")).toHaveTextContent("Bệnh nhân");
   });
 
+  it("shows the release and commit in the footer but not the deployment environment", async () => {
+    mockedClinic.fetchVersion.mockResolvedValue({
+      release: "main-29cd954",
+      commit_sha: "29cd954326595",
+      environment: "dev",
+    });
+    mockedAuth.fetchMe.mockResolvedValue(null);
+    renderWithClient(<Shell />);
+
+    const footer = await screen.findByTestId("version-footer");
+    await waitFor(() => {
+      expect(footer).toHaveTextContent("Release main-29cd954");
+    });
+    expect(footer).toHaveTextContent("Commit 29cd954");
+    expect(screen.queryByText(/Môi trường/)).toBeNull();
+  });
+
   it("keeps the visitor on the form when the password is wrong", async () => {
     mockedAuth.fetchMe.mockResolvedValue(null);
     mockedAuth.login.mockRejectedValue(new UnauthorizedError("Email hoặc mật khẩu không đúng."));

@@ -1,21 +1,6 @@
 import type { ReactNode } from "react";
 import type { VersionInfo } from "../types";
 
-interface EnvironmentBadgeProps {
-  environment: string | undefined;
-}
-
-export function EnvironmentBadge({ environment }: EnvironmentBadgeProps): ReactNode {
-  if (!environment) {
-    return null;
-  }
-  return (
-    <span className="env-badge" data-env={environment.toLowerCase()} title="Môi trường triển khai">
-      Môi trường: {environment}
-    </span>
-  );
-}
-
 interface VersionFooterProps {
   version: VersionInfo | undefined;
   isLoading: boolean;

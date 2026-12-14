@@ -122,9 +122,9 @@ svg {
   overflow: hidden;
   color: #ffffff;
   background:
-    radial-gradient(circle at 88% -12%, rgba(94, 234, 212, 0.34), transparent 42%),
-    radial-gradient(circle at -4% 118%, rgba(3, 22, 24, 0.55), transparent 48%),
-    linear-gradient(120deg, #0a3633 0%, #0d524d 42%, #0f6f67 78%, #10837a 100%);
+    radial-gradient(circle at 86% -10%, rgba(125, 211, 252, 0.3), transparent 45%),
+    radial-gradient(circle at -4% 118%, rgba(2, 30, 46, 0.5), transparent 50%),
+    linear-gradient(118deg, #0b3a57 0%, #0c5670 38%, #0f736d 72%, #129886 100%);
 }
 
 /* Dot grid that fades out towards the cards. */
@@ -139,20 +139,51 @@ svg {
   mask-image: linear-gradient(to bottom, #000 0%, transparent 80%);
 }
 
-/* Soft concentric rings in the top-right corner. */
+/* A large, faint medical cross in the top-right corner. */
 .hero::after {
   content: "";
   position: absolute;
-  top: -300px;
-  right: -160px;
+  top: -36px;
+  right: max(4%, calc((100% - var(--container)) / 2));
   z-index: -1;
-  width: 560px;
-  height: 560px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 70px rgba(255, 255, 255, 0.025),
-    0 0 0 140px rgba(255, 255, 255, 0.02);
+  width: 240px;
+  height: 240px;
+  background: rgba(255, 255, 255, 0.07);
+  clip-path: polygon(
+    34% 0,
+    66% 0,
+    66% 34%,
+    100% 34%,
+    100% 66%,
+    66% 66%,
+    66% 100%,
+    34% 100%,
+    34% 66%,
+    0 66%,
+    0 34%,
+    34% 34%
+  );
+}
+
+/* A heartbeat line along the bottom of the header, fading out behind the text. */
+.hero__pulse {
+  position: absolute;
+  left: 0;
+  bottom: clamp(72px, 8.6vw, 98px);
+  z-index: -1;
+  width: 100%;
+  height: 72px;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 60%, #000 88%, transparent);
+  mask-image: linear-gradient(to right, transparent 42%, #000 60%, #000 88%, transparent);
+}
+
+.hero__pulse path {
+  vector-effect: non-scaling-stroke;
 }
 
 .hero__inner {
@@ -177,20 +208,29 @@ svg {
 .brand__mark {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
-  font-size: 19px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(2, 30, 46, 0.5);
+  color: var(--brand-700);
+  font-size: 22px;
 }
 
-.eyebrow {
-  font-size: 12.5px;
+.brand__mark svg {
+  fill: rgba(20, 163, 143, 0.16);
+}
+
+.brand__name {
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.01em;
+  color: #ffffff;
+}
+
+.brand__tagline {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.76);
 }
 
 .hero__intro {
@@ -210,38 +250,6 @@ h1 {
   margin-top: 12px;
   color: rgba(255, 255, 255, 0.84);
   font-size: clamp(15px, 1.6vw, 17px);
-}
-
-.env-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 14px 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
-  background: rgba(4, 30, 28, 0.32);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-
-.env-badge::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #fbbf24;
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.25);
-}
-
-.env-badge[data-env="production"]::before,
-.env-badge[data-env="prod"]::before {
-  background: #4ade80;
-  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25);
 }
 
 /* ---------- Layout ---------- */
@@ -313,6 +321,116 @@ h2 {
   margin-top: 2px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.panel__step {
+  margin-bottom: 2px;
+  color: var(--brand-700);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Sign-in page: how booking goes ---------- */
+
+.booking-intro {
+  gap: 26px;
+}
+
+.steps {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps__item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+/* The line that joins one step's number to the next. */
+.steps__item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: -14px;
+  left: 16px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--brand-100);
+}
+
+.steps__number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--brand-500), var(--brand-700));
+  box-shadow: 0 4px 10px -4px rgba(15, 118, 110, 0.6);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.steps__title {
+  padding-top: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.steps__detail {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.booking-intro__heading {
+  margin-bottom: 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.specialty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.specialty-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.specialty-tile__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-700);
+  font-size: 19px;
 }
 
 /* ---------- Form fields ---------- */
@@ -1303,11 +1421,6 @@ h2 {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.layout--narrow {
-  grid-template-columns: minmax(0, 520px);
-  justify-content: center;
-}
-
 .layout--single {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1603,6 +1716,22 @@ h2 {
 @media (max-width: 980px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On one column the sign-in form comes first, the explanation after it. */
+  .layout--auth .auth-panel {
+    order: -1;
+  }
+
+  .hero::after {
+    width: 150px;
+    height: 150px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero__pulse {
+    display: none;
   }
 }
 
