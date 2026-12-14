@@ -5,7 +5,7 @@ import { useSignOut } from "../session";
 import { ROLE_LABELS } from "../labels";
 import type { Account } from "../types";
 import { CalendarCheckIcon } from "./Icons";
-import { EnvironmentBadge, VersionFooter } from "./VersionFooter";
+import { VersionFooter } from "./VersionFooter";
 
 interface PageFrameProps {
   title: string;
@@ -36,7 +36,6 @@ export function PageFrame({ title, subtitle, account, children }: PageFrameProps
               <p className="eyebrow">Phòng khám đa khoa</p>
             </div>
             <div className="hero__account">
-              <EnvironmentBadge environment={versionQuery.data?.environment} />
               {account ? (
                 <>
                   <span className="account-chip" data-testid="account">
