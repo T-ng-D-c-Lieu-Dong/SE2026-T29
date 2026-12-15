@@ -53,6 +53,8 @@ class VisitRead(BaseModel):
     completed_at: datetime | None = None
     cancelled_at: datetime | None = None
     cancelled_by: Literal["patient", "clinic"] | None = None
+    # Why the clinic cancelled, when it said.
+    cancel_reason: str | None = None
     # Until when the patient may still cancel; None once that is no longer possible.
     cancellable_until: datetime | None = None
 
@@ -97,3 +99,26 @@ class StaffVisitRead(BaseModel):
     completed_at: datetime | None = None
     cancelled_at: datetime | None = None
     cancelled_by: Literal["patient", "clinic"] | None = None
+    cancel_reason: str | None = None
+
+
+class AdminVisitList(BaseModel):
+    """One page of the administration page's visits, and how many match in all."""
+
+    items: list[StaffVisitRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ClinicCancellation(BaseModel):
+    """The administrator cancelling a visit for the clinic; the reason is shown to the patient."""
+
+    reason: str | None = Field(default=None, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None

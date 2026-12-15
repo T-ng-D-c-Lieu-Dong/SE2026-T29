@@ -1,10 +1,11 @@
-"""Migrations 20261210_0004 to 20261215_0006 on a real PostgreSQL, run with Alembic like a
+"""Migrations 20261210_0004 to 20261216_0007 on a real PostgreSQL, run with Alembic like a
 deploy does.
 
 0004 must keep the release before it working (migration policy, E14): old rows land with the
 default doctor, an insert without a doctor still works, and a double booking still violates
 the index the old code maps to 409. 0005 adds the clinic's specialties once. 0006 marks removed
-doctors with a column the release before it never writes. Each test runs in a fresh database
+doctors with a column the release before it never writes, and 0007 keeps why the clinic
+cancelled a visit the same way. Each test runs in a fresh database
 of its own next to the test database.
 """
 
@@ -30,7 +31,7 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-HEAD = "20261215_0006"
+HEAD = "20261216_0007"
 CLINIC_SPECIALTIES = {
     "noi-tong-quat": "Nội tổng quát",
     "tim-mach": "Tim mạch",
@@ -223,3 +224,26 @@ def test_the_removed_doctor_mark_keeps_doctors_as_they_were(migration_database) 
     assert alembic(migration_database, "upgrade", "head").returncode == 0
     names = sql(migration_database, "SELECT full_name FROM doctors WHERE removed_at IS NULL")
     assert {"BS. Trước", "BS. Sau"} <= {row["full_name"] for row in names}
+
+
+def test_the_cancel_reason_keeps_visits_as_they_were(migration_database) -> None:
+    assert alembic(migration_database, "upgrade", "20261215_0006").returncode == 0
+    sql(migration_database, OLD_INSERT, "Trước", NEW_YEAR)
+
+    upgraded = alembic(migration_database, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    rows = sql(migration_database, "SELECT customer_name, cancel_reason FROM appointments")
+    assert [(row["customer_name"], row["cancel_reason"]) for row in rows] == [("Trước", None)]
+    # The release before it still books and cancels without knowing the column.
+    sql(migration_database, OLD_INSERT, "Sau", NEXT_DAY)
+    sql(
+        migration_database,
+        "UPDATE appointments SET status = 'cancelled', cancelled_by = 'clinic' "
+        "WHERE customer_name = 'Sau'",
+    )
+
+    downgraded = alembic(migration_database, "downgrade", "20261215_0006")
+    assert downgraded.returncode == 0, downgraded.stderr
+    assert alembic(migration_database, "upgrade", "head").returncode == 0
+    names = sql(migration_database, "SELECT customer_name FROM appointments ORDER BY starts_at")
+    assert [row["customer_name"] for row in names] == ["Trước", "Sau"]

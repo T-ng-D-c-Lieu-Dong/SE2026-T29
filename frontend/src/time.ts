@@ -73,6 +73,15 @@ export function hourInBookingZone(value: string | Date): number {
   return Number(hour);
 }
 
+/** A clinic-time "YYYY-MM-DDTHH:mm", as a datetime-local input gives it, as an ISO instant.
+ * Vietnam keeps +07:00 all year, so the offset is fixed. */
+export function clinicLocalToIso(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    throw new Error(`Thời điểm không hợp lệ: ${value}`);
+  }
+  return `${value}:00+07:00`;
+}
+
 /** Adds whole days to a YYYY-MM-DD calendar date without timezone drift. */
 export function addDays(date: string, days: number): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);

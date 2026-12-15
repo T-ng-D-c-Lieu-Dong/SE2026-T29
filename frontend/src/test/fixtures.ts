@@ -67,6 +67,7 @@ export const bookedVisit: Visit = {
   completed_at: null,
   cancelled_at: null,
   cancelled_by: null,
+  cancel_reason: null,
   cancellable_until: "2026-12-14T07:20:00+07:00",
 };
 
@@ -89,6 +90,7 @@ export function staffVisit(overrides: Partial<StaffVisit> = {}): StaffVisit {
     completed_at: null,
     cancelled_at: null,
     cancelled_by: null,
+    cancel_reason: null,
     ...overrides,
   };
 }

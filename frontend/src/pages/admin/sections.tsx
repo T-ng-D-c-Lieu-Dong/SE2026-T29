@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from "react";
-import { StethoscopeIcon } from "../../components/Icons";
+import { CalendarCheckIcon, StethoscopeIcon } from "../../components/Icons";
 
 interface AdminSectionInfo {
   /** The part of the URL after `#/`, so a reload or the back button keeps the section. */
@@ -17,6 +17,12 @@ export const ADMIN_SECTIONS = [
     label: "Bác sĩ",
     subtitle: "Thêm, sửa và xoá bác sĩ kèm tài khoản đăng nhập để tiếp nhận lịch khám.",
     icon: <StethoscopeIcon />,
+  },
+  {
+    id: "lich-kham",
+    label: "Lịch khám",
+    subtitle: "Lịch khám của mọi bác sĩ, lịch đã huỷ, giờ làm và ngày nghỉ.",
+    icon: <CalendarCheckIcon />,
   },
 ] as const satisfies readonly AdminSectionInfo[];
 

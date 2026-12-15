@@ -47,6 +47,11 @@ def new_booking_code() -> str:
     return "".join(secrets.choice(BOOKING_CODE_ALPHABET) for _ in range(BOOKING_CODE_LENGTH))
 
 
+def _escape_like(text: str) -> str:
+    """Text matched literally inside a LIKE pattern."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _appointment_end() -> Any:
     return func.coalesce(Appointment.ends_at, Appointment.starts_at + LEGACY_SLOT)
 
@@ -362,7 +367,12 @@ class AppointmentRepository:
         return bool(await self.session.scalar(query))
 
     async def cancel_booked_between(
-        self, doctor_id: UUID, start: datetime, end: datetime, cancelled_at: datetime
+        self,
+        doctor_id: UUID,
+        start: datetime,
+        end: datetime,
+        cancelled_at: datetime,
+        reason: str | None = None,
     ) -> list[Appointment]:
         """Cancel, for the clinic, the doctor's booked visits that overlap [start, end)."""
         rows = await self.session.scalars(
@@ -378,6 +388,7 @@ class AppointmentRepository:
                 status=AppointmentStatus.CANCELLED.value,
                 cancelled_at=cancelled_at,
                 cancelled_by=CancelledBy.CLINIC.value,
+                cancel_reason=reason,
             )
             .returning(Appointment)
         )
@@ -407,6 +418,64 @@ class AppointmentRepository:
             query = query.where(Appointment.doctor_id == doctor_id)
         rows = await self.session.execute(query)
         return [StaffVisit(*row) for row in rows]
+
+    async def admin_visits(
+        self,
+        *,
+        start: datetime | None,
+        end: datetime | None,
+        doctor_id: UUID | None,
+        status: str | None,
+        search: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[StaffVisit], int]:
+        """Visits with a doctor for the administration page, and how many match in all.
+
+        Starting in [start, end) when given. ``search`` matches the patient's name or phone, or
+        the booking code. Cancelled visits come newest cancellation first, others by start.
+        """
+        conditions: list[Any] = [
+            Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+            Appointment.is_deleted.is_(False),
+        ]
+        if start is not None:
+            conditions.append(Appointment.starts_at >= start)
+        if end is not None:
+            conditions.append(Appointment.starts_at < end)
+        if doctor_id is not None:
+            conditions.append(Appointment.doctor_id == doctor_id)
+        if status is not None:
+            conditions.append(Appointment.status == status)
+        if search:
+            pattern = f"%{_escape_like(search)}%"
+            conditions.append(
+                Patient.full_name.ilike(pattern, escape="\\")
+                | Patient.phone.ilike(pattern, escape="\\")
+                | Appointment.booking_code.ilike(pattern, escape="\\")
+            )
+        order = (
+            (Appointment.cancelled_at.desc().nulls_last(), Appointment.starts_at)
+            if status == AppointmentStatus.CANCELLED.value
+            else (Appointment.starts_at, Doctor.full_name, Appointment.created_at)
+        )
+        rows = await self.session.execute(
+            select(Appointment, Doctor, Specialty, Patient)
+            .join(Doctor, Doctor.id == Appointment.doctor_id)
+            .join(Specialty, Specialty.id == Doctor.specialty_id)
+            .outerjoin(Patient, Patient.id == Appointment.patient_id)
+            .where(*conditions)
+            .order_by(*order)
+            .limit(limit)
+            .offset(offset)
+        )
+        total = await self.session.scalar(
+            select(func.count())
+            .select_from(Appointment)
+            .outerjoin(Patient, Patient.id == Appointment.patient_id)
+            .where(*conditions)
+        )
+        return [StaffVisit(*row) for row in rows], int(total or 0)
 
     async def visit_days(
         self, start: datetime, zone: str, doctor_id: UUID | None = None
