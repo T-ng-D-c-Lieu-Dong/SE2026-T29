@@ -81,6 +81,7 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   room_taken: "Mã phòng này đã có. Hãy chọn mã khác.",
   room_in_use: "Phòng đang có bác sĩ nên không xoá được. Hãy đóng phòng.",
   room_closed: "Phòng này đã đóng. Hãy chọn phòng khác.",
+  medicine_taken: "Đã có thuốc cùng tên và hàm lượng này.",
 };
 
 export class NetworkError extends Error {

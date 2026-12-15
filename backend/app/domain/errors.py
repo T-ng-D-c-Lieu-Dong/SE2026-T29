@@ -98,6 +98,14 @@ class RoomClosed(BookingError):
     """The room is closed and takes no new doctors."""
 
 
+class MedicineNotFound(BookingError):
+    """The medicine does not exist."""
+
+
+class MedicineConflict(BookingError):
+    """Another medicine already has this name and strength."""
+
+
 class AccountError(Exception):
     """Base class for expected account errors."""
 

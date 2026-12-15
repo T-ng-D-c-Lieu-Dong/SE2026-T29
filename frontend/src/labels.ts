@@ -16,6 +16,18 @@ export function roomLabel(room: {
     .join(" · ");
 }
 
+/** A medicine by its name and strength: "Paracetamol 500 mg". */
+export function medicineLabel(medicine: { name: string; strength: string | null }): string {
+  return medicine.strength ? `${medicine.name} ${medicine.strength}` : medicine.name;
+}
+
+const MONEY = new Intl.NumberFormat("vi-VN");
+
+/** An amount in đồng: "1.500 đ". */
+export function formatMoney(amount: number): string {
+  return `${MONEY.format(amount)} đ`;
+}
+
 export function searchKey(text: string): string {
   return text
     .normalize("NFD")
