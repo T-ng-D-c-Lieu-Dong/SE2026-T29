@@ -62,12 +62,29 @@ async function hasAccount(request: APIRequestContext, doctor: AddedDoctor): Prom
   return staff.some((member) => member.email === doctor.account.email);
 }
 
-test("quản trị xoá bác sĩ một lần: bác sĩ biến mất cùng tài khoản", async ({ page, request }) => {
+test("quản trị tìm, sửa rồi xoá bác sĩ: bác sĩ biến mất cùng tài khoản", async ({
+  page,
+  request,
+}) => {
   await signInAsAdmin(page, request);
   const doctor = await addDoctor(request, "E2E Bác sĩ chưa có lịch");
   await page.reload();
+  const doctorsLink = page
+    .getByRole("navigation", { name: "Mục quản trị" })
+    .getByRole("link", { name: "Bác sĩ" });
+  await doctorsLink.click();
+  await expect(page).toHaveURL(/#\/bac-si$/);
+  await expect(doctorsLink).toHaveAttribute("aria-current", "page");
   const roster = page.getByRole("region", { name: "Bác sĩ và lịch làm việc" });
-  await expect(roster).toContainText(doctor.label);
+  await roster.getByRole("searchbox", { name: "Tìm bác sĩ" }).fill(doctor.label);
+  await expect(roster.getByRole("listitem")).toHaveCount(1);
+
+  await roster.getByRole("button", { name: `Sửa bác sĩ ${doctor.label}` }).click();
+  const edit = page.getByRole("dialog", { name: `Sửa bác sĩ ${doctor.label}` });
+  await edit.getByLabel("Phòng khám").fill("P.E2E");
+  await edit.getByRole("button", { name: "Lưu" }).click();
+  await expect(roster.getByRole("status")).toHaveText(`Đã cập nhật bác sĩ ${doctor.label}.`);
+  await expect(roster.getByRole("listitem")).toContainText("P.E2E");
 
   await removeOnPage(page, doctor.label);
 
