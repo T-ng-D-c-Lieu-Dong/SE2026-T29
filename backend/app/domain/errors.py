@@ -92,3 +92,7 @@ class EmailAlreadyRegistered(AccountError):
 
 class InvalidCredentials(AccountError):
     """The email address and password do not match an active account."""
+
+
+class PatientNotFound(AccountError):
+    """The patient does not exist."""

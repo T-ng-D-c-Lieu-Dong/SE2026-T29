@@ -3,19 +3,17 @@ import { PageFrame } from "../components/PageFrame";
 import type { Account } from "../types";
 import { DoctorsSection } from "./admin/DoctorsSection";
 import { VisitsSection } from "./admin/VisitsSection";
-import {
-  ADMIN_SECTIONS,
-  sectionHref,
-  useAdminSection,
-  type AdminSectionId,
-} from "./admin/sections";
+import { PatientsSection } from "./admin/PatientsSection";
+import { ADMIN_SECTIONS, sectionHref, useAdminRoute, type AdminRoute } from "./admin/sections";
 
-function SectionContent({ section }: { section: AdminSectionId }): ReactNode {
-  switch (section) {
+function SectionContent({ route }: { route: AdminRoute }): ReactNode {
+  switch (route.section) {
     case "bac-si":
       return <DoctorsSection />;
     case "lich-kham":
       return <VisitsSection />;
+    case "benh-nhan":
+      return <PatientsSection patientId={route.path[0]} />;
   }
 }
 
@@ -24,7 +22,8 @@ function SectionContent({ section }: { section: AdminSectionId }): ReactNode {
  * accounts are made here but doctors': administrators come from `python -m app.cli
  * create-staff`. */
 export function AdminPage({ account }: { account: Account }): ReactNode {
-  const section = useAdminSection();
+  const route = useAdminRoute();
+  const section = route.section;
   const open = ADMIN_SECTIONS.find((entry) => entry.id === section) ?? ADMIN_SECTIONS[0];
 
   return (
@@ -49,7 +48,7 @@ export function AdminPage({ account }: { account: Account }): ReactNode {
           </ul>
         </nav>
         <main className="admin-main" aria-label={open.label}>
-          <SectionContent section={section} />
+          <SectionContent route={route} />
         </main>
       </div>
     </PageFrame>

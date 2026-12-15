@@ -149,6 +149,35 @@ export interface TimeOffInput {
   reason: string | null;
 }
 
+/** A patient on the administration page, with their account and visits. */
+export interface AdminPatient {
+  id: string;
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  phone: string;
+  email: string;
+  /** False while the account is locked. */
+  is_active: boolean;
+  created_at: string;
+  /** Visits with a doctor, booked or had, cancelled ones included. */
+  visits: number;
+  /** When the last visit the patient was seen at started. */
+  last_visit_at: string | null;
+}
+
+export interface AdminPatientList {
+  items: AdminPatient[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminPatientDetail extends AdminPatient {
+  /** Newest first. */
+  history: StaffVisit[];
+}
+
 /** A day from today on that has visits (cancelled ones aside), as YYYY-MM-DD in clinic time. */
 export interface VisitDay {
   date: string;

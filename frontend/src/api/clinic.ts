@@ -1,4 +1,7 @@
 import type {
+  AdminPatient,
+  AdminPatientDetail,
+  AdminPatientList,
   AdminVisitList,
   AdminVisitQuery,
   BookVisitInput,
@@ -149,6 +152,31 @@ export function addTimeOff(doctorId: string, input: TimeOffInput): Promise<TimeO
 
 export function removeTimeOff(id: string): Promise<void> {
   return apiFetch<void>(`/api/admin/time-off/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Patients, newest account first; ``search`` matches the name, the phone or the email. */
+export function fetchAdminPatients(
+  search: string,
+  limit: number,
+  offset: number,
+): Promise<AdminPatientList> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const text = search.trim();
+  if (text) params.set("q", text);
+  return apiFetch<AdminPatientList>(`/api/admin/patients?${params.toString()}`);
+}
+
+export function fetchAdminPatient(id: string): Promise<AdminPatientDetail> {
+  return apiFetch<AdminPatientDetail>(`/api/admin/patients/${encodeURIComponent(id)}`);
+}
+
+/** Lock the account: the patient is signed out at once and cannot sign in. */
+export function lockPatient(id: string): Promise<AdminPatient> {
+  return post<AdminPatient>(`/api/admin/patients/${encodeURIComponent(id)}/lock`);
+}
+
+export function unlockPatient(id: string): Promise<AdminPatient> {
+  return post<AdminPatient>(`/api/admin/patients/${encodeURIComponent(id)}/unlock`);
 }
 
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */
