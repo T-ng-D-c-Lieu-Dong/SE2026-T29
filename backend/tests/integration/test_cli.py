@@ -83,7 +83,7 @@ def test_create_staff_makes_an_administrator_without_a_role(monkeypatch) -> None
     assert calls == [("a@b.test", "A")]
 
 
-async def test_remove_demo_doctors_deletes_or_retires_them_and_leaves_the_rest(
+async def test_remove_demo_doctors_removes_them_and_leaves_the_rest(
     cli_database, make_client, test_session_factory, capsys
 ) -> None:
     factory = test_session_factory
@@ -137,10 +137,10 @@ async def test_remove_demo_doctors_deletes_or_retires_them_and_leaves_the_rest(
     assert await cli.remove_demo_doctors(apply=False) == 0
     dry_run = capsys.readouterr().out
     assert dry_run.count("delete:") == 2
-    assert "stop bookings: BS.CKII Phạm Quốc Dũng (Tim mạch), who keeps 2 visits" in dry_run
+    assert "remove: BS.CKII Phạm Quốc Dũng (Tim mạch), whose 2 visits stay on record" in dry_run
     assert "1 booked visits cancelled" in dry_run
     assert f"account {an_account.email} deleted" in dry_run
-    assert f"account {dung_account.email} disabled" in dry_run
+    assert f"account {dung_account.email} deleted" in dry_run
     assert "dry run: nothing was changed" in dry_run
     assert summary(await snapshot()) == before
 
@@ -152,12 +152,13 @@ async def test_remove_demo_doctors_deletes_or_retires_them_and_leaves_the_rest(
     assert "P.101" not in doctors
     assert "P.102" not in doctors
     assert an_account.email not in accounts
-    # Retired: the doctor with visits keeps them but takes no bookings and cannot sign in.
+    # Removed: the doctor with visits stays for them, out of every list, without an account.
     assert doctors["P.202"].is_active is False
+    assert doctors["P.202"].removed_at is not None
     assert visits[past.id].status == AppointmentStatus.COMPLETED.value
     assert visits[upcoming.id].status == AppointmentStatus.CANCELLED.value
     assert visits[upcoming.id].cancelled_by == "clinic"
-    assert accounts[dung_account.email].is_active is False
+    assert dung_account.email not in accounts
     assert (await signed_in_dung.get("/api/auth/me")).status_code == 401
     login = await make_client().post(
         "/api/auth/login", json={"email": dung_account.email, "password": PASSWORD}
@@ -169,6 +170,4 @@ async def test_remove_demo_doctors_deletes_or_retires_them_and_leaves_the_rest(
     assert accounts[user.email].is_active is True
 
     assert await cli.remove_demo_doctors(apply=True) == 0
-    again = capsys.readouterr().out
-    assert "skip: BS.CKII Phạm Quốc Dũng already stopped taking bookings" in again
-    assert "nothing to do" in again
+    assert "nothing to do" in capsys.readouterr().out

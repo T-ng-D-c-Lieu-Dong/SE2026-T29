@@ -1,8 +1,8 @@
 import { request, type FullConfig } from "@playwright/test";
 import { adminCredentials, readClinic } from "./clinic-state";
 
-/** Takes this run's doctor off the catalog as the administration page does (their account
- * goes or is disabled with them) and hides the specialty, so neither shows to real users. */
+/** Removes this run's doctor as the administration page does, account included, and hides the
+ * specialty, so neither shows to real users. */
 export default async function globalTeardown(config: FullConfig): Promise<void> {
   const clinic = readClinic();
   const admin = await request.newContext({ baseURL: config.projects[0]?.use.baseURL });

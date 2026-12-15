@@ -53,7 +53,7 @@ class ClinicRepository:
         query = (
             select(Doctor, Specialty)
             .join(Specialty, Specialty.id == Doctor.specialty_id)
-            .where(Doctor.id != DEFAULT_DOCTOR_ID)
+            .where(Doctor.id != DEFAULT_DOCTOR_ID, Doctor.removed_at.is_(None))
         )
         if specialty_id is not None:
             query = query.where(Doctor.specialty_id == specialty_id)
@@ -70,7 +70,7 @@ class ClinicRepository:
         query = (
             select(Doctor, Specialty)
             .join(Specialty, Specialty.id == Doctor.specialty_id)
-            .where(Doctor.id == doctor_id)
+            .where(Doctor.id == doctor_id, Doctor.removed_at.is_(None))
         )
         if for_update:
             query = query.with_for_update(of=Doctor)
@@ -78,7 +78,8 @@ class ClinicRepository:
         return (row[0], row[1]) if row is not None else None
 
     async def doctors_by_id(self, doctor_ids: set[UUID]) -> dict[UUID, tuple[Doctor, Specialty]]:
-        """Doctors with their specialty, active or not, e.g. for a patient's past visits."""
+        """Doctors with their specialty, active, inactive or removed, e.g. for a patient's
+        past visits."""
         if not doctor_ids:
             return {}
         rows = await self.session.execute(

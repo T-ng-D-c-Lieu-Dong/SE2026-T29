@@ -137,20 +137,12 @@ class DoctorCreated(DoctorRead):
 
 
 class DoctorRemoved(BaseModel):
-    """What removing a doctor did.
-
-    ``deleted``: the doctor never had a visit, and was deleted with their account. Otherwise
-    they had ``visits`` (any status) and are kept on record: they stopped taking bookings,
-    ``cancelled_visits`` booked visits from now on were cancelled for the clinic, and their
-    account was disabled. ``account_email`` is the account's, or None when they had none.
-    """
+    """A doctor removed with their account; ``cancelled_visits`` booked visits from now on
+    were cancelled for the clinic."""
 
     id: UUID
     full_name: str
-    deleted: bool
-    visits: int
     cancelled_visits: int
-    account_email: str | None
 
 
 class DoctorUpdate(BaseModel):

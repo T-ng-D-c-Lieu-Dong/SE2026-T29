@@ -259,19 +259,12 @@ function loginSummary(doctor: Doctor, account: StaffMember | undefined): string 
   return account.is_active ? `đăng nhập: ${account.email}` : `tài khoản ${account.email} đã khoá`;
 }
 
-/** What removing a doctor did, for the administrator. */
+/** What removing a doctor did, in a sentence or two. */
 function removalSummary(doctor: Doctor, removed: DoctorRemoved): string {
-  const label = doctorLabel(doctor);
-  if (removed.deleted) {
-    return removed.account_email === null
-      ? `Đã xoá bác sĩ ${label}.`
-      : `Đã xoá bác sĩ ${label} và tài khoản ${removed.account_email}.`;
-  }
-  const account = removed.account_email === null ? "" : `, khoá tài khoản ${removed.account_email}`;
-  return (
-    `Bác sĩ ${label} đã có ${removed.visits} lịch khám nên được giữ lại để lưu lịch sử: ` +
-    `đã ngừng nhận lịch, huỷ ${removed.cancelled_visits} lịch sắp tới${account}.`
-  );
+  const done = `Đã xoá bác sĩ ${doctorLabel(doctor)}.`;
+  return removed.cancelled_visits === 0
+    ? done
+    : `${done} Đã huỷ ${removed.cancelled_visits} lịch khám sắp tới.`;
 }
 
 function DoctorsPanel({
@@ -372,11 +365,7 @@ function DoctorsPanel({
       <ConfirmDialog
         open={target !== null}
         title={`Xoá bác sĩ ${target ? doctorLabel(target) : ""}?`}
-        description={
-          "Bác sĩ chưa từng có lịch khám sẽ bị xoá hẳn, cùng tài khoản đăng nhập. " +
-          "Bác sĩ đã có lịch khám được giữ lại để lưu lịch sử: ngừng nhận lịch mới, " +
-          "các lịch sắp tới bị huỷ (bệnh nhân thấy “Phòng khám huỷ”) và tài khoản bị khoá."
-        }
+        description="Bác sĩ và tài khoản đăng nhập sẽ bị xoá. Các lịch khám sắp tới của bác sĩ sẽ bị huỷ."
         confirmLabel="Xoá bác sĩ"
         pendingLabel="Đang xoá…"
         isPending={removal.isPending}

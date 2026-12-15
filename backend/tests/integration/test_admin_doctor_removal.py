@@ -1,8 +1,8 @@
 """Removing a doctor from the administration page, on PostgreSQL.
 
-A doctor who never had a visit goes, with their account. One who had visits stays on record:
-they stop taking bookings, the clinic cancels their booked visits from now on, and their
-account is disabled.
+The doctor leaves every list and their account is deleted, in one step. One who had visits
+stays in the database for them: patients still see who saw them, and the clinic cancels the
+booked visits from now on.
 """
 
 from __future__ import annotations
@@ -55,10 +55,7 @@ async def test_a_doctor_who_never_had_a_visit_is_deleted_with_their_account(
     assert response.json() == {
         "id": str(doctor.id),
         "full_name": "BS. Mới",
-        "deleted": True,
-        "visits": 0,
         "cancelled_visits": 0,
-        "account_email": account.email,
     }
     listed = (await admin.get("/api/admin/doctors")).json()
     assert [entry["id"] for entry in listed] == [str(colleague.id)]
@@ -76,7 +73,7 @@ async def test_a_doctor_who_never_had_a_visit_is_deleted_with_their_account(
     assert (await admin.delete(f"/api/admin/doctors/{doctor.id}")).status_code == 404
 
 
-async def test_a_doctor_with_visits_stays_on_record_but_stops_taking_bookings(
+async def test_a_doctor_with_visits_leaves_every_list_but_their_visits_stay(
     make_client, test_session_factory
 ) -> None:
     admin = await admin_client(make_client, test_session_factory)
@@ -103,10 +100,7 @@ async def test_a_doctor_with_visits_stays_on_record_but_stops_taking_bookings(
     assert response.json() == {
         "id": str(doctor.id),
         "full_name": "BS. Nghỉ việc",
-        "deleted": False,
-        "visits": 3,
         "cancelled_visits": 2,
-        "account_email": account.email,
     }
     async with test_session_factory() as session:
         rows = {
@@ -118,7 +112,7 @@ async def test_a_doctor_with_visits_stays_on_record_but_stops_taking_bookings(
             )
         }
         kept = await session.get(Doctor, doctor.id)
-        disabled = await session.get(User, account.id)
+        deleted_account = await session.get(User, account.id)
     assert rows[done.id].status == "completed"
     for cancelled in (tomorrow, later):
         assert (rows[cancelled.id].status, rows[cancelled.id].cancelled_by) == (
@@ -126,25 +120,45 @@ async def test_a_doctor_with_visits_stays_on_record_but_stops_taking_bookings(
             "clinic",
         )
     assert rows[others.id].status == "booked"
-    assert kept is not None and kept.is_active is False
-    assert disabled is not None and disabled.is_active is False
+    assert kept is not None
+    assert (kept.is_active, kept.user_id) == (False, None)
+    assert kept.removed_at is not None
+    assert deleted_account is None
 
-    # Still listed for the administrator, and gone for patients.
-    listed = {entry["id"]: entry for entry in (await admin.get("/api/admin/doctors")).json()}
-    assert listed[str(doctor.id)]["is_active"] is False
-    staff = {member["email"]: member for member in (await admin.get("/api/admin/staff")).json()}
-    assert staff[account.email]["is_active"] is False
+    # Gone from every list, for the administrator as for patients.
+    listed = (await admin.get("/api/admin/doctors")).json()
+    assert [entry["id"] for entry in listed] == [str(colleague.id)]
+    staff = (await admin.get("/api/admin/staff")).json()
+    assert account.email not in {member["email"] for member in staff}
     assert (await make_client().get(f"/api/doctors/{doctor.id}")).status_code == 404
+    assert (
+        await admin.patch(f"/api/admin/doctors/{doctor.id}", json={"is_active": True})
+    ).status_code == 404
     assert (await signed_in.get("/api/auth/me")).status_code == 401
     login = await make_client().post(
         "/api/auth/login", json={"email": account.email, "password": PASSWORD}
     )
     assert login.status_code == 401
+    assert (await admin.delete(f"/api/admin/doctors/{doctor.id}")).status_code == 404
 
-    # Removing them again changes nothing more.
-    again = await admin.delete(f"/api/admin/doctors/{doctor.id}")
-    assert again.status_code == 200, again.text
-    assert (again.json()["deleted"], again.json()["cancelled_visits"]) == (False, 0)
+    # The patient still sees who saw them, and that the clinic cancelled.
+    patient_client = await sign_in(make_client(), user.email)
+    visits = {
+        item["id"]: item for item in (await patient_client.get("/api/visits")).json()["items"]
+    }
+    assert visits[str(done.id)]["doctor"]["full_name"] == "BS. Nghỉ việc"
+    assert visits[str(tomorrow.id)]["cancelled_by"] == "clinic"
+
+    # The email is free again, for a doctor the administrator adds next.
+    readded = await admin.post(
+        "/api/admin/doctors",
+        json={
+            "specialty_id": str(specialty.id),
+            "full_name": "BS. Quay lại",
+            "account": {"email": account.email, "password": PASSWORD},
+        },
+    )
+    assert readded.status_code == 201, readded.text
 
 
 async def test_a_doctor_without_an_account_is_deleted_alone(
@@ -156,7 +170,8 @@ async def test_a_doctor_without_an_account_is_deleted_alone(
     response = await admin.delete(f"/api/admin/doctors/{doctor.id}")
 
     assert response.status_code == 200, response.text
-    assert (response.json()["deleted"], response.json()["account_email"]) == (True, None)
+    async with test_session_factory() as session:
+        assert await session.get(Doctor, doctor.id) is None
 
 
 async def test_only_an_administrator_removes_a_doctor_the_clinic_lists(

@@ -56,22 +56,13 @@ async function removeOnPage(page: Page, label: string): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
-/** The doctor's account as the administrator's staff list shows it, if it is still there. */
-async function accountOf(
-  request: APIRequestContext,
-  doctor: AddedDoctor,
-): Promise<{ is_active: boolean } | undefined> {
-  const staff = (await (await request.get("/api/admin/staff")).json()) as {
-    email: string;
-    is_active: boolean;
-  }[];
-  return staff.find((member) => member.email === doctor.account.email);
+/** Whether the administrator's staff list still has the doctor's account. */
+async function hasAccount(request: APIRequestContext, doctor: AddedDoctor): Promise<boolean> {
+  const staff = (await (await request.get("/api/admin/staff")).json()) as { email: string }[];
+  return staff.some((member) => member.email === doctor.account.email);
 }
 
-test("quản trị xoá bác sĩ chưa có lịch khám: bác sĩ biến mất cùng tài khoản", async ({
-  page,
-  request,
-}) => {
+test("quản trị xoá bác sĩ một lần: bác sĩ biến mất cùng tài khoản", async ({ page, request }) => {
   await signInAsAdmin(page, request);
   const doctor = await addDoctor(request, "E2E Bác sĩ chưa có lịch");
   await page.reload();
@@ -80,14 +71,12 @@ test("quản trị xoá bác sĩ chưa có lịch khám: bác sĩ biến mất c
 
   await removeOnPage(page, doctor.label);
 
-  await expect(roster.getByRole("status")).toHaveText(
-    `Đã xoá bác sĩ ${doctor.label} và tài khoản ${doctor.account.email}.`,
-  );
+  await expect(roster.getByRole("status")).toHaveText(`Đã xoá bác sĩ ${doctor.label}.`);
   await expect(roster.getByRole("listitem").filter({ hasText: doctor.label })).toHaveCount(0);
-  expect(await accountOf(request, doctor)).toBeUndefined();
+  expect(await hasAccount(request, doctor)).toBe(false);
 });
 
-test("quản trị xoá bác sĩ đã có lịch khám: lịch sắp tới bị phòng khám huỷ, tài khoản bị khoá", async ({
+test("xoá bác sĩ đã có lịch khám: bác sĩ biến mất, bệnh nhân thấy lịch do phòng khám huỷ", async ({
   browser,
   page,
   request,
@@ -113,16 +102,16 @@ test("quản trị xoá bác sĩ đã có lịch khám: lịch sắp tới bị 
 
     const roster = page.getByRole("region", { name: "Bác sĩ và lịch làm việc" });
     await expect(roster.getByRole("status")).toHaveText(
-      `Bác sĩ ${doctor.label} đã có 1 lịch khám nên được giữ lại để lưu lịch sử: ` +
-        `đã ngừng nhận lịch, huỷ 1 lịch sắp tới, khoá tài khoản ${doctor.account.email}.`,
+      `Đã xoá bác sĩ ${doctor.label}. Đã huỷ 1 lịch khám sắp tới.`,
     );
-    const entry = roster.getByRole("listitem").filter({ hasText: doctor.label });
-    await expect(entry).toContainText(`tài khoản ${doctor.account.email} đã khoá`);
-    await expect(entry).toContainText("ngừng nhận lịch");
+    await expect(roster.getByRole("listitem").filter({ hasText: doctor.label })).toHaveCount(0);
+    expect(await hasAccount(request, doctor)).toBe(false);
 
+    // The patient keeps the visit in their history, with its doctor, cancelled by the clinic.
     await patientPage.reload();
-    await expect(visitsTable(patientPage).getByRole("row").nth(1)).toContainText("Phòng khám huỷ");
-    expect(await accountOf(request, doctor)).toEqual(expect.objectContaining({ is_active: false }));
+    const row = visitsTable(patientPage).getByRole("row").nth(1);
+    await expect(row).toContainText("Phòng khám huỷ");
+    await expect(row).toContainText(doctor.label);
   } finally {
     await patientContext.close();
   }

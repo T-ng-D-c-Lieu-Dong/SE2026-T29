@@ -64,6 +64,9 @@ class Doctor(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    # Set when the administrator removed a doctor who had visits: kept for those visits, out
+    # of every list. A doctor who never had one is deleted instead.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

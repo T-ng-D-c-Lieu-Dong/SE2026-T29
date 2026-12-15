@@ -92,7 +92,7 @@ export function createDoctor(input: DoctorInput): Promise<DoctorCreated> {
   return post<DoctorCreated>("/api/admin/doctors", input);
 }
 
-/** Take a doctor out of the clinic; see DoctorRemoved for what that does. */
+/** Remove a doctor and their account; see DoctorRemoved. */
 export function removeDoctor(id: string): Promise<DoctorRemoved> {
   return apiFetch<DoctorRemoved>(`/api/admin/doctors/${encodeURIComponent(id)}`, {
     method: "DELETE",

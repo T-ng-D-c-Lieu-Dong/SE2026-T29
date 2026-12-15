@@ -147,55 +147,47 @@ describe("AdminPage removing a doctor", () => {
       await roster.findByRole("button", { name: "Xoá bác sĩ ThS.BS Nguyễn Văn An" }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Xoá bác sĩ ThS.BS Nguyễn Văn An?" });
-    expect(dialog).toHaveTextContent("chưa từng có lịch khám sẽ bị xoá hẳn");
-    expect(dialog).toHaveTextContent("Phòng khám huỷ");
+    expect(dialog).toHaveTextContent(
+      "Bác sĩ và tài khoản đăng nhập sẽ bị xoá. Các lịch khám sắp tới của bác sĩ sẽ bị huỷ.",
+    );
     await user.click(within(dialog).getByRole("button", { name: "Xoá bác sĩ" }));
     return roster;
   }
 
-  it("deletes a doctor who never had a visit, with their account, and reloads the list", async () => {
+  it("removes a doctor in one step, says so briefly and reloads the list", async () => {
     mocked.removeDoctor.mockResolvedValue({
       id: "d-1",
       full_name: "Nguyễn Văn An",
-      deleted: true,
-      visits: 0,
       cancelled_visits: 0,
-      account_email: "an@example.test",
     });
     const user = userEvent.setup();
     renderWithClient(<AdminPage account={admin} />);
 
     const roster = await confirmRemoval(user);
 
-    expect(
-      await roster.findByText("Đã xoá bác sĩ ThS.BS Nguyễn Văn An và tài khoản an@example.test."),
-    ).toBeVisible();
+    expect(await roster.findByRole("status")).toHaveTextContent(
+      /^Đã xoá bác sĩ ThS\.BS Nguyễn Văn An\.$/,
+    );
     expect(mocked.removeDoctor).toHaveBeenCalledWith("d-1");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocked.fetchAllDoctors).toHaveBeenCalledTimes(2);
     expect(mocked.fetchStaff).toHaveBeenCalledTimes(2);
   });
 
-  it("says what happened to a doctor kept on record because they had visits", async () => {
+  it("says how many upcoming visits the removal cancelled", async () => {
     mocked.removeDoctor.mockResolvedValue({
       id: "d-1",
       full_name: "Nguyễn Văn An",
-      deleted: false,
-      visits: 5,
       cancelled_visits: 2,
-      account_email: "an@example.test",
     });
     const user = userEvent.setup();
     renderWithClient(<AdminPage account={admin} />);
 
     const roster = await confirmRemoval(user);
 
-    expect(
-      await roster.findByText(
-        "Bác sĩ ThS.BS Nguyễn Văn An đã có 5 lịch khám nên được giữ lại để lưu lịch sử: " +
-          "đã ngừng nhận lịch, huỷ 2 lịch sắp tới, khoá tài khoản an@example.test.",
-      ),
-    ).toBeVisible();
+    expect(await roster.findByRole("status")).toHaveTextContent(
+      "Đã xoá bác sĩ ThS.BS Nguyễn Văn An. Đã huỷ 2 lịch khám sắp tới.",
+    );
   });
 
   it("removes nothing when the administrator says no", async () => {
