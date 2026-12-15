@@ -1,6 +1,7 @@
 """Administration: specialties, doctors with their accounts, working hours and time off.
 
-The only accounts made here are doctors', with the doctor. Administrators are made from a shell
+The only accounts made here are doctors', with the doctor, and removing a doctor removes or
+disables their account with them. Administrators are made from a shell
 (``python -m app.cli create-staff``), and no new reception accounts are made at all.
 """
 
@@ -18,6 +19,7 @@ from app.schemas.clinic import (
     DoctorCreate,
     DoctorCreated,
     DoctorRead,
+    DoctorRemoved,
     DoctorUpdate,
     SpecialtyCreate,
     SpecialtyRead,
@@ -104,6 +106,35 @@ async def update_doctor(
         doctor_id, payload.model_dump(exclude_unset=True)
     )
     return doctor_read(profile)
+
+
+@router.delete("/doctors/{doctor_id}", response_model=DoctorRemoved)
+async def remove_doctor(
+    doctor_id: UUID, _: AdminAccount, session: SessionDependency
+) -> DoctorRemoved:
+    """Take a doctor out of the clinic, with their account, in one transaction.
+
+    A doctor who never had a visit is deleted, and so is their account. One who had visits
+    keeps them on record: they stop taking bookings, their booked visits from now on are
+    cancelled for the clinic, and their account is disabled. Removing such a doctor again
+    changes nothing more. The hidden doctor of the old booking API is not found here.
+    """
+    retired = await clinic_service(session).retire_doctor(doctor_id)
+    account = None
+    if retired.user_id is not None:
+        account = await account_service(session).retire_account(
+            retired.user_id, delete=retired.deleted
+        )
+    removed = DoctorRemoved(
+        id=retired.doctor.id,
+        full_name=retired.doctor.full_name,
+        deleted=retired.deleted,
+        visits=retired.visits,
+        cancelled_visits=len(retired.cancelled),
+        account_email=account.email if account is not None else None,
+    )
+    await session.commit()
+    return removed
 
 
 @router.put("/doctors/{doctor_id}/working-hours", response_model=DoctorRead)

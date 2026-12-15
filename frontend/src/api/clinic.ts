@@ -3,6 +3,7 @@ import type {
   Doctor,
   DoctorCreated,
   DoctorInput,
+  DoctorRemoved,
   Slot,
   Specialty,
   StaffMember,
@@ -89,6 +90,13 @@ export function fetchAllDoctors(): Promise<Doctor[]> {
 /** A doctor together with the account they sign in with to receive their visits. */
 export function createDoctor(input: DoctorInput): Promise<DoctorCreated> {
   return post<DoctorCreated>("/api/admin/doctors", input);
+}
+
+/** Take a doctor out of the clinic; see DoctorRemoved for what that does. */
+export function removeDoctor(id: string): Promise<DoctorRemoved> {
+  return apiFetch<DoctorRemoved>(`/api/admin/doctors/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */

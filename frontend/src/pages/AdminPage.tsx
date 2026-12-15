@@ -1,22 +1,29 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createDoctor, fetchAdminSpecialties, fetchAllDoctors, fetchStaff } from "../api/clinic";
-import { describeError } from "../api/client";
+import {
+  createDoctor,
+  fetchAdminSpecialties,
+  fetchAllDoctors,
+  fetchStaff,
+  removeDoctor,
+} from "../api/clinic";
+import { ApiError, describeError, type ErrorDescription } from "../api/client";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ClipboardListIcon, StethoscopeIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
 import { doctorLabel, WEEKDAY_LABELS } from "../labels";
-import type { Account, Doctor, Specialty, StaffMember } from "../types";
+import type { Account, Doctor, DoctorRemoved, Specialty, StaffMember } from "../types";
 
 /** The clinic's hours every new doctor gets: DEFAULT_WORKING_HOURS on the server. */
 const DEFAULT_HOURS_NOTE =
   "Lịch làm việc mặc định: T2–T6 07:30–11:30 và 13:30–16:30, T7 07:30–11:30.";
 
 /** Doctors, each added together with the account they sign in with to receive their visits,
- * and the doctor list with each doctor's login email. A new doctor gets the clinic's default
- * hours. Specialties come with the database (migration 20261213_0005); specialties, hours and
- * time off change only through the admin API. No other accounts are made here: administrators
- * come from `python -m app.cli create-staff`. */
+ * and the doctor list with each doctor's login email, where a doctor can be removed. A new
+ * doctor gets the clinic's default hours. Specialties come with the database (migration
+ * 20261213_0005); specialties, hours and time off change only through the admin API. No other
+ * accounts are made here: administrators come from `python -m app.cli create-staff`. */
 export function AdminPage({ account }: { account: Account }): ReactNode {
   const doctorsQuery = useQuery({ queryKey: ["admin-doctors"], queryFn: fetchAllDoctors });
   const specialtiesQuery = useQuery({
@@ -252,6 +259,21 @@ function loginSummary(doctor: Doctor, account: StaffMember | undefined): string 
   return account.is_active ? `đăng nhập: ${account.email}` : `tài khoản ${account.email} đã khoá`;
 }
 
+/** What removing a doctor did, for the administrator. */
+function removalSummary(doctor: Doctor, removed: DoctorRemoved): string {
+  const label = doctorLabel(doctor);
+  if (removed.deleted) {
+    return removed.account_email === null
+      ? `Đã xoá bác sĩ ${label}.`
+      : `Đã xoá bác sĩ ${label} và tài khoản ${removed.account_email}.`;
+  }
+  const account = removed.account_email === null ? "" : `, khoá tài khoản ${removed.account_email}`;
+  return (
+    `Bác sĩ ${label} đã có ${removed.visits} lịch khám nên được giữ lại để lưu lịch sử: ` +
+    `đã ngừng nhận lịch, huỷ ${removed.cancelled_visits} lịch sắp tới${account}.`
+  );
+}
+
 function DoctorsPanel({
   doctors,
   accounts,
@@ -261,11 +283,41 @@ function DoctorsPanel({
   accounts: StaffMember[];
   isLoading: boolean;
 }): ReactNode {
+  const queryClient = useQueryClient();
+  const [target, setTarget] = useState<Doctor | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorDescription | null>(null);
   const accountOf = new Map(
     accounts
       .filter((member) => member.doctor_id !== null)
       .map((member) => [member.doctor_id, member]),
   );
+
+  function refresh(): void {
+    void queryClient.invalidateQueries({ queryKey: ["admin-doctors"] });
+    void queryClient.invalidateQueries({ queryKey: ["staff"] });
+  }
+
+  const removal = useMutation({
+    mutationFn: (doctor: Doctor) => removeDoctor(doctor.id),
+    onSuccess: (removed, doctor) => {
+      setError(null);
+      setNotice(removalSummary(doctor, removed));
+      setTarget(null);
+      refresh();
+    },
+    onError: (mutationError: unknown) => {
+      setNotice(null);
+      setError(
+        mutationError instanceof ApiError && mutationError.status === 404
+          ? { message: "Bác sĩ này không còn trong danh sách. Danh sách đã được tải lại." }
+          : describeError(mutationError),
+      );
+      setTarget(null);
+      refresh();
+    },
+  });
+
   return (
     <section className="panel" aria-labelledby="doctors-heading">
       <div className="panel__header">
@@ -279,6 +331,8 @@ function DoctorsPanel({
           </div>
         </div>
       </div>
+      {notice ? <StatusBanner message={notice} /> : null}
+      {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
       {isLoading ? (
         <p className="loading" role="status">
           Đang tải…
@@ -287,18 +341,56 @@ function DoctorsPanel({
         <ul className="doctor-roster">
           {doctors.map((doctor) => (
             <li key={doctor.id} className={doctor.is_active ? undefined : "is-inactive"}>
-              <span className="cell-strong">
-                {doctorLabel(doctor)} · {doctor.specialty.name}
-              </span>
-              <span className="cell-meta">
-                {doctor.slot_minutes} phút/lượt · {loginSummary(doctor, accountOf.get(doctor.id))}
-                {doctor.is_active ? "" : " · ngừng nhận lịch"}
-              </span>
-              <span className="cell-meta">{hoursSummary(doctor)}</span>
+              <div className="doctor-roster__info">
+                <span className="cell-strong">
+                  {doctorLabel(doctor)} · {doctor.specialty.name}
+                </span>
+                <span className="cell-meta">
+                  {doctor.slot_minutes} phút/lượt · {loginSummary(doctor, accountOf.get(doctor.id))}
+                  {doctor.is_active ? "" : " · ngừng nhận lịch"}
+                </span>
+                <span className="cell-meta">{hoursSummary(doctor)}</span>
+              </div>
+              <button
+                type="button"
+                className="button button--danger-ghost button--sm"
+                aria-label={`Xoá bác sĩ ${doctorLabel(doctor)}`}
+                disabled={removal.isPending}
+                onClick={() => {
+                  setNotice(null);
+                  setError(null);
+                  setTarget(doctor);
+                }}
+              >
+                Xoá
+              </button>
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={target !== null}
+        title={`Xoá bác sĩ ${target ? doctorLabel(target) : ""}?`}
+        description={
+          "Bác sĩ chưa từng có lịch khám sẽ bị xoá hẳn, cùng tài khoản đăng nhập. " +
+          "Bác sĩ đã có lịch khám được giữ lại để lưu lịch sử: ngừng nhận lịch mới, " +
+          "các lịch sắp tới bị huỷ (bệnh nhân thấy “Phòng khám huỷ”) và tài khoản bị khoá."
+        }
+        confirmLabel="Xoá bác sĩ"
+        pendingLabel="Đang xoá…"
+        isPending={removal.isPending}
+        onConfirm={() => {
+          if (target) {
+            removal.mutate(target);
+          }
+        }}
+        onCancel={() => {
+          if (!removal.isPending) {
+            setTarget(null);
+          }
+        }}
+      />
     </section>
   );
 }

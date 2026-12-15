@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clinic from "../api/clinic";
+import { ApiError } from "../api/client";
 import { cardiologist } from "../test/fixtures";
 import { renderWithClient } from "../test/render";
 import type { Account, Specialty } from "../types";
@@ -13,6 +14,7 @@ vi.mock("../api/clinic", () => ({
   fetchAdminSpecialties: vi.fn(),
   fetchStaff: vi.fn(),
   createDoctor: vi.fn(),
+  removeDoctor: vi.fn(),
 }));
 
 const mocked = vi.mocked(clinic);
@@ -135,5 +137,93 @@ describe("AdminPage", () => {
       screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby")),
     ).toEqual(["doctor-create-heading", "doctors-heading"]);
     expect(screen.queryByText("Lễ tân")).toBeNull();
+  });
+});
+
+describe("AdminPage removing a doctor", () => {
+  async function confirmRemoval(user: ReturnType<typeof userEvent.setup>) {
+    const roster = await panel("Bác sĩ và lịch làm việc");
+    await user.click(
+      await roster.findByRole("button", { name: "Xoá bác sĩ ThS.BS Nguyễn Văn An" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Xoá bác sĩ ThS.BS Nguyễn Văn An?" });
+    expect(dialog).toHaveTextContent("chưa từng có lịch khám sẽ bị xoá hẳn");
+    expect(dialog).toHaveTextContent("Phòng khám huỷ");
+    await user.click(within(dialog).getByRole("button", { name: "Xoá bác sĩ" }));
+    return roster;
+  }
+
+  it("deletes a doctor who never had a visit, with their account, and reloads the list", async () => {
+    mocked.removeDoctor.mockResolvedValue({
+      id: "d-1",
+      full_name: "Nguyễn Văn An",
+      deleted: true,
+      visits: 0,
+      cancelled_visits: 0,
+      account_email: "an@example.test",
+    });
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await confirmRemoval(user);
+
+    expect(
+      await roster.findByText("Đã xoá bác sĩ ThS.BS Nguyễn Văn An và tài khoản an@example.test."),
+    ).toBeVisible();
+    expect(mocked.removeDoctor).toHaveBeenCalledWith("d-1");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocked.fetchAllDoctors).toHaveBeenCalledTimes(2);
+    expect(mocked.fetchStaff).toHaveBeenCalledTimes(2);
+  });
+
+  it("says what happened to a doctor kept on record because they had visits", async () => {
+    mocked.removeDoctor.mockResolvedValue({
+      id: "d-1",
+      full_name: "Nguyễn Văn An",
+      deleted: false,
+      visits: 5,
+      cancelled_visits: 2,
+      account_email: "an@example.test",
+    });
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await confirmRemoval(user);
+
+    expect(
+      await roster.findByText(
+        "Bác sĩ ThS.BS Nguyễn Văn An đã có 5 lịch khám nên được giữ lại để lưu lịch sử: " +
+          "đã ngừng nhận lịch, huỷ 2 lịch sắp tới, khoá tài khoản an@example.test.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("removes nothing when the administrator says no", async () => {
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await panel("Bác sĩ và lịch làm việc");
+    await user.click(
+      await roster.findByRole("button", { name: "Xoá bác sĩ ThS.BS Nguyễn Văn An" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Không" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocked.removeDoctor).not.toHaveBeenCalled();
+  });
+
+  it("reloads the list when the doctor was already removed", async () => {
+    mocked.removeDoctor.mockRejectedValue(
+      new ApiError("Doctor was not found", { status: 404, detail: "Doctor was not found" }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await confirmRemoval(user);
+
+    expect(await roster.findByRole("alert")).toHaveTextContent(
+      "Bác sĩ này không còn trong danh sách. Danh sách đã được tải lại.",
+    );
+    expect(mocked.fetchAllDoctors).toHaveBeenCalledTimes(2);
   });
 });

@@ -1617,13 +1617,26 @@ h2 {
 
 .doctor-roster li {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 
-.doctor-roster li.is-inactive {
+.doctor-roster__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.doctor-roster li > .button {
+  flex-shrink: 0;
+}
+
+/* A doctor who stopped taking bookings is faded; their remove button stays readable. */
+.doctor-roster li.is-inactive .doctor-roster__info {
   opacity: 0.6;
 }
 
