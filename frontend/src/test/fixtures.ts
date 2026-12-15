@@ -38,6 +38,7 @@ export const cardiologist: Doctor = {
   full_name: "Nguyễn Văn An",
   title: "ThS.BS",
   room: "P.201",
+  room_id: "r-1",
   slot_minutes: 20,
   is_active: true,
   has_account: true,

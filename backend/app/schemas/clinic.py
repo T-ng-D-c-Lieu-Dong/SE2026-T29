@@ -98,11 +98,50 @@ class SpecialtyBrief(BaseModel):
     name: str
 
 
+RoomCode = Annotated[str, Field(min_length=1, max_length=40), AfterValidator(_strip_required)]
+RoomName = Annotated[str | None, Field(max_length=100), AfterValidator(_strip_optional)]
+Floor = Annotated[int | None, Field(ge=-5, le=200)]
+
+
+class RoomRead(BaseModel):
+    id: UUID
+    code: str
+    name: str | None = None
+    floor: int | None = None
+    specialty: SpecialtyBrief | None = None
+    # False once closed: it takes no new doctors.
+    is_active: bool
+    # Doctors at the clinic who see patients in it.
+    doctors: int
+
+
+class RoomCreate(BaseModel):
+    code: RoomCode = Field(examples=["P.101"])
+    name: RoomName = None
+    floor: Floor = None
+    specialty_id: UUID | None = None
+
+
+class RoomUpdate(BaseModel):
+    code: RoomCode | None = None
+    name: RoomName = None
+    floor: Floor = None
+    specialty_id: UUID | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def _not_null(self) -> Self:
+        _reject_nulls(self, ("code", "is_active"))
+        return self
+
+
 class DoctorRead(BaseModel):
     id: UUID
     full_name: str
     title: str | None = None
+    # The room's code, as patients see it; room_id is the room it comes from.
     room: str | None = None
+    room_id: UUID | None = None
     slot_minutes: int
     is_active: bool
     has_account: bool
@@ -125,7 +164,8 @@ class DoctorCreate(BaseModel):
     specialty_id: UUID
     full_name: Name
     title: ShortText = None
-    room: ShortText = None
+    # One of the clinic's open rooms (GET /api/admin/rooms), or none yet.
+    room_id: UUID | None = None
     slot_minutes: int = Field(default=30, ge=5, le=240)
     # Left out, the doctor gets the clinic's hours (DEFAULT_WORKING_HOURS).
     working_hours: list[WorkingHoursBlock] | None = Field(default=None, max_length=50)
@@ -149,7 +189,8 @@ class DoctorUpdate(BaseModel):
     specialty_id: UUID | None = None
     full_name: Name | None = None
     title: ShortText = None
-    room: ShortText = None
+    # Another open room, or null for none; a doctor keeps a room that has since closed.
+    room_id: UUID | None = None
     slot_minutes: int | None = Field(default=None, ge=5, le=240)
     is_active: bool | None = None
 

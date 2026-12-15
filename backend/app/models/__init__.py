@@ -6,6 +6,7 @@ from app.models.clinic import (
     Doctor,
     DoctorSchedule,
     DoctorTimeOff,
+    Room,
     Specialty,
 )
 
@@ -21,6 +22,7 @@ __all__ = [
     "DoctorTimeOff",
     "Gender",
     "Patient",
+    "Room",
     "Specialty",
     "User",
     "UserRole",

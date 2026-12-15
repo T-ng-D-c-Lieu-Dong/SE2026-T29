@@ -82,6 +82,22 @@ class CatalogConflict(BookingError):
     """A specialty code or a doctor's account link is already taken."""
 
 
+class RoomNotFound(BookingError):
+    """The room does not exist."""
+
+
+class RoomConflict(BookingError):
+    """Another room already uses this code."""
+
+
+class RoomInUse(BookingError):
+    """Doctors see patients in this room, so it can only be closed, not deleted."""
+
+
+class RoomClosed(BookingError):
+    """The room is closed and takes no new doctors."""
+
+
 class AccountError(Exception):
     """Base class for expected account errors."""
 

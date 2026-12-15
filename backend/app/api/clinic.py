@@ -28,6 +28,7 @@ def doctor_read(profile: DoctorProfile) -> DoctorRead:
         full_name=doctor.full_name,
         title=doctor.title,
         room=doctor.room,
+        room_id=doctor.room_id,
         slot_minutes=doctor.slot_minutes,
         is_active=doctor.is_active,
         has_account=doctor.user_id is not None,

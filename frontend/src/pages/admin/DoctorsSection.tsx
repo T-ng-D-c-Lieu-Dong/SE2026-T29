@@ -4,6 +4,7 @@ import {
   createDoctor,
   fetchAdminSpecialties,
   fetchAllDoctors,
+  fetchRooms,
   fetchStaff,
   removeDoctor,
   updateDoctor,
@@ -13,8 +14,15 @@ import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FormDialog } from "../../components/FormDialog";
 import { ClipboardListIcon, StethoscopeIcon } from "../../components/Icons";
-import { doctorLabel, searchKey, WEEKDAY_LABELS } from "../../labels";
-import type { Doctor, DoctorRemoved, DoctorUpdate, Specialty, StaffMember } from "../../types";
+import { doctorLabel, roomLabel, searchKey, WEEKDAY_LABELS } from "../../labels";
+import type {
+  Doctor,
+  DoctorRemoved,
+  DoctorUpdate,
+  Room,
+  Specialty,
+  StaffMember,
+} from "../../types";
 
 /** The clinic's hours every new doctor gets: DEFAULT_WORKING_HOURS on the server. */
 const DEFAULT_HOURS_NOTE =
@@ -30,14 +38,17 @@ export function DoctorsSection(): ReactNode {
     queryFn: fetchAdminSpecialties,
   });
   const staffQuery = useQuery({ queryKey: ["staff"], queryFn: fetchStaff });
+  const roomsQuery = useQuery({ queryKey: ["admin-rooms"], queryFn: fetchRooms });
   const specialties = specialtiesQuery.data ?? [];
+  const rooms = roomsQuery.data ?? [];
 
   return (
     <div className="admin-columns">
-      <DoctorCreatePanel specialties={specialties} />
+      <DoctorCreatePanel specialties={specialties} rooms={rooms} />
       <DoctorsPanel
         doctors={doctorsQuery.data ?? []}
         specialties={specialties}
+        rooms={rooms}
         accounts={staffQuery.data ?? []}
         isLoading={doctorsQuery.isPending}
       />
@@ -50,16 +61,57 @@ function optionalText(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+/** The room a doctor sees patients in: an open room, or the doctor's own even if closed. Rooms
+ * are added in the Phòng khám section. */
+function RoomSelect({
+  rooms,
+  value,
+  current,
+  onChange,
+  name,
+}: {
+  rooms: Room[];
+  value: string;
+  current?: string | null;
+  onChange: (roomId: string) => void;
+  name?: string;
+}): ReactNode {
+  const choices = rooms.filter((room) => room.is_active || room.id === current);
+  return (
+    <select
+      name={name}
+      value={value}
+      onChange={(event) => {
+        onChange(event.target.value);
+      }}
+    >
+      <option value="">— Chưa có phòng —</option>
+      {choices.map((room) => (
+        <option key={room.id} value={room.id}>
+          {roomLabel(room)}
+          {room.is_active ? "" : " (đã đóng)"}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** Specialties a doctor can be given: the open ones, and the doctor's own even if hidden. */
 function specialtyChoices(specialties: Specialty[], current?: string): Specialty[] {
   return specialties.filter((specialty) => specialty.is_active || specialty.id === current);
 }
 
-function DoctorCreatePanel({ specialties }: { specialties: Specialty[] }): ReactNode {
+function DoctorCreatePanel({
+  specialties,
+  rooms,
+}: {
+  specialties: Specialty[];
+  rooms: Room[];
+}): ReactNode {
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [title, setTitle] = useState("");
-  const [room, setRoom] = useState("");
+  const [roomId, setRoomId] = useState("");
   const [specialtyId, setSpecialtyId] = useState("");
   const [slotMinutes, setSlotMinutes] = useState("15");
   const [email, setEmail] = useState("");
@@ -71,11 +123,12 @@ function DoctorCreatePanel({ specialties }: { specialties: Specialty[] }): React
       setNotice(`Đã tạo bác sĩ ${doctorLabel(doctor)}, đăng nhập bằng ${doctor.account_email}.`);
       setFullName("");
       setTitle("");
-      setRoom("");
+      setRoomId("");
       setEmail("");
       setPassword("");
       void queryClient.invalidateQueries({ queryKey: ["admin-doctors"] });
       void queryClient.invalidateQueries({ queryKey: ["staff"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-rooms"] });
     },
     onError: () => {
       setNotice(null);
@@ -107,7 +160,7 @@ function DoctorCreatePanel({ specialties }: { specialties: Specialty[] }): React
             specialty_id: specialtyId,
             full_name: fullName.trim(),
             title: optionalText(title),
-            room: optionalText(room),
+            room_id: roomId || null,
             slot_minutes: Number(slotMinutes),
             account: { email: email.trim(), password },
           });
@@ -140,15 +193,7 @@ function DoctorCreatePanel({ specialties }: { specialties: Specialty[] }): React
           </label>
           <label className="field">
             <span>Phòng khám (không bắt buộc)</span>
-            <input
-              name="doctor_room"
-              maxLength={60}
-              placeholder="P.101"
-              value={room}
-              onChange={(event) => {
-                setRoom(event.target.value);
-              }}
-            />
+            <RoomSelect name="doctor_room" rooms={rooms} value={roomId} onChange={setRoomId} />
           </label>
         </div>
         <div className="field-row">
@@ -264,11 +309,13 @@ function removalSummary(doctor: Doctor, removed: DoctorRemoved): string {
 function DoctorsPanel({
   doctors,
   specialties,
+  rooms,
   accounts,
   isLoading,
 }: {
   doctors: Doctor[];
   specialties: Specialty[];
+  rooms: Room[];
   accounts: StaffMember[];
   isLoading: boolean;
 }): ReactNode {
@@ -288,6 +335,7 @@ function DoctorsPanel({
   function refresh(): void {
     void queryClient.invalidateQueries({ queryKey: ["admin-doctors"] });
     void queryClient.invalidateQueries({ queryKey: ["staff"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-rooms"] });
   }
 
   const removal = useMutation({
@@ -433,6 +481,7 @@ function DoctorsPanel({
           key={editing.id}
           doctor={editing}
           specialties={specialtyChoices(specialties, editing.specialty.id)}
+          rooms={rooms}
           onDone={(updated) => {
             setEditing(null);
             setNotice(`Đã cập nhật bác sĩ ${doctorLabel(updated)}.`);
@@ -471,7 +520,7 @@ function changesOf(doctor: Doctor, next: Required<DoctorUpdate>): DoctorUpdate {
   const changes: DoctorUpdate = {};
   if (next.full_name !== doctor.full_name) changes.full_name = next.full_name;
   if (next.title !== doctor.title) changes.title = next.title;
-  if (next.room !== doctor.room) changes.room = next.room;
+  if (next.room_id !== doctor.room_id) changes.room_id = next.room_id;
   if (next.specialty_id !== doctor.specialty.id) changes.specialty_id = next.specialty_id;
   if (next.slot_minutes !== doctor.slot_minutes) changes.slot_minutes = next.slot_minutes;
   return changes;
@@ -480,17 +529,19 @@ function changesOf(doctor: Doctor, next: Required<DoctorUpdate>): DoctorUpdate {
 function DoctorEditDialog({
   doctor,
   specialties,
+  rooms,
   onDone,
   onCancel,
 }: {
   doctor: Doctor;
   specialties: Specialty[];
+  rooms: Room[];
   onDone: (doctor: Doctor) => void;
   onCancel: () => void;
 }): ReactNode {
   const [fullName, setFullName] = useState(doctor.full_name);
   const [title, setTitle] = useState(doctor.title ?? "");
-  const [room, setRoom] = useState(doctor.room ?? "");
+  const [roomId, setRoomId] = useState(doctor.room_id ?? "");
   const [specialtyId, setSpecialtyId] = useState(doctor.specialty.id);
   const [slotMinutes, setSlotMinutes] = useState(String(doctor.slot_minutes));
   const mutation = useMutation({
@@ -511,7 +562,7 @@ function DoctorEditDialog({
         const changes = changesOf(doctor, {
           full_name: fullName.trim(),
           title: optionalText(title),
-          room: optionalText(room),
+          room_id: roomId || null,
           specialty_id: specialtyId,
           slot_minutes: Number(slotMinutes),
         });
@@ -546,13 +597,7 @@ function DoctorEditDialog({
         </label>
         <label className="field">
           <span>Phòng khám</span>
-          <input
-            maxLength={60}
-            value={room}
-            onChange={(event) => {
-              setRoom(event.target.value);
-            }}
-          />
+          <RoomSelect rooms={rooms} value={roomId} current={doctor.room_id} onChange={setRoomId} />
         </label>
       </div>
       <div className="field-row">

@@ -96,7 +96,7 @@ async def create_doctor(
         specialty_id=payload.specialty_id,
         full_name=payload.full_name,
         title=payload.title,
-        room=payload.room,
+        room_id=payload.room_id,
         slot_minutes=payload.slot_minutes,
         hours=hours,
         user_id=account.id,

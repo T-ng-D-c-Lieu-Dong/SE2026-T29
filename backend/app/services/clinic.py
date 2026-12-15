@@ -17,6 +17,9 @@ from app.domain import (
     InvalidSchedule,
     InvalidTransition,
     NoShowTooEarly,
+    RoomClosed,
+    RoomInUse,
+    RoomNotFound,
     SpecialtyNotFound,
     TimeOffNotFound,
 )
@@ -27,10 +30,11 @@ from app.models import (
     Doctor,
     DoctorSchedule,
     DoctorTimeOff,
+    Room,
     Specialty,
     is_clinic_visit,
 )
-from app.repositories import AppointmentRepository, ClinicRepository, StaffVisit
+from app.repositories import AppointmentRepository, ClinicRepository, RoomSummary, StaffVisit
 from app.services.scheduling import (
     BOOKING_TIMEZONE,
     WorkingHours,
@@ -191,13 +195,74 @@ class ClinicService:
         await self.clinic.commit()
         return specialty
 
+    # Rooms -----------------------------------------------------------------------------------
+
+    async def rooms(self) -> list[RoomSummary]:
+        return await self.clinic.room_summaries()
+
+    async def room(self, room_id: UUID) -> RoomSummary:
+        found = await self.clinic.room_summaries(room_id)
+        if not found:
+            raise RoomNotFound("Room was not found")
+        return found[0]
+
+    async def _check_specialty(self, specialty_id: UUID | None) -> None:
+        if specialty_id is not None and await self.clinic.get_specialty(specialty_id) is None:
+            raise SpecialtyNotFound("Specialty was not found")
+
+    async def add_room(
+        self, *, code: str, name: str | None, floor: int | None, specialty_id: UUID | None
+    ) -> RoomSummary:
+        await self._check_specialty(specialty_id)
+        room = await self.clinic.add_room(
+            Room(code=code, name=name, floor=floor, specialty_id=specialty_id)
+        )
+        await self.clinic.commit()
+        return await self.room(room.id)
+
+    async def update_room(self, room_id: UUID, changes: Mapping[str, Any]) -> RoomSummary:
+        """Change a room. A new code reaches its doctors' room text too; closing it keeps its
+        doctors where they are."""
+        room = await self.clinic.get_room(room_id, for_update=True)
+        if room is None:
+            raise RoomNotFound("Room was not found")
+        await self._check_specialty(changes.get("specialty_id"))
+        for field, value in changes.items():
+            setattr(room, field, value)
+        await self.clinic.flush()
+        if "code" in changes:
+            await self.clinic.rename_room_on_doctors(room.id, room.code)
+        await self.clinic.commit()
+        return await self.room(room_id)
+
+    async def delete_room(self, room_id: UUID) -> None:
+        """Delete a room no doctor sees patients in; one that has doctors can only be closed."""
+        room = await self.clinic.get_room(room_id, for_update=True)
+        if room is None:
+            raise RoomNotFound("Room was not found")
+        if await self.clinic.current_doctors_in_room(room.id) > 0:
+            raise RoomInUse("Doctors see patients in this room; close it instead")
+        await self.clinic.delete_room(room)
+        await self.clinic.commit()
+
+    async def _room_for_doctor(self, room_id: UUID, current: UUID | None = None) -> Room:
+        """The room a doctor is given: an open one, or the doctor's own room even if closed."""
+        room = await self.clinic.get_room(room_id)
+        if room is None:
+            raise RoomNotFound("Room was not found")
+        if not room.is_active and room.id != current:
+            raise RoomClosed("This room is closed")
+        return room
+
+    # Doctors -----------------------------------------------------------------------------------
+
     async def add_doctor(
         self,
         *,
         specialty_id: UUID,
         full_name: str,
         title: str | None,
-        room: str | None,
+        room_id: UUID | None,
         slot_minutes: int,
         hours: Iterable[WorkingHours],
         user_id: UUID | None = None,
@@ -207,13 +272,15 @@ class ClinicService:
         if specialty is None:
             raise SpecialtyNotFound("Specialty was not found")
         validated = validate_working_hours(hours)
+        room = await self._room_for_doctor(room_id) if room_id is not None else None
         doctor = await self.clinic.add_doctor(
             Doctor(
                 specialty_id=specialty.id,
                 user_id=user_id,
                 full_name=full_name,
                 title=title,
-                room=room,
+                room=room.code if room is not None else None,
+                room_id=room.id if room is not None else None,
                 slot_minutes=slot_minutes,
             )
         )
@@ -228,9 +295,17 @@ class ClinicService:
         if found is None:
             raise DoctorNotFound("Doctor was not found")
         doctor = found[0]
-        specialty_id = changes.get("specialty_id")
-        if specialty_id is not None and await self.clinic.get_specialty(specialty_id) is None:
-            raise SpecialtyNotFound("Specialty was not found")
+        await self._check_specialty(changes.get("specialty_id"))
+        changes = dict(changes)
+        if "room_id" in changes:
+            room_id = changes.pop("room_id")
+            room = (
+                await self._room_for_doctor(room_id, current=doctor.room_id)
+                if room_id is not None
+                else None
+            )
+            doctor.room_id = room.id if room is not None else None
+            doctor.room = room.code if room is not None else None
         for field, value in changes.items():
             setattr(doctor, field, value)
         await self.clinic.flush()

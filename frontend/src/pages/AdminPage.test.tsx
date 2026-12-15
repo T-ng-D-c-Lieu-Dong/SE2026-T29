@@ -27,6 +27,10 @@ vi.mock("../api/clinic", () => ({
   fetchAdminPatient: vi.fn(),
   lockPatient: vi.fn(),
   unlockPatient: vi.fn(),
+  fetchRooms: vi.fn(),
+  createRoom: vi.fn(),
+  updateRoom: vi.fn(),
+  deleteRoom: vi.fn(),
 }));
 
 const mocked = vi.mocked(clinic);
@@ -64,6 +68,35 @@ beforeEach(() => {
   mocked.fetchAllDoctors.mockResolvedValue([cardiologist]);
   mocked.fetchAdminSpecialties.mockResolvedValue([heart, hiddenChildren]);
   mocked.fetchStaff.mockResolvedValue([]);
+  mocked.fetchRooms.mockResolvedValue([
+    {
+      id: "r-1",
+      code: "P.201",
+      name: null,
+      floor: 2,
+      specialty: null,
+      is_active: false,
+      doctors: 1,
+    },
+    {
+      id: "r-2",
+      code: "P.202",
+      name: "Phòng Tim 2",
+      floor: 2,
+      specialty: { id: "s-1", name: "Tim mạch" },
+      is_active: true,
+      doctors: 0,
+    },
+    {
+      id: "r-9",
+      code: "P.999",
+      name: null,
+      floor: null,
+      specialty: null,
+      is_active: false,
+      doctors: 0,
+    },
+  ]);
 });
 
 describe("AdminPage", () => {
@@ -83,6 +116,12 @@ describe("AdminPage", () => {
     await user.type(form.getByLabelText("Họ và tên"), " Nguyễn Văn An ");
     await user.type(form.getByLabelText("Học hàm, học vị (không bắt buộc)"), "ThS.BS");
     await user.selectOptions(form.getByLabelText("Chuyên khoa"), "Tim mạch");
+    // A closed room is not offered to a new doctor.
+    expect(form.queryByRole("option", { name: /P\.999/ })).toBeNull();
+    await user.selectOptions(
+      form.getByLabelText("Phòng khám (không bắt buộc)"),
+      "P.202 · Phòng Tim 2 · Tầng 2",
+    );
     await user.clear(form.getByLabelText("Số phút mỗi lượt khám"));
     await user.type(form.getByLabelText("Số phút mỗi lượt khám"), "20");
     await user.type(form.getByLabelText("Email đăng nhập"), "an@example.test");
@@ -97,7 +136,7 @@ describe("AdminPage", () => {
       specialty_id: "s-1",
       full_name: "Nguyễn Văn An",
       title: "ThS.BS",
-      room: null,
+      room_id: "r-2",
       slot_minutes: 20,
       account: { email: "an@example.test", password: "doctor-pass-1" },
     });
@@ -205,7 +244,12 @@ describe("AdminPage finding and editing a doctor", () => {
   });
 
   it("saves only what changed", async () => {
-    mocked.updateDoctor.mockResolvedValue({ ...cardiologist, room: "P.301", slot_minutes: 30 });
+    mocked.updateDoctor.mockResolvedValue({
+      ...cardiologist,
+      room: "P.202",
+      room_id: "r-2",
+      slot_minutes: 30,
+    });
     const user = userEvent.setup();
     renderWithClient(<AdminPage account={admin} />);
 
@@ -217,8 +261,10 @@ describe("AdminPage finding and editing a doctor", () => {
       await screen.findByRole("dialog", { name: "Sửa bác sĩ ThS.BS Nguyễn Văn An" }),
     );
     expect(dialog.getByLabelText("Họ và tên")).toHaveValue("Nguyễn Văn An");
-    await user.clear(dialog.getByLabelText("Phòng khám"));
-    await user.type(dialog.getByLabelText("Phòng khám"), "P.301");
+    // The doctor's own room stays a choice even once closed.
+    expect(dialog.getByLabelText("Phòng khám")).toHaveValue("r-1");
+    expect(dialog.getByRole("option", { name: "P.201 · Tầng 2 (đã đóng)" })).toBeInTheDocument();
+    await user.selectOptions(dialog.getByLabelText("Phòng khám"), "P.202 · Phòng Tim 2 · Tầng 2");
     await user.clear(dialog.getByLabelText("Số phút mỗi lượt khám"));
     await user.type(dialog.getByLabelText("Số phút mỗi lượt khám"), "30");
     await user.click(dialog.getByRole("button", { name: "Lưu" }));
@@ -226,7 +272,7 @@ describe("AdminPage finding and editing a doctor", () => {
     expect(await roster.findByRole("status")).toHaveTextContent(
       "Đã cập nhật bác sĩ ThS.BS Nguyễn Văn An.",
     );
-    expect(mocked.updateDoctor).toHaveBeenCalledWith("d-1", { room: "P.301", slot_minutes: 30 });
+    expect(mocked.updateDoctor).toHaveBeenCalledWith("d-1", { room_id: "r-2", slot_minutes: 30 });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocked.fetchAllDoctors).toHaveBeenCalledTimes(2);
   });

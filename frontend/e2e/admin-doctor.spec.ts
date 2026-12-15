@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addDoctor, signInAsAdmin, type AddedDoctor } from "./admin";
+import { addDoctor, openAdmin, signInAsAdmin, type AddedDoctor } from "./admin";
+import { readClinic } from "./clinic-state";
 import { dateInBookingZone, registerPatient, visitsTable } from "./helpers";
 
 /** Removes the doctor from the administration page, through its confirmation dialog. */
@@ -23,7 +24,7 @@ test("quản trị tìm, sửa rồi xoá bác sĩ: bác sĩ biến mất cùng 
 }) => {
   await signInAsAdmin(page, request);
   const doctor = await addDoctor(request, "E2E Bác sĩ chưa có lịch");
-  await page.reload();
+  await openAdmin(page);
   const doctorsLink = page
     .getByRole("navigation", { name: "Mục quản trị" })
     .getByRole("link", { name: "Bác sĩ" });
@@ -36,10 +37,11 @@ test("quản trị tìm, sửa rồi xoá bác sĩ: bác sĩ biến mất cùng 
 
   await roster.getByRole("button", { name: `Sửa bác sĩ ${doctor.label}` }).click();
   const edit = page.getByRole("dialog", { name: `Sửa bác sĩ ${doctor.label}` });
-  await edit.getByLabel("Phòng khám").fill("P.E2E");
+  const room = readClinic().room;
+  await edit.getByLabel("Phòng khám").selectOption({ label: `${room.code} · E2E · Tầng 1` });
   await edit.getByRole("button", { name: "Lưu" }).click();
   await expect(roster.getByRole("status")).toHaveText(`Đã cập nhật bác sĩ ${doctor.label}.`);
-  await expect(roster.getByRole("listitem")).toContainText("P.E2E");
+  await expect(roster.getByRole("listitem")).toContainText(room.code);
 
   await removeOnPage(page, doctor.label);
 
@@ -69,7 +71,7 @@ test("xoá bác sĩ đã có lịch khám: bác sĩ biến mất, bệnh nhân t
     });
     expect(booked.ok(), await booked.text()).toBeTruthy();
 
-    await page.reload();
+    await openAdmin(page, "bac-si");
     await removeOnPage(page, doctor.label);
 
     const roster = page.getByRole("region", { name: "Bác sĩ và lịch làm việc" });
