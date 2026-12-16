@@ -101,6 +101,56 @@ describe("PharmacySection", () => {
     expect(form.getByLabelText("Tên thuốc")).toHaveValue("");
   });
 
+  it("picks the unit from a list, or types another after choosing Khác", async () => {
+    mocked.createMedicine.mockResolvedValue({ ...oresol, id: "m-9", unit: "túi" });
+    const user = userEvent.setup();
+    renderWithClient(<PharmacySection />);
+
+    const form = within(await screen.findByRole("region", { name: "Thêm thuốc" }));
+    const unit = form.getByRole("combobox", { name: /^Đơn vị/ });
+    expect(unit).toHaveValue("viên");
+    expect(
+      within(unit)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["viên", "vỉ", "hộp", "chai", "lọ", "ống", "gói", "tuýp", "Khác…"]);
+    expect(form.queryByLabelText("Đơn vị khác")).toBeNull();
+
+    await user.selectOptions(unit, "Khác…");
+    await user.type(form.getByLabelText("Đơn vị khác"), " túi ");
+    await user.type(form.getByLabelText("Tên thuốc"), "Oresol");
+    await user.type(form.getByLabelText("Giá mỗi đơn vị (đ)"), "3000");
+    await user.click(form.getByRole("button", { name: "Thêm thuốc" }));
+
+    expect(await form.findByRole("status")).toHaveTextContent("Đã thêm thuốc Oresol.");
+    expect(mocked.createMedicine).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Oresol", unit: "túi" }),
+    );
+    // The form starts over from "viên".
+    expect(form.getByRole("combobox", { name: /^Đơn vị/ })).toHaveValue("viên");
+    expect(form.queryByLabelText("Đơn vị khác")).toBeNull();
+  });
+
+  it("keeps a unit outside the list when editing a medicine", async () => {
+    mocked.fetchMedicines.mockResolvedValue([{ ...oresol, unit: "túi" }]);
+    mocked.updateMedicine.mockResolvedValue({ ...oresol, unit: "chai" });
+    const user = userEvent.setup();
+    renderWithClient(<PharmacySection />);
+
+    const list = await catalog();
+    await user.click(await list.findByRole("button", { name: "Sửa thuốc Oresol" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Sửa thuốc Oresol" }));
+    expect(dialog.getByRole("combobox", { name: /^Đơn vị/ })).toHaveDisplayValue("Khác…");
+    expect(dialog.getByLabelText("Đơn vị khác")).toHaveValue("túi");
+
+    await user.selectOptions(dialog.getByRole("combobox", { name: /^Đơn vị/ }), "chai");
+    expect(dialog.queryByLabelText("Đơn vị khác")).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Lưu" }));
+
+    expect(await list.findByRole("status")).toHaveTextContent("Đã cập nhật thuốc Oresol.");
+    expect(mocked.updateMedicine).toHaveBeenCalledWith("m-3", { unit: "chai" });
+  });
+
   it("says when the name and strength are taken", async () => {
     mocked.createMedicine.mockRejectedValue(
       new ApiError("Đã có thuốc cùng tên và hàm lượng này.", { status: 409 }),

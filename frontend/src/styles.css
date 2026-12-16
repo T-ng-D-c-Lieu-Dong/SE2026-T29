@@ -1462,6 +1462,14 @@ h2 {
   min-width: 0;
 }
 
+/* A medicine's unit: the list, and under it the unit typed when "Khác…" is chosen. */
+.unit-field {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+
 /* A line of help in a form, such as the hours a new doctor gets. */
 .form-note {
   margin: 0;

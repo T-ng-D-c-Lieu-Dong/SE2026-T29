@@ -38,7 +38,9 @@ const KIND_LABELS: Record<StockMovementKind, string> = {
   adjust: "Kiểm kho",
 };
 
-const UNIT_SUGGESTIONS = ["viên", "vỉ", "hộp", "chai", "lọ", "ống", "gói", "tuýp"];
+/** The units the "Đơn vị" list offers; "Khác…" lets the user type any other. */
+const UNIT_CHOICES: readonly string[] = ["viên", "vỉ", "hộp", "chai", "lọ", "ống", "gói", "tuýp"];
+const OTHER_UNIT = "__other__";
 
 /** The pharmacy: the medicines the clinic keeps, with a warning for those running low,
  * receiving and counting stock, and the history of every movement. */
@@ -127,10 +129,19 @@ interface MedicineFields {
   unit: string;
   price: string;
   lowStockAt: string;
+  /** "Khác…" is chosen, so the unit is typed rather than picked. */
+  customUnit: boolean;
 }
 
 function emptyFields(): MedicineFields {
-  return { name: "", strength: "", unit: "viên", price: "", lowStockAt: "10" };
+  return {
+    name: "",
+    strength: "",
+    unit: "viên",
+    price: "",
+    lowStockAt: "10",
+    customUnit: false,
+  };
 }
 
 function fieldsOf(medicine: Medicine): MedicineFields {
@@ -140,6 +151,7 @@ function fieldsOf(medicine: Medicine): MedicineFields {
     unit: medicine.unit,
     price: String(medicine.price),
     lowStockAt: String(medicine.low_stock_at),
+    customUnit: !UNIT_CHOICES.includes(medicine.unit),
   };
 }
 
@@ -162,7 +174,6 @@ function MedicineFieldset({
   fields: MedicineFields;
   onChange: (fields: MedicineFields) => void;
 }): ReactNode {
-  const unitsId = useId();
   return (
     <>
       <div className="field-row">
@@ -193,24 +204,45 @@ function MedicineFieldset({
         </label>
       </div>
       <div className="field-row">
-        <label className="field">
-          <span>Đơn vị</span>
-          <input
-            name="medicine_unit"
-            required
-            maxLength={20}
-            list={unitsId}
-            value={fields.unit}
-            onChange={(event) => {
-              onChange({ ...fields, unit: event.target.value });
-            }}
-          />
-          <datalist id={unitsId}>
-            {UNIT_SUGGESTIONS.map((unit) => (
-              <option key={unit} value={unit} />
-            ))}
-          </datalist>
-        </label>
+        <div className="unit-field">
+          <label className="field">
+            <span>Đơn vị</span>
+            <select
+              name="medicine_unit"
+              value={fields.customUnit ? OTHER_UNIT : fields.unit}
+              onChange={(event) => {
+                const chosen = event.target.value;
+                onChange(
+                  chosen === OTHER_UNIT
+                    ? { ...fields, unit: "", customUnit: true }
+                    : { ...fields, unit: chosen, customUnit: false },
+                );
+              }}
+            >
+              {UNIT_CHOICES.map((unit) => (
+                <option key={unit} value={unit}>
+                  {unit}
+                </option>
+              ))}
+              <option value={OTHER_UNIT}>Khác…</option>
+            </select>
+          </label>
+          {fields.customUnit ? (
+            <label className="field">
+              <span>Đơn vị khác</span>
+              <input
+                name="medicine_unit_other"
+                required
+                maxLength={20}
+                placeholder="túi, miếng, bút tiêm…"
+                value={fields.unit}
+                onChange={(event) => {
+                  onChange({ ...fields, unit: event.target.value });
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
         <label className="field">
           <span>Giá mỗi đơn vị (đ)</span>
           <input
