@@ -1,4 +1,4 @@
-"""Migrations 20261210_0004 to 20261216_0008 on a real PostgreSQL, run with Alembic like a
+"""Migrations 20261210_0004 to 20261216_0009 on a real PostgreSQL, run with Alembic like a
 deploy does.
 
 0004 must keep the release before it working (migration policy, E14): old rows land with the
@@ -6,8 +6,8 @@ default doctor, an insert without a doctor still works, and a double booking sti
 the index the old code maps to 409. 0005 adds the clinic's specialties once. 0006 marks removed
 doctors with a column the release before it never writes, and 0007 keeps why the clinic
 cancelled a visit the same way. 0008 turns the rooms doctors have as text into rooms and keeps
-the text. Each test runs in a fresh database
-of its own next to the test database.
+the text. 0009 adds the pharmacy's tables, whose stock never goes below zero. Each test runs in
+a fresh database of its own next to the test database.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-HEAD = "20261216_0008"
+HEAD = "20261216_0009"
 CLINIC_SPECIALTIES = {
     "noi-tong-quat": "Nội tổng quát",
     "tim-mach": "Tim mạch",
@@ -299,3 +299,33 @@ def test_the_rooms_migration_turns_room_text_into_rooms_once(migration_database)
     assert alembic(migration_database, "upgrade", "head").returncode == 0
     codes = sql(migration_database, "SELECT code FROM rooms ORDER BY code")
     assert [row["code"] for row in codes] == ["P.101", "P.202", "P.303"]
+
+
+def test_the_pharmacy_migration_keeps_stock_from_going_below_zero(migration_database) -> None:
+    assert alembic(migration_database, "upgrade", "head").returncode == 0
+    sql(
+        migration_database,
+        "INSERT INTO medicines (id, name, unit, price) "
+        "VALUES (gen_random_uuid(), 'Paracetamol', 'viên', 1500)",
+    )
+    medicine = sql(migration_database, "SELECT stock, low_stock_at, is_active FROM medicines")
+    assert dict(medicine[0]) == {"stock": 0, "low_stock_at": 0, "is_active": True}
+    # Without a strength the same name counts once, as at one strength.
+    with pytest.raises(asyncpg.UniqueViolationError):
+        sql(
+            migration_database,
+            "INSERT INTO medicines (id, name, unit, price) "
+            "VALUES (gen_random_uuid(), 'Paracetamol', 'viên', 2000)",
+        )
+    with pytest.raises(asyncpg.CheckViolationError):
+        sql(migration_database, "UPDATE medicines SET stock = -1")
+
+    downgraded = alembic(migration_database, "downgrade", "20261216_0008")
+    assert downgraded.returncode == 0, downgraded.stderr
+    tables = sql(
+        migration_database,
+        "SELECT count(*) FROM information_schema.tables "
+        "WHERE table_name IN ('medicines', 'stock_movements')",
+    )
+    assert tables[0][0] == 0
+    assert alembic(migration_database, "upgrade", "head").returncode == 0

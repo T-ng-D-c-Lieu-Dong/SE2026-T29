@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import {
   CalendarCheckIcon,
   MedicalCrossIcon,
+  PillIcon,
   StethoscopeIcon,
   UserIcon,
 } from "../../components/Icons";
@@ -40,6 +41,12 @@ export const ADMIN_SECTIONS = [
     label: "Lịch khám",
     subtitle: "Lịch khám của mọi bác sĩ, lịch đã huỷ, giờ làm và ngày nghỉ.",
     icon: <CalendarCheckIcon />,
+  },
+  {
+    id: "nha-thuoc",
+    label: "Nhà thuốc",
+    subtitle: "Danh mục thuốc, cảnh báo sắp hết, nhập kho, kiểm kho và lịch sử nhập xuất.",
+    icon: <PillIcon />,
   },
 ] as const satisfies readonly AdminSectionInfo[];
 

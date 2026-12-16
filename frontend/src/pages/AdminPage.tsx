@@ -4,6 +4,7 @@ import type { Account } from "../types";
 import { DoctorsSection } from "./admin/DoctorsSection";
 import { VisitsSection } from "./admin/VisitsSection";
 import { PatientsSection } from "./admin/PatientsSection";
+import { PharmacySection } from "./admin/PharmacySection";
 import { RoomsSection } from "./admin/RoomsSection";
 import { ADMIN_SECTIONS, sectionHref, useAdminRoute, type AdminRoute } from "./admin/sections";
 
@@ -17,6 +18,8 @@ function SectionContent({ route }: { route: AdminRoute }): ReactNode {
       return <PatientsSection patientId={route.path[0]} />;
     case "phong-kham":
       return <RoomsSection />;
+    case "nha-thuoc":
+      return <PharmacySection />;
   }
 }
 

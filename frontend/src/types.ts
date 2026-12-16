@@ -273,3 +273,58 @@ export interface DoctorRemoved {
   full_name: string;
   cancelled_visits: number;
 }
+
+/** A medicine the pharmacy keeps; its stock only moves by receiving, counting or dispensing. */
+export interface Medicine {
+  id: string;
+  name: string;
+  /** Such as "500 mg". */
+  strength: string | null;
+  /** What is counted: viên, chai, gói. */
+  unit: string;
+  /** For one unit, in đồng. */
+  price: number;
+  stock: number;
+  low_stock_at: number;
+  /** At or below its threshold, out of stock included. */
+  is_low: boolean;
+  /** False once the clinic stops keeping it. */
+  is_active: boolean;
+}
+
+export interface MedicineInput {
+  name: string;
+  strength: string | null;
+  unit: string;
+  price: number;
+  low_stock_at: number;
+}
+
+export type MedicineUpdate = Partial<MedicineInput> & { is_active?: boolean };
+
+export type StockMovementKind = "import" | "dispense" | "adjust";
+
+export interface StockMovement {
+  id: string;
+  medicine: { id: string; name: string; strength: string | null; unit: string };
+  kind: StockMovementKind;
+  /** Units in (positive) or out (negative). */
+  quantity: number;
+  stock_after: number;
+  note: string | null;
+  /** Who made it; null once that account is deleted. */
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface StockMovementList {
+  items: StockMovement[];
+  total: number;
+}
+
+export interface StockMovementQuery {
+  medicineId: string;
+  kind: StockMovementKind | "";
+  limit: number;
+  offset: number;
+}
