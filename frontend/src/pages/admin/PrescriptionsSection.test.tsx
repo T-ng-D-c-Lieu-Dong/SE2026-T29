@@ -57,6 +57,8 @@ describe("PrescriptionsSection", () => {
     renderWithClient(<PrescriptionsSection />);
 
     const table = await screen.findByRole("table", { name: "Đơn chờ phát thuốc" });
+    // How many medicines the prescription has, not how many units.
+    expect(within(table).getByRole("columnheader", { name: "Số loại thuốc" })).toBeVisible();
     const row = within(table).getAllByRole("row")[1];
     expect(row).toHaveTextContent("Trần Thị Lan");
     expect(row).toHaveTextContent("K7Q2M9XA");

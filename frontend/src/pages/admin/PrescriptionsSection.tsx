@@ -135,7 +135,7 @@ export function PrescriptionsSection(): ReactNode {
                   <th scope="col">Bác sĩ</th>
                   <th scope="col">{status === "pending" ? "Kê lúc" : "Phát lúc"}</th>
                   <th scope="col" className="num">
-                    Số thuốc
+                    Số loại thuốc
                   </th>
                   <th scope="col" className="num">
                     Tiền thuốc
@@ -215,7 +215,7 @@ function SummaryRow({
       <td data-label={summary.status === "pending" ? "Kê lúc" : "Phát lúc"}>
         {formatDateTime(when)}
       </td>
-      <td data-label="Số thuốc" className="num">
+      <td data-label="Số loại thuốc" className="num">
         {summary.items}
       </td>
       <td data-label="Tiền thuốc" className="num">
