@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { PageFrame } from "../components/PageFrame";
 import type { Account } from "../types";
 import { DoctorsSection } from "./admin/DoctorsSection";
+import { VisitsSection } from "./admin/VisitsSection";
 import {
   ADMIN_SECTIONS,
   sectionHref,
@@ -13,6 +14,8 @@ function SectionContent({ section }: { section: AdminSectionId }): ReactNode {
   switch (section) {
     case "bac-si":
       return <DoctorsSection />;
+    case "lich-kham":
+      return <VisitsSection />;
   }
 }
 

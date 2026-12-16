@@ -83,6 +83,7 @@ def visit_read(appointment: Appointment, doctor: Doctor, specialty: Specialty) -
         completed_at=appointment.completed_at,
         cancelled_at=appointment.cancelled_at,
         cancelled_by=appointment.cancelled_by,
+        cancel_reason=appointment.cancel_reason,
         cancellable_until=deadline if cancellable else None,
     )
 

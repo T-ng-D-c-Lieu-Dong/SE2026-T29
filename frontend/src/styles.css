@@ -1660,6 +1660,111 @@ h2 {
   font-size: clamp(26px, 3.4vw, 34px);
 }
 
+/* A section's parts one above the other: tabs, filters, panels. */
+.admin-stack {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.tabs--section {
+  display: inline-flex;
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tabs--section .tabs__tab {
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+/* Filters above a list: fields side by side, wrapping on a narrow screen. */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.filter-bar .field {
+  min-width: 150px;
+}
+
+.filter-bar__grow {
+  flex: 1 1 220px;
+}
+
+.admin-columns.admin-columns--even {
+  grid-template-columns: 1fr 1fr;
+}
+
+.week-hours {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-hours__day {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.week-hours__label {
+  padding-top: 8px;
+  font-weight: 700;
+  color: var(--brand-800);
+}
+
+.week-hours__blocks {
+  display: grid;
+  gap: 6px;
+}
+
+.week-hours__block {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-hours__block input {
+  width: 110px;
+}
+
+.week-hours__off {
+  padding-top: 8px;
+  color: var(--muted);
+}
+
+.time-off-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.time-off-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.time-off-list li > div {
+  display: grid;
+}
+
 /* Wider than the other pages: a sidebar and a form beside a list. */
 .container.admin-layout {
   max-width: 1400px;
@@ -1786,6 +1891,10 @@ h2 {
 }
 
 @media (max-width: 1180px) {
+  .admin-columns.admin-columns--even {
+    grid-template-columns: 1fr;
+  }
+
   .admin-columns {
     grid-template-columns: minmax(0, 1fr);
   }

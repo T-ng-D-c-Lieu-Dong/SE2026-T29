@@ -1,4 +1,5 @@
-"""Administration: specialties, doctors with their accounts, working hours and time off.
+"""Administration: specialties, doctors with their accounts, working hours, time off and the
+clinic's visits, which the administrator may cancel for the clinic.
 
 The only accounts made here are doctors', with the doctor, and removing a doctor deletes
 their account with them. Administrators are made from a shell
@@ -7,13 +8,17 @@ their account with them. Administrators are made from a shell
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.appointments import TelemetryDependency
 from app.api.clinic import doctor_read
 from app.api.deps import AdminAccount, SessionDependency, account_service, clinic_service
+from app.api.staff import staff_visit_read
+from app.models import UserRole
 from app.repositories import AccountRepository
 from app.schemas.clinic import (
     DoctorCreate,
@@ -30,6 +35,7 @@ from app.schemas.clinic import (
     TimeOffRead,
     WorkingHoursUpdate,
 )
+from app.schemas.visits import AdminVisitList, ClinicCancellation, StaffVisitRead, VisitStatus
 from app.services.scheduling import DEFAULT_WORKING_HOURS
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -194,3 +200,51 @@ async def list_staff(_: AdminAccount, session: SessionDependency) -> list[StaffR
         )
         for user, doctor in rows
     ]
+
+
+@router.get("/visits", response_model=AdminVisitList)
+async def list_visits(
+    _: AdminAccount,
+    session: SessionDependency,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    doctor_id: UUID | None = None,
+    visit_status: Annotated[VisitStatus | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> AdminVisitList:
+    """Every doctor's visits, filtered; days are clinic-calendar days, both ends included.
+
+    ``q`` finds a patient by name or phone, or a visit by its booking code. Cancelled visits
+    (``status=cancelled``) come newest cancellation first, the others by start.
+    """
+    visits, total = await clinic_service(session).admin_visits(
+        date_from=date_from,
+        date_to=date_to,
+        doctor_id=doctor_id,
+        status=visit_status,
+        search=(q or "").strip() or None,
+        limit=limit,
+        offset=offset,
+    )
+    return AdminVisitList(
+        items=[staff_visit_read(visit, UserRole.ADMIN) for visit in visits],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/visits/{visit_id}/cancel", response_model=StaffVisitRead)
+async def cancel_visit(
+    visit_id: UUID,
+    payload: ClinicCancellation,
+    _: AdminAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    """Cancel a booked visit for the clinic; the patient sees it cancelled by the clinic, with
+    the reason when one is given. Any other visit is 409 ``invalid_status``."""
+    visit = await clinic_service(session, telemetry).cancel_for_clinic(visit_id, payload.reason)
+    return staff_visit_read(visit, UserRole.ADMIN)

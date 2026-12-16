@@ -468,6 +468,9 @@ function MyVisits({
               </td>
               <td data-label="Trạng thái">
                 <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
+                {visit.status === "cancelled" && visit.cancel_reason ? (
+                  <span className="cell-meta">Lý do: {visit.cancel_reason}</span>
+                ) : null}
               </td>
               <td className="table__actions">
                 {visit.cancellable_until ? (

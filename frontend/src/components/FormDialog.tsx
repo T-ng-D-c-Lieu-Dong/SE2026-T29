@@ -7,6 +7,10 @@ interface FormDialogProps {
   submitLabel: string;
   pendingLabel: string;
   isPending: boolean;
+  /** The button that closes without saving; "Huỷ" unless that reads like the action. */
+  cancelLabel?: string;
+  /** "danger" for a submit that undoes something, such as cancelling a visit. */
+  tone?: "primary" | "danger";
   /** Why the last submit failed, shown above the buttons. */
   error?: { message: string; traceId?: string } | null;
   onSubmit: () => void;
@@ -14,14 +18,16 @@ interface FormDialogProps {
   children: ReactNode;
 }
 
-/** A modal form, such as editing a doctor: fields, then Huỷ and the submit button. Escape and
- * Huỷ close it, except while it is saving. */
+/** A modal form, such as editing a doctor: fields, then a close button (Huỷ) and the submit
+ * button. Escape and the close button close it, except while it is saving. */
 export function FormDialog({
   open,
   title,
   submitLabel,
   pendingLabel,
   isPending,
+  cancelLabel = "Huỷ",
+  tone = "primary",
   error,
   onSubmit,
   onCancel,
@@ -74,9 +80,9 @@ export function FormDialog({
           {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
           <div className="dialog__actions">
             <button type="button" className="button button--ghost" onClick={cancel}>
-              Huỷ
+              {cancelLabel}
             </button>
-            <button type="submit" className="button button--primary" disabled={isPending}>
+            <button type="submit" className={`button button--${tone}`} disabled={isPending}>
               {isPending ? pendingLabel : submitLabel}
             </button>
           </div>

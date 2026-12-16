@@ -64,6 +64,7 @@ def staff_visit_read(visit: StaffVisit, role: str) -> StaffVisitRead:
         completed_at=appointment.completed_at,
         cancelled_at=appointment.cancelled_at,
         cancelled_by=appointment.cancelled_by,
+        cancel_reason=appointment.cancel_reason,
     )
 
 

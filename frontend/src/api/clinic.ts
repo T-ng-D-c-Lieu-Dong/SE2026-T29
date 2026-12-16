@@ -1,4 +1,6 @@
 import type {
+  AdminVisitList,
+  AdminVisitQuery,
   BookVisitInput,
   Doctor,
   DoctorCreated,
@@ -9,10 +11,14 @@ import type {
   Specialty,
   StaffMember,
   StaffVisit,
+  TimeOff,
+  TimeOffCreated,
+  TimeOffInput,
   VersionInfo,
   Visit,
   VisitDay,
   VisitList,
+  WorkingHoursBlock,
 } from "../types";
 import { apiFetch } from "./client";
 
@@ -105,6 +111,44 @@ export function removeDoctor(id: string): Promise<DoctorRemoved> {
   return apiFetch<DoctorRemoved>(`/api/admin/doctors/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+/** Every doctor's visits, filtered and a page at a time. */
+export function fetchAdminVisits(query: AdminVisitQuery): Promise<AdminVisitList> {
+  const params = new URLSearchParams({ limit: String(query.limit), offset: String(query.offset) });
+  if (query.dateFrom) params.set("date_from", query.dateFrom);
+  if (query.dateTo) params.set("date_to", query.dateTo);
+  if (query.doctorId) params.set("doctor_id", query.doctorId);
+  if (query.status) params.set("status", query.status);
+  const search = query.search?.trim();
+  if (search) params.set("q", search);
+  return apiFetch<AdminVisitList>(`/api/admin/visits?${params.toString()}`);
+}
+
+/** Cancel a booked visit for the clinic; the patient sees the reason. */
+export function cancelVisitForClinic(id: string, reason: string | null): Promise<StaffVisit> {
+  return post<StaffVisit>(`/api/admin/visits/${encodeURIComponent(id)}/cancel`, { reason });
+}
+
+/** Replace a doctor's weekly hours. */
+export function saveWorkingHours(doctorId: string, hours: WorkingHoursBlock[]): Promise<Doctor> {
+  return apiFetch<Doctor>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/working-hours`, {
+    method: "PUT",
+    body: JSON.stringify({ working_hours: hours }),
+  });
+}
+
+/** A doctor's time off that has not ended yet. */
+export function fetchTimeOff(doctorId: string): Promise<TimeOff[]> {
+  return apiFetch<TimeOff[]>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/time-off`);
+}
+
+export function addTimeOff(doctorId: string, input: TimeOffInput): Promise<TimeOffCreated> {
+  return post<TimeOffCreated>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/time-off`, input);
+}
+
+export function removeTimeOff(id: string): Promise<void> {
+  return apiFetch<void>(`/api/admin/time-off/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */

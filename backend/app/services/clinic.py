@@ -23,6 +23,7 @@ from app.domain import (
 from app.models import (
     Appointment,
     AppointmentStatus,
+    CancelledBy,
     Doctor,
     DoctorSchedule,
     DoctorTimeOff,
@@ -326,7 +327,7 @@ class ClinicService:
                 DoctorTimeOff(doctor_id=doctor_id, starts_at=start, ends_at=end, reason=reason)
             )
             cancelled = await self.appointments.cancel_booked_between(
-                doctor_id, max(start, now), end, now
+                doctor_id, max(start, now), end, now, reason
             )
             await self.clinic.commit()
             return TimeOffOutcome(time_off, cancelled)
@@ -358,6 +359,48 @@ class ClinicService:
         today = self._now().astimezone(BOOKING_TIMEZONE).date()
         start, _ = local_day_bounds(today)
         return await self.appointments.visit_days(start, BOOKING_TIMEZONE.key, doctor_id)
+
+    async def admin_visits(
+        self,
+        *,
+        date_from: date | None,
+        date_to: date | None,
+        doctor_id: UUID | None,
+        status: str | None,
+        search: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[StaffVisit], int]:
+        """Visits for the administration page, starting on clinic-calendar days in
+        [date_from, date_to] when given; see AppointmentRepository.admin_visits."""
+        if date_from is not None and date_to is not None and date_to < date_from:
+            raise InvalidSchedule("date_to must not be before date_from")
+        start = local_day_bounds(date_from)[0] if date_from is not None else None
+        end = local_day_bounds(date_to)[1] if date_to is not None else None
+        return await self.appointments.admin_visits(
+            start=start,
+            end=end,
+            doctor_id=doctor_id,
+            status=status,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def cancel_for_clinic(self, appointment_id: UUID, reason: str | None) -> StaffVisit:
+        """Cancel a booked visit for the clinic, as the administrator, with their reason."""
+        with self._span("cancel"):
+            appointment = await self._visit_for_update(appointment_id)
+            if appointment.status != AppointmentStatus.BOOKED.value:
+                raise InvalidTransition(
+                    f"Only a booked visit can be cancelled; this one is {appointment.status}"
+                )
+            appointment.status = AppointmentStatus.CANCELLED.value
+            appointment.cancelled_at = self._now()
+            appointment.cancelled_by = CancelledBy.CLINIC.value
+            appointment.cancel_reason = reason
+            await self.appointments.commit()
+        return await self._reload(appointment_id)
 
     async def _visit_for_update(
         self, appointment_id: UUID, doctor_id: UUID | None = None

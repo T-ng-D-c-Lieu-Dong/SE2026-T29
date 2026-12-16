@@ -74,6 +74,8 @@ export interface Visit {
   completed_at: string | null;
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
+  /** Why the clinic cancelled, when it said. */
+  cancel_reason: string | null;
   /** Until when the patient may still cancel; null once that is no longer possible. */
   cancellable_until: string | null;
 }
@@ -105,6 +107,46 @@ export interface StaffVisit {
   completed_at: string | null;
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
+  cancel_reason: string | null;
+}
+
+/** One page of the administration page's visits, and how many match in all. */
+export interface AdminVisitList {
+  items: StaffVisit[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Filters for the administration page's visits; days are YYYY-MM-DD, both ends included. */
+export interface AdminVisitQuery {
+  dateFrom?: string;
+  dateTo?: string;
+  doctorId?: string;
+  status?: VisitStatus;
+  /** A patient's name or phone, or a booking code. */
+  search?: string;
+  limit: number;
+  offset: number;
+}
+
+/** A doctor's time off; booked visits in it are cancelled for the clinic. */
+export interface TimeOff {
+  id: string;
+  doctor_id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+}
+
+export interface TimeOffCreated extends TimeOff {
+  cancelled_visits: number;
+}
+
+export interface TimeOffInput {
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
 }
 
 /** A day from today on that has visits (cancelled ones aside), as YYYY-MM-DD in clinic time. */
