@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
-from app.domain import EmailAlreadyRegistered, InvalidCredentials
+from app.domain import EmailAlreadyRegistered, InvalidCredentials, PatientNotFound
 from app.models import STAFF_ROLES, Patient, User, UserRole, UserSession
 from app.repositories import AccountRepository, ClinicRepository
 from app.security import (
@@ -113,6 +113,18 @@ class AccountService:
         await self.accounts.delete_sessions_for_user(user.id)
         await self.accounts.delete_user(user)
         return user
+
+    async def set_patient_active(self, patient_id: UUID, active: bool) -> None:
+        """Lock or unlock a patient's account and commit. Locking signs them out everywhere;
+        their visits stay as they are."""
+        found = await self.accounts.get_patient(patient_id)
+        if found is None:
+            raise PatientNotFound("Patient was not found")
+        _, user = found
+        user.is_active = active
+        if not active:
+            await self.accounts.delete_sessions_for_user(user.id)
+        await self.accounts.commit()
 
     async def authenticate(self, email: str, password: str) -> User:
         user = await self.accounts.get_user_by_email(normalize_email(email))

@@ -20,6 +20,7 @@ from app.models import (
     Patient,
     Specialty,
 )
+from app.repositories.search import LIKE_ESCAPE, contains_pattern
 
 ACTIVE_SLOT_CONSTRAINT = "uq_appointments_active_starts_at"
 BOOKING_CODE_CONSTRAINT = "uq_appointments_booking_code"
@@ -45,11 +46,6 @@ UPCOMING_VISIT = Appointment.status.in_(
 
 def new_booking_code() -> str:
     return "".join(secrets.choice(BOOKING_CODE_ALPHABET) for _ in range(BOOKING_CODE_LENGTH))
-
-
-def _escape_like(text: str) -> str:
-    """Text matched literally inside a LIKE pattern."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _appointment_end() -> Any:
@@ -448,11 +444,11 @@ class AppointmentRepository:
         if status is not None:
             conditions.append(Appointment.status == status)
         if search:
-            pattern = f"%{_escape_like(search)}%"
+            pattern = contains_pattern(search)
             conditions.append(
-                Patient.full_name.ilike(pattern, escape="\\")
-                | Patient.phone.ilike(pattern, escape="\\")
-                | Appointment.booking_code.ilike(pattern, escape="\\")
+                Patient.full_name.ilike(pattern, escape=LIKE_ESCAPE)
+                | Patient.phone.ilike(pattern, escape=LIKE_ESCAPE)
+                | Appointment.booking_code.ilike(pattern, escape=LIKE_ESCAPE)
             )
         order = (
             (Appointment.cancelled_at.desc().nulls_last(), Appointment.starts_at)
@@ -476,6 +472,23 @@ class AppointmentRepository:
             .where(*conditions)
         )
         return [StaffVisit(*row) for row in rows], int(total or 0)
+
+    async def patient_visits(self, patient_id: UUID, limit: int = 200) -> list[StaffVisit]:
+        """A patient's visits with a doctor, newest first, removed doctors included."""
+        rows = await self.session.execute(
+            select(Appointment, Doctor, Specialty, Patient)
+            .join(Doctor, Doctor.id == Appointment.doctor_id)
+            .join(Specialty, Specialty.id == Doctor.specialty_id)
+            .join(Patient, Patient.id == Appointment.patient_id)
+            .where(
+                Appointment.patient_id == patient_id,
+                Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+                Appointment.is_deleted.is_(False),
+            )
+            .order_by(Appointment.starts_at.desc(), Appointment.created_at.desc())
+            .limit(limit)
+        )
+        return [StaffVisit(*row) for row in rows]
 
     async def visit_days(
         self, start: datetime, zone: str, doctor_id: UUID | None = None

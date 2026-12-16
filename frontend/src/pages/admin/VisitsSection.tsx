@@ -1,14 +1,16 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cancelVisitForClinic, fetchAdminVisits, fetchAllDoctors } from "../../api/clinic";
 import { describeError } from "../../api/client";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { FormDialog } from "../../components/FormDialog";
-import { ChevronLeftIcon, ChevronRightIcon, InboxIcon } from "../../components/Icons";
+import { InboxIcon } from "../../components/Icons";
+import { Pagination } from "../../components/Pagination";
 import { StatusBadge } from "../../components/StatusBadge";
 import { doctorLabel } from "../../labels";
 import { addDays, formatDateTime, todayInBookingZone } from "../../time";
 import type { AdminVisitQuery, Doctor, StaffVisit, VisitStatus } from "../../types";
+import { useSettled } from "../../useSettled";
 import { ScheduleTab } from "./ScheduleTab";
 
 const PAGE_SIZE = 20;
@@ -64,20 +66,6 @@ export function VisitsSection(): ReactNode {
       </div>
     </div>
   );
-}
-
-/** The value after the person stops typing for a moment, so a search is one request. */
-function useSettled<T>(value: T, delayMs = 300): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSettled(value);
-    }, delayMs);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [value, delayMs]);
-  return settled;
 }
 
 interface Filters {
@@ -495,7 +483,6 @@ function VisitTable({
       </div>
     );
   }
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="appointment-list">
@@ -519,35 +506,14 @@ function VisitTable({
         </tbody>
       </table>
 
-      {total > PAGE_SIZE ? (
-        <nav className="pagination" aria-label={`Phân trang ${caption.toLowerCase()}`}>
-          <button
-            type="button"
-            className="button button--ghost"
-            disabled={page === 0}
-            onClick={() => {
-              onPageChange(page - 1);
-            }}
-          >
-            <ChevronLeftIcon />
-            Trang trước
-          </button>
-          <span className="pagination__status">
-            Trang {page + 1}/{totalPages} · {total} lịch
-          </span>
-          <button
-            type="button"
-            className="button button--ghost"
-            disabled={page + 1 >= totalPages}
-            onClick={() => {
-              onPageChange(page + 1);
-            }}
-          >
-            Trang sau
-            <ChevronRightIcon />
-          </button>
-        </nav>
-      ) : null}
+      <Pagination
+        label={`Phân trang ${caption.toLowerCase()}`}
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        unit="lịch"
+        onPageChange={onPageChange}
+      />
     </div>
   );
 }

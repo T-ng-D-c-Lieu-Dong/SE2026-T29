@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from "react";
-import { CalendarCheckIcon, StethoscopeIcon } from "../../components/Icons";
+import { CalendarCheckIcon, StethoscopeIcon, UserIcon } from "../../components/Icons";
 
 interface AdminSectionInfo {
   /** The part of the URL after `#/`, so a reload or the back button keeps the section. */
@@ -24,18 +24,40 @@ export const ADMIN_SECTIONS = [
     subtitle: "Lịch khám của mọi bác sĩ, lịch đã huỷ, giờ làm và ngày nghỉ.",
     icon: <CalendarCheckIcon />,
   },
+  {
+    id: "benh-nhan",
+    label: "Bệnh nhân",
+    subtitle: "Tìm bệnh nhân, xem lịch sử khám và khoá hoặc mở tài khoản.",
+    icon: <UserIcon />,
+  },
 ] as const satisfies readonly AdminSectionInfo[];
 
 export type AdminSectionId = (typeof ADMIN_SECTIONS)[number]["id"];
 
-export function sectionHref(id: AdminSectionId): string {
-  return `#/${id}`;
+/** The link to a section, or to a page inside it such as one patient (`#/benh-nhan/<id>`). */
+export function sectionHref(id: AdminSectionId, ...path: string[]): string {
+  return ["#", id, ...path.map(encodeURIComponent)].join("/");
+}
+
+export interface AdminRoute {
+  section: AdminSectionId;
+  /** What follows the section in the hash, such as a patient's id; empty on the section. */
+  path: string[];
+}
+
+/** The section a URL hash names and the path inside it; the first section for any other hash. */
+export function routeFromHash(hash: string): AdminRoute {
+  const [id = "", ...path] = hash.replace(/^#\/?/, "").split("/");
+  const section = ADMIN_SECTIONS.find((entry) => entry.id === id);
+  if (!section) {
+    return { section: ADMIN_SECTIONS[0].id, path: [] };
+  }
+  return { section: section.id, path: path.filter(Boolean).map(decodeURIComponent) };
 }
 
 /** The section a URL hash names, or the first one for any other hash. */
 export function sectionFromHash(hash: string): AdminSectionId {
-  const id = hash.replace(/^#\/?/, "");
-  return ADMIN_SECTIONS.find((section) => section.id === id)?.id ?? ADMIN_SECTIONS[0].id;
+  return routeFromHash(hash).section;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -45,12 +67,13 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** The open section, following the URL hash. Links set the hash; nothing else needs to. */
-export function useAdminSection(): AdminSectionId {
+/** The open section and the page inside it, following the URL hash. Links set the hash;
+ * nothing else needs to. */
+export function useAdminRoute(): AdminRoute {
   const hash = useSyncExternalStore(
     subscribe,
     () => window.location.hash,
     () => "",
   );
-  return sectionFromHash(hash);
+  return routeFromHash(hash);
 }
