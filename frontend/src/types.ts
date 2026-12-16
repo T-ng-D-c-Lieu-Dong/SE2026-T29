@@ -78,6 +78,8 @@ export interface Visit {
   cancelled_by: "patient" | "clinic" | null;
   /** Why the clinic cancelled, when it said. */
   cancel_reason: string | null;
+  /** The visit's prescription: waiting to be handed out, handed out, or none. */
+  prescription_status: PrescriptionStatus | null;
   /** Until when the patient may still cancel; null once that is no longer possible. */
   cancellable_until: string | null;
 }
@@ -110,6 +112,8 @@ export interface StaffVisit {
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
   cancel_reason: string | null;
+  /** The visit's prescription: waiting to be handed out, handed out, or none. */
+  prescription_status: PrescriptionStatus | null;
 }
 
 /** One page of the administration page's visits, and how many match in all. */
@@ -327,4 +331,95 @@ export interface StockMovementQuery {
   kind: StockMovementKind | "";
   limit: number;
   offset: number;
+}
+
+export type PrescriptionStatus = "pending" | "dispensed";
+
+/** One medicine on a prescription, as it was when prescribed. */
+export interface PrescriptionItem {
+  medicine_id: string;
+  name: string;
+  strength: string | null;
+  unit: string;
+  unit_price: number;
+  quantity: number;
+  /** How to take it. */
+  usage: string | null;
+  days: number | null;
+  amount: number;
+}
+
+export interface Prescription {
+  id: string;
+  visit_id: string;
+  status: PrescriptionStatus;
+  diagnosis: string;
+  advice: string | null;
+  doctor: VisitDoctor;
+  items: PrescriptionItem[];
+  /** What the medicines cost, in đồng. */
+  total: number;
+  created_at: string;
+  updated_at: string;
+  dispensed_at: string | null;
+}
+
+export interface PrescriptionVisit {
+  id: string;
+  booking_code: string | null;
+  starts_at: string;
+}
+
+export interface AdminPrescriptionItem extends PrescriptionItem {
+  /** Units the pharmacy has now. */
+  in_stock: number;
+}
+
+export interface AdminPrescription extends Omit<Prescription, "items"> {
+  items: AdminPrescriptionItem[];
+  visit: PrescriptionVisit;
+  patient_name: string;
+}
+
+export interface AdminPrescriptionSummary {
+  id: string;
+  status: PrescriptionStatus;
+  visit: PrescriptionVisit;
+  patient_name: string;
+  doctor: VisitDoctor;
+  /** How many medicines it has. */
+  items: number;
+  total: number;
+  created_at: string;
+  dispensed_at: string | null;
+}
+
+export interface AdminPrescriptionList {
+  items: AdminPrescriptionSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PrescriptionLineInput {
+  medicine_id: string;
+  quantity: number;
+  usage: string | null;
+  days: number | null;
+}
+
+export interface PrescriptionInput {
+  diagnosis: string;
+  advice: string | null;
+  items: PrescriptionLineInput[];
+}
+
+/** A medicine a doctor can prescribe, with how many units the pharmacy has. */
+export interface StaffMedicine {
+  id: string;
+  name: string;
+  strength: string | null;
+  unit: string;
+  price: number;
+  stock: number;
 }

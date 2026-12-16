@@ -17,8 +17,16 @@ interface DayVisitsProps {
   /** False on a day still to come: nothing can be recorded on its visits yet. */
   canAct: boolean;
   onStep: (visit: StaffVisit, step: VisitStep) => void;
+  /** The doctor writes, changes or reads a finished visit's prescription. */
+  onPrescribe?: (visit: StaffVisit) => void;
   onRetry: () => void;
 }
+
+const PRESCRIBE_LABELS = {
+  none: "Kê đơn",
+  pending: "Sửa đơn",
+  dispensed: "Xem đơn",
+} as const;
 
 /** The day's visits in time order, with the steps staff take on them. */
 export function DayVisits({
@@ -29,6 +37,7 @@ export function DayVisits({
   pendingId,
   canAct,
   onStep,
+  onPrescribe,
   onRetry,
 }: DayVisitsProps): ReactNode {
   // Reception checks patients in at the desk; a clinic without one lets the doctor do it.
@@ -146,6 +155,18 @@ export function DayVisits({
                       }}
                     >
                       Đã khám
+                    </button>
+                  ) : null}
+                  {view === "doctor" && onPrescribe && visit.status === "completed" ? (
+                    <button
+                      type="button"
+                      className="button button--sm button--ghost"
+                      aria-label={`${PRESCRIBE_LABELS[visit.prescription_status ?? "none"]} cho ${patient?.full_name ?? "bệnh nhân"}`}
+                      onClick={() => {
+                        onPrescribe(visit);
+                      }}
+                    >
+                      {PRESCRIBE_LABELS[visit.prescription_status ?? "none"]}
                     </button>
                   ) : null}
                 </td>

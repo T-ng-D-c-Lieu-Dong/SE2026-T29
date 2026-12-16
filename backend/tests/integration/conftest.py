@@ -13,8 +13,9 @@ from app.main import create_app
 from app.models import DEFAULT_DOCTOR_ID, DEFAULT_SPECIALTY_ID, Doctor, Specialty
 
 TABLES = (
-    "stock_movements, medicines, appointments, user_sessions, patients, doctor_time_off, "
-    "doctor_schedules, doctors, rooms, users, specialties"
+    "stock_movements, prescription_items, prescriptions, medicines, appointments, "
+    "user_sessions, patients, doctor_time_off, doctor_schedules, doctors, rooms, users, "
+    "specialties"
 )
 
 

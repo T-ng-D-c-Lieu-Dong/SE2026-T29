@@ -75,6 +75,48 @@ describe("apiFetch", () => {
     );
   });
 
+  it("names the medicines a prescription lacks from the 409 body", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            detail: "Not enough stock for: Amoxicillin 250 mg",
+            code: "stock_short",
+            lacking: [
+              {
+                medicine_id: "m-2",
+                name: "Amoxicillin",
+                strength: "250 mg",
+                unit: "viên",
+                needed: 20,
+                in_stock: 4,
+              },
+              {
+                medicine_id: "m-3",
+                name: "Oresol",
+                strength: null,
+                unit: "gói",
+                needed: 3,
+                in_stock: 0,
+              },
+            ],
+          },
+          409,
+        ),
+      ),
+    );
+
+    const error = await apiFetch("/api/admin/prescriptions/p-1/dispense", {
+      method: "POST",
+    }).catch((reason: unknown) => reason);
+
+    expect((error as ApiError).code).toBe("stock_short");
+    expect((error as ApiError).message).toBe(
+      "Không đủ thuốc để phát: Amoxicillin 250 mg cần 20, còn 4 viên; Oresol cần 3, còn 0 gói. Hãy nhập kho rồi phát lại.",
+    );
+  });
+
   it("maps 401 to UnauthorizedError and says when the password was wrong", async () => {
     vi.stubGlobal(
       "fetch",

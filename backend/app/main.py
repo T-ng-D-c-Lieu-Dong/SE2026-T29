@@ -9,12 +9,14 @@ from app.api import (
     admin,
     admin_patients,
     admin_pharmacy,
+    admin_prescriptions,
     admin_rooms,
     appointments,
     auth,
     clinic,
     exports,
     health,
+    prescriptions,
     slots,
     staff,
     version,
@@ -112,6 +114,8 @@ def create_app() -> FastAPI:
     application.include_router(admin_patients.router)
     application.include_router(admin_rooms.router)
     application.include_router(admin_pharmacy.router)
+    application.include_router(admin_prescriptions.router)
+    application.include_router(prescriptions.router)
     return application
 
 

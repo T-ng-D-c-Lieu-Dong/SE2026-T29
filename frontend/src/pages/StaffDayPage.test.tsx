@@ -3,7 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import * as clinic from "../api/clinic";
-import { cardiologist, doctorAccount, receptionAccount, staffVisit } from "../test/fixtures";
+import * as prescriptions from "../api/prescriptions";
+import {
+  cardiologist,
+  doctorAccount,
+  prescription,
+  receptionAccount,
+  staffVisit,
+} from "../test/fixtures";
 import { renderWithClient } from "../test/render";
 import { StaffDayPage } from "./StaffDayPage";
 
@@ -15,13 +22,31 @@ vi.mock("../api/clinic", () => ({
   advanceVisit: vi.fn(),
 }));
 
+vi.mock("../api/prescriptions", () => ({
+  fetchStaffMedicines: vi.fn(),
+  fetchVisitPrescription: vi.fn(),
+  savePrescription: vi.fn(),
+}));
+
 const mocked = vi.mocked(clinic);
+const mockedPrescriptions = vi.mocked(prescriptions);
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.fetchVersion.mockResolvedValue({ release: "v2.0.0", commit_sha: "abcdef1234567" });
   mocked.fetchDoctors.mockResolvedValue([cardiologist]);
   mocked.fetchVisitDays.mockResolvedValue([]);
+  mockedPrescriptions.fetchStaffMedicines.mockResolvedValue([
+    {
+      id: "m-1",
+      name: "Paracetamol",
+      strength: "500 mg",
+      unit: "viên",
+      price: 1500,
+      stock: 120,
+    },
+    { id: "m-3", name: "Oresol", strength: null, unit: "gói", price: 3000, stock: 0 },
+  ]);
 });
 
 describe("StaffDayPage for reception", () => {
@@ -192,5 +217,100 @@ describe("StaffDayPage days with visits", () => {
     expect(strip.getAllByRole("button", { name: /lịch$/ })).toHaveLength(12);
     expect(strip.getByRole("button", { name: "Thu gọn" })).toBeVisible();
     expect(mocked.fetchVisitDays).toHaveBeenLastCalledWith("d-1");
+  });
+});
+
+describe("StaffDayPage prescriptions", () => {
+  it("lets the doctor prescribe for a finished visit, one line per medicine", async () => {
+    mocked.fetchStaffVisits.mockResolvedValue([
+      staffVisit({ status: "completed" }),
+      staffVisit({ id: "v-2", status: "checked_in" }),
+    ]);
+    mockedPrescriptions.savePrescription.mockResolvedValue(prescription());
+    const user = userEvent.setup();
+    renderWithClient(<StaffDayPage account={doctorAccount} />);
+
+    const rows = (await screen.findAllByRole("row")).slice(1);
+    expect(within(rows[1]).queryByRole("button", { name: /^Kê đơn/ })).toBeNull();
+    await user.click(within(rows[0]).getByRole("button", { name: "Kê đơn cho Trần Thị Lan" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Kê đơn cho Trần Thị Lan" });
+    await user.type(within(dialog).getByLabelText("Chẩn đoán"), "Viêm họng cấp");
+    await user.selectOptions(
+      await within(dialog).findByRole("combobox", { name: /^Tên thuốc/ }),
+      "m-1",
+    );
+    await user.type(within(dialog).getByLabelText("Số lượng"), "10");
+    await user.type(within(dialog).getByLabelText("Số ngày"), "5");
+    await user.type(within(dialog).getByLabelText("Cách dùng"), "Uống 1 viên sau ăn");
+    await user.click(within(dialog).getByRole("button", { name: "Thêm thuốc" }));
+    const second = within(dialog).getByRole("group", { name: "Thuốc 2" });
+    // A medicine already on the prescription cannot go on a second line.
+    expect(within(second).getByRole("option", { name: /^Paracetamol/ })).toBeDisabled();
+    await user.selectOptions(within(second).getByRole("combobox", { name: /^Tên thuốc/ }), "m-3");
+    await user.type(within(second).getByLabelText("Số lượng"), "2");
+    await user.type(within(dialog).getByLabelText(/^Lời dặn/), "Tái khám sau 5 ngày");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu đơn thuốc" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Đã lưu đơn thuốc cho Trần Thị Lan.",
+    );
+    expect(mockedPrescriptions.savePrescription).toHaveBeenCalledWith("v-1", {
+      diagnosis: "Viêm họng cấp",
+      advice: "Tái khám sau 5 ngày",
+      items: [
+        { medicine_id: "m-1", quantity: 10, usage: "Uống 1 viên sau ăn", days: 5 },
+        { medicine_id: "m-3", quantity: 2, usage: null, days: null },
+      ],
+    });
+  });
+
+  it("changes a prescription waiting for its medicines and shows the API's refusal", async () => {
+    mocked.fetchStaffVisits.mockResolvedValue([
+      staffVisit({ status: "completed", prescription_status: "pending" }),
+    ]);
+    mockedPrescriptions.fetchVisitPrescription.mockResolvedValue(prescription());
+    mockedPrescriptions.savePrescription.mockRejectedValue(
+      new ApiError("Đơn thuốc đã phát nên không sửa hay phát lại được.", {
+        status: 409,
+        code: "prescription_dispensed",
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<StaffDayPage account={doctorAccount} />);
+
+    await user.click(await screen.findByRole("button", { name: "Sửa đơn cho Trần Thị Lan" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sửa đơn thuốc của Trần Thị Lan" });
+    expect(within(dialog).getByLabelText("Chẩn đoán")).toHaveValue("Viêm họng cấp");
+    expect(within(dialog).getByLabelText("Số lượng")).toHaveValue(10);
+    await user.click(within(dialog).getByRole("button", { name: "Lưu đơn thuốc" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Đơn thuốc đã phát");
+  });
+
+  it("only shows a prescription the pharmacy handed out", async () => {
+    mocked.fetchStaffVisits.mockResolvedValue([
+      staffVisit({ status: "completed", prescription_status: "dispensed" }),
+    ]);
+    mockedPrescriptions.fetchVisitPrescription.mockResolvedValue(
+      prescription({ status: "dispensed", dispensed_at: "2026-12-14T03:00:00+00:00" }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<StaffDayPage account={doctorAccount} />);
+
+    await user.click(await screen.findByRole("button", { name: "Xem đơn cho Trần Thị Lan" }));
+    const dialog = await screen.findByRole("dialog", { name: "Đơn thuốc của Trần Thị Lan" });
+    expect(await within(dialog).findByText("Paracetamol 500 mg")).toBeVisible();
+    expect(dialog).toHaveTextContent("Đã phát thuốc");
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    expect(mockedPrescriptions.fetchStaffMedicines).not.toHaveBeenCalled();
+  });
+
+  it("gives reception no prescription button", async () => {
+    mocked.fetchStaffVisits.mockResolvedValue([staffVisit({ status: "completed" })]);
+    renderWithClient(<StaffDayPage account={receptionAccount} />);
+
+    await screen.findAllByRole("row");
+    expect(screen.queryByRole("button", { name: /^Kê đơn/ })).toBeNull();
   });
 });

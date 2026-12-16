@@ -97,6 +97,12 @@ class StockMovement(Base):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     stock_after: Mapped[int] = mapped_column(Integer, nullable=False)
     note: Mapped[str | None] = mapped_column(String(200))
+    # The prescription a dispense handed out.
+    prescription_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("prescriptions.id", name="fk_stock_movements_prescription_id"),
+        index=True,
+    )
     # Who made it; kept as null when that account is later deleted.
     actor_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
