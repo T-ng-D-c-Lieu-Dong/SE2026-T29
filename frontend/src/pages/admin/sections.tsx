@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import {
   CalendarCheckIcon,
+  ClipboardListIcon,
   MedicalCrossIcon,
   PillIcon,
   StethoscopeIcon,
@@ -41,6 +42,12 @@ export const ADMIN_SECTIONS = [
     label: "Lịch khám",
     subtitle: "Lịch khám của mọi bác sĩ, lịch đã huỷ, giờ làm và ngày nghỉ.",
     icon: <CalendarCheckIcon />,
+  },
+  {
+    id: "don-thuoc",
+    label: "Đơn thuốc",
+    subtitle: "Đơn bác sĩ đã kê: phát thuốc cho đơn đang chờ, xem lại đơn đã phát.",
+    icon: <ClipboardListIcon />,
   },
   {
     id: "nha-thuoc",

@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, ConflictError } from "../api/client";
 import * as clinic from "../api/clinic";
-import { bookedVisit, cardiologist, patientAccount, SLOT } from "../test/fixtures";
+import * as prescriptions from "../api/prescriptions";
+import { bookedVisit, cardiologist, patientAccount, prescription, SLOT } from "../test/fixtures";
 import { renderWithClient } from "../test/render";
 import { PatientPage } from "./PatientPage";
 
@@ -17,7 +18,10 @@ vi.mock("../api/clinic", () => ({
   cancelVisit: vi.fn(),
 }));
 
+vi.mock("../api/prescriptions", () => ({ fetchMyPrescription: vi.fn() }));
+
 const mocked = vi.mocked(clinic);
+const mockedPrescriptions = vi.mocked(prescriptions);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -149,5 +153,40 @@ describe("PatientPage", () => {
     renderWithClient(<PatientPage account={patientAccount} />);
 
     expect(await screen.findByText("Phòng khám huỷ")).toBeVisible();
+  });
+
+  it("shows the prescription of a finished visit and whether its medicines were handed out", async () => {
+    mocked.listVisits.mockResolvedValue({
+      items: [
+        {
+          ...bookedVisit,
+          status: "completed",
+          cancellable_until: null,
+          prescription_status: "dispensed",
+        },
+      ],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    });
+    mockedPrescriptions.fetchMyPrescription.mockResolvedValue(
+      prescription({ status: "dispensed", dispensed_at: "2026-12-14T03:00:00+00:00" }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<PatientPage account={patientAccount} />);
+
+    const table = await screen.findByRole("table", { name: "Lịch khám của tôi" });
+    const row = within(table).getAllByRole("row")[1];
+    expect(row).toHaveTextContent("Đã phát thuốc");
+    await user.click(within(row).getByRole("button", { name: /^Xem đơn thuốc/ }));
+
+    const dialog = await screen.findByRole("dialog", { name: /^Đơn thuốc lần khám/ });
+    expect(await within(dialog).findByText("Paracetamol 500 mg")).toBeVisible();
+    expect(dialog).toHaveTextContent("Viêm họng cấp");
+    expect(dialog).toHaveTextContent("Uống 1 viên sau ăn · 5 ngày");
+    expect(dialog).toHaveTextContent("Tái khám sau 5 ngày");
+    expect(mockedPrescriptions.fetchMyPrescription).toHaveBeenCalledWith("v-1");
+    await user.click(within(dialog).getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

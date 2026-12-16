@@ -10,6 +10,7 @@ from app.models.clinic import (
     Specialty,
 )
 from app.models.pharmacy import Medicine, StockMovement, StockMovementKind
+from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
 
 __all__ = [
     "DEFAULT_DOCTOR_ID",
@@ -24,6 +25,9 @@ __all__ = [
     "Gender",
     "Medicine",
     "Patient",
+    "Prescription",
+    "PrescriptionItem",
+    "PrescriptionStatus",
     "Room",
     "Specialty",
     "StockMovement",

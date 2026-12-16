@@ -1,4 +1,4 @@
-import type { Account, Doctor, StaffVisit, Visit } from "../types";
+import type { Account, Doctor, Prescription, StaffVisit, Visit } from "../types";
 
 export const patientAccount: Account = {
   id: "u-patient",
@@ -69,6 +69,7 @@ export const bookedVisit: Visit = {
   cancelled_at: null,
   cancelled_by: null,
   cancel_reason: null,
+  prescription_status: null,
   cancellable_until: "2026-12-14T07:20:00+07:00",
 };
 
@@ -92,6 +93,36 @@ export function staffVisit(overrides: Partial<StaffVisit> = {}): StaffVisit {
     cancelled_at: null,
     cancelled_by: null,
     cancel_reason: null,
+    prescription_status: null,
+    ...overrides,
+  };
+}
+
+export function prescription(overrides: Partial<Prescription> = {}): Prescription {
+  return {
+    id: "p-1",
+    visit_id: "v-1",
+    status: "pending",
+    diagnosis: "Viêm họng cấp",
+    advice: "Tái khám sau 5 ngày",
+    doctor: bookedVisit.doctor,
+    items: [
+      {
+        medicine_id: "m-1",
+        name: "Paracetamol",
+        strength: "500 mg",
+        unit: "viên",
+        unit_price: 1500,
+        quantity: 10,
+        usage: "Uống 1 viên sau ăn",
+        days: 5,
+        amount: 15000,
+      },
+    ],
+    total: 15000,
+    created_at: "2026-12-14T02:40:00+00:00",
+    updated_at: "2026-12-14T02:40:00+00:00",
+    dispensed_at: null,
     ...overrides,
   };
 }

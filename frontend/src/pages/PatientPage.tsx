@@ -11,6 +11,7 @@ import {
 import { ConflictError, describeError, type ErrorDescription } from "../api/client";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MyPrescriptionDialog } from "../components/MyPrescriptionDialog";
 import {
   CalendarCheckIcon,
   ChevronLeftIcon,
@@ -23,7 +24,7 @@ import {
 import { PageFrame } from "../components/PageFrame";
 import { SlotList } from "../components/SlotList";
 import { StatusBadge } from "../components/StatusBadge";
-import { doctorLabel } from "../labels";
+import { doctorLabel, PRESCRIPTION_STATUS_LABELS } from "../labels";
 import { formatDate, formatDateTime, formatTime, todayInBookingZone } from "../time";
 import type { Account, Doctor, Visit } from "../types";
 
@@ -39,6 +40,7 @@ export function PatientPage({ account }: { account: Account }): ReactNode {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Visit | null>(null);
+  const [prescriptionVisit, setPrescriptionVisit] = useState<Visit | null>(null);
   const [page, setPage] = useState(0);
 
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
@@ -311,6 +313,7 @@ export function PatientPage({ account }: { account: Account }): ReactNode {
                 clearFeedback();
                 setCancelTarget(visit);
               }}
+              onViewPrescription={setPrescriptionVisit}
               onRetry={() => {
                 void visitsQuery.refetch();
               }}
@@ -343,6 +346,14 @@ export function PatientPage({ account }: { account: Account }): ReactNode {
           setCancelTarget(null);
         }}
       />
+      {prescriptionVisit ? (
+        <MyPrescriptionDialog
+          visit={prescriptionVisit}
+          onClose={() => {
+            setPrescriptionVisit(null);
+          }}
+        />
+      ) : null}
     </PageFrame>
   );
 }
@@ -397,6 +408,7 @@ interface MyVisitsProps {
   page: number;
   onPageChange: (page: number) => void;
   onRequestCancel: (visit: Visit) => void;
+  onViewPrescription: (visit: Visit) => void;
   onRetry: () => void;
 }
 
@@ -408,6 +420,7 @@ function MyVisits({
   page,
   onPageChange,
   onRequestCancel,
+  onViewPrescription,
   onRetry,
 }: MyVisitsProps): ReactNode {
   if (isLoading) {
@@ -471,6 +484,11 @@ function MyVisits({
                 {visit.status === "cancelled" && visit.cancel_reason ? (
                   <span className="cell-meta">Lý do: {visit.cancel_reason}</span>
                 ) : null}
+                {visit.prescription_status ? (
+                  <span className="cell-meta">
+                    {PRESCRIPTION_STATUS_LABELS[visit.prescription_status]}
+                  </span>
+                ) : null}
               </td>
               <td className="table__actions">
                 {visit.cancellable_until ? (
@@ -489,6 +507,18 @@ function MyVisits({
                       Huỷ được đến {formatDateTime(visit.cancellable_until)}
                     </span>
                   </div>
+                ) : null}
+                {visit.prescription_status ? (
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    aria-label={`Xem đơn thuốc lần khám ${formatDateTime(visit.starts_at)}`}
+                    onClick={() => {
+                      onViewPrescription(visit);
+                    }}
+                  >
+                    Xem đơn thuốc
+                  </button>
                 ) : null}
                 {visit.status === "booked" && !visit.cancellable_until ? (
                   // Say why there is no button: the patient would otherwise look for it.

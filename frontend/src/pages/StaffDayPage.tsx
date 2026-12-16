@@ -5,6 +5,7 @@ import type { VisitStep } from "../api/clinic";
 import { describeError, type ErrorDescription } from "../api/client";
 import { ErrorBanner, StatusBanner } from "../components/Banners";
 import { DayVisits } from "../components/DayVisits";
+import { PrescriptionDialog } from "../components/PrescriptionDialog";
 import { ClipboardListIcon, RefreshIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
 import { VisitDayStrip } from "../components/VisitDayStrip";
@@ -28,6 +29,7 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
   const [doctorId, setDoctorId] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
+  const [prescribing, setPrescribing] = useState<StaffVisit | null>(null);
 
   const today = todayInBookingZone();
   const visitsQuery = useQuery({
@@ -155,12 +157,34 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
               setError(null);
               stepMutation.mutate({ visit, step });
             }}
+            onPrescribe={(visit) => {
+              setNotice(null);
+              setError(null);
+              setPrescribing(visit);
+            }}
             onRetry={() => {
               void visitsQuery.refetch();
             }}
           />
         </section>
       </main>
+      {prescribing ? (
+        <PrescriptionDialog
+          key={prescribing.id}
+          visit={prescribing}
+          onSaved={() => {
+            setNotice(`Đã lưu đơn thuốc cho ${prescribing.patient?.full_name ?? "bệnh nhân"}.`);
+            setPrescribing(null);
+            void queryClient.invalidateQueries({ queryKey: ["staff-visits"] });
+            void queryClient.invalidateQueries({
+              queryKey: ["visit-prescription", prescribing.id],
+            });
+          }}
+          onClose={() => {
+            setPrescribing(null);
+          }}
+        />
+      ) : null}
     </PageFrame>
   );
 }

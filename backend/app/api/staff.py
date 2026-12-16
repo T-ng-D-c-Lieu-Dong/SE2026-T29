@@ -19,6 +19,7 @@ from app.api.deps import (
     SessionDependency,
     StaffAccount,
     clinic_service,
+    prescription_service,
 )
 from app.api.visits import visit_doctor
 from app.models import User, UserRole
@@ -41,7 +42,9 @@ async def _own_doctor_id(session: AsyncSession, user: User) -> UUID | None:
     return doctor.id
 
 
-def staff_visit_read(visit: StaffVisit, role: str) -> StaffVisitRead:
+def staff_visit_read(
+    visit: StaffVisit, role: str, prescription_status: str | None = None
+) -> StaffVisitRead:
     appointment = visit.appointment
     patient = None
     if visit.patient is not None:
@@ -65,6 +68,7 @@ def staff_visit_read(visit: StaffVisit, role: str) -> StaffVisitRead:
         cancelled_at=appointment.cancelled_at,
         cancelled_by=appointment.cancelled_by,
         cancel_reason=appointment.cancel_reason,
+        prescription_status=prescription_status,
     )
 
 
@@ -78,7 +82,12 @@ async def list_day_visits(
     """The day's visits in time order. A doctor always gets only their own."""
     own = await _own_doctor_id(session, user)
     visits = await clinic_service(session).day_visits(day, own or doctor_id)
-    return [staff_visit_read(visit, user.role) for visit in visits]
+    statuses = await prescription_service(session).statuses(
+        [visit.appointment.id for visit in visits]
+    )
+    return [
+        staff_visit_read(visit, user.role, statuses.get(visit.appointment.id)) for visit in visits
+    ]
 
 
 @router.get("/appointments/days", response_model=list[VisitDayRead])

@@ -1,4 +1,4 @@
-"""Migrations 20261210_0004 to 20261216_0009 on a real PostgreSQL, run with Alembic like a
+"""Migrations 20261210_0004 to 20261216_0010 on a real PostgreSQL, run with Alembic like a
 deploy does.
 
 0004 must keep the release before it working (migration policy, E14): old rows land with the
@@ -6,8 +6,9 @@ default doctor, an insert without a doctor still works, and a double booking sti
 the index the old code maps to 409. 0005 adds the clinic's specialties once. 0006 marks removed
 doctors with a column the release before it never writes, and 0007 keeps why the clinic
 cancelled a visit the same way. 0008 turns the rooms doctors have as text into rooms and keeps
-the text. 0009 adds the pharmacy's tables, whose stock never goes below zero. Each test runs in
-a fresh database of its own next to the test database.
+the text. 0009 adds the pharmacy's tables, whose stock never goes below zero, and 0010 the
+prescriptions, one per visit. Each test runs in a fresh database of its own next to the test
+database.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-HEAD = "20261216_0009"
+HEAD = "20261216_0010"
 CLINIC_SPECIALTIES = {
     "noi-tong-quat": "Nội tổng quát",
     "tim-mach": "Tim mạch",
@@ -322,6 +323,12 @@ def test_the_pharmacy_migration_keeps_stock_from_going_below_zero(migration_data
 
     downgraded = alembic(migration_database, "downgrade", "20261216_0008")
     assert downgraded.returncode == 0, downgraded.stderr
+    tables = sql(
+        migration_database,
+        "SELECT count(*) FROM information_schema.tables "
+        "WHERE table_name IN ('prescriptions', 'prescription_items')",
+    )
+    assert tables[0][0] == 0
     tables = sql(
         migration_database,
         "SELECT count(*) FROM information_schema.tables "

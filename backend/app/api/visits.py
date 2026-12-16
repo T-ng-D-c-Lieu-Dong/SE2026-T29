@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.appointments import NOTIFICATION_STATUS, NotifierDependency, TelemetryDependency
-from app.api.deps import PatientAccount, SessionDependency
+from app.api.deps import PatientAccount, SessionDependency, prescription_service
 from app.config import get_settings
 from app.domain import AccessDeniedError, AppointmentNotFound
 from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty, User
@@ -56,7 +56,12 @@ def visit_doctor(doctor: Doctor, specialty: Specialty) -> VisitDoctor:
     )
 
 
-def visit_read(appointment: Appointment, doctor: Doctor, specialty: Specialty) -> VisitRead:
+def visit_read(
+    appointment: Appointment,
+    doctor: Doctor,
+    specialty: Specialty,
+    prescription_status: str | None = None,
+) -> VisitRead:
     settings = get_settings()
     deadline = cancellable_until(
         appointment.starts_at,
@@ -85,6 +90,7 @@ def visit_read(appointment: Appointment, doctor: Doctor, specialty: Specialty) -
         cancelled_by=appointment.cancelled_by,
         cancel_reason=appointment.cancel_reason,
         cancellable_until=deadline if cancellable else None,
+        prescription_status=prescription_status,
     )
 
 
@@ -138,9 +144,13 @@ async def list_visits(
     doctors = await ClinicRepository(session).doctors_by_id(
         {appointment.doctor_id for appointment in appointments}
     )
+    statuses = await prescription_service(session).statuses(
+        [appointment.id for appointment in appointments]
+    )
     return VisitList(
         items=[
-            visit_read(appointment, *doctors[appointment.doctor_id]) for appointment in appointments
+            visit_read(appointment, *doctors[appointment.doctor_id], statuses.get(appointment.id))
+            for appointment in appointments
         ],
         total=total,
         limit=limit,

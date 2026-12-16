@@ -57,6 +57,8 @@ class VisitRead(BaseModel):
     cancel_reason: str | None = None
     # Until when the patient may still cancel; None once that is no longer possible.
     cancellable_until: datetime | None = None
+    # The visit's prescription, waiting to be handed out or handed out; None without one.
+    prescription_status: Literal["pending", "dispensed"] | None = None
 
 
 class VisitCreated(VisitRead):
@@ -100,6 +102,7 @@ class StaffVisitRead(BaseModel):
     cancelled_at: datetime | None = None
     cancelled_by: Literal["patient", "clinic"] | None = None
     cancel_reason: str | None = None
+    prescription_status: Literal["pending", "dispensed"] | None = None
 
 
 class AdminVisitList(BaseModel):

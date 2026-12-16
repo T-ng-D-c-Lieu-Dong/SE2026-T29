@@ -11,6 +11,8 @@ interface FormDialogProps {
   cancelLabel?: string;
   /** "danger" for a submit that undoes something, such as cancelling a visit. */
   tone?: "primary" | "danger";
+  /** Wider, for a form with rows of fields such as a prescription. */
+  wide?: boolean;
   /** Why the last submit failed, shown above the buttons. */
   error?: { message: string; traceId?: string } | null;
   onSubmit: () => void;
@@ -28,6 +30,7 @@ export function FormDialog({
   isPending,
   cancelLabel = "Huỷ",
   tone = "primary",
+  wide = false,
   error,
   onSubmit,
   onCancel,
@@ -62,7 +65,7 @@ export function FormDialog({
       }}
     >
       <div
-        className="dialog dialog--form"
+        className={wide ? "dialog dialog--form dialog--wide" : "dialog dialog--form"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

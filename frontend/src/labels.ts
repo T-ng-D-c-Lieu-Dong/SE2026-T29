@@ -1,4 +1,4 @@
-import type { Gender, Role } from "./types";
+import type { Gender, PrescriptionStatus, Role } from "./types";
 
 export function doctorLabel(doctor: { title: string | null; full_name: string }): string {
   return doctor.title ? `${doctor.title} ${doctor.full_name}` : doctor.full_name;
@@ -49,4 +49,9 @@ export const ROLE_LABELS: Record<Role, string> = {
   receptionist: "Lễ tân",
   doctor: "Bác sĩ",
   admin: "Quản trị",
+};
+
+export const PRESCRIPTION_STATUS_LABELS: Record<PrescriptionStatus, string> = {
+  pending: "Chờ phát thuốc",
+  dispensed: "Đã phát thuốc",
 };
