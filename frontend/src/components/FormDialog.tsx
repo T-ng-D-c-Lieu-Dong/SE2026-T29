@@ -1,0 +1,87 @@
+import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
+import { ErrorBanner } from "./Banners";
+
+interface FormDialogProps {
+  open: boolean;
+  title: string;
+  submitLabel: string;
+  pendingLabel: string;
+  isPending: boolean;
+  /** Why the last submit failed, shown above the buttons. */
+  error?: { message: string; traceId?: string } | null;
+  onSubmit: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}
+
+/** A modal form, such as editing a doctor: fields, then Huỷ and the submit button. Escape and
+ * Huỷ close it, except while it is saving. */
+export function FormDialog({
+  open,
+  title,
+  submitLabel,
+  pendingLabel,
+  isPending,
+  error,
+  onSubmit,
+  onCancel,
+  children,
+}: FormDialogProps): ReactNode {
+  const titleId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      formRef.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    }
+  }, [open]);
+
+  if (!open) {
+    return null;
+  }
+
+  function cancel(): void {
+    if (!isPending) {
+      onCancel();
+    }
+  }
+
+  return (
+    <div
+      className="dialog-overlay"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          cancel();
+        }
+      }}
+    >
+      <div
+        className="dialog dialog--form"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <h2 id={titleId}>{title}</h2>
+        <form
+          ref={formRef}
+          className="stack-form dialog__form"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            onSubmit();
+          }}
+        >
+          {children}
+          {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
+          <div className="dialog__actions">
+            <button type="button" className="button button--ghost" onClick={cancel}>
+              Huỷ
+            </button>
+            <button type="submit" className="button button--primary" disabled={isPending}>
+              {isPending ? pendingLabel : submitLabel}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

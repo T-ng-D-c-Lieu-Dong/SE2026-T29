@@ -5,8 +5,9 @@ import * as clinic from "../api/clinic";
 import { ApiError } from "../api/client";
 import { cardiologist } from "../test/fixtures";
 import { renderWithClient } from "../test/render";
-import type { Account, Specialty } from "../types";
+import type { Account, Doctor, Specialty } from "../types";
 import { AdminPage } from "./AdminPage";
+import { sectionFromHash } from "./admin/sections";
 
 vi.mock("../api/clinic", () => ({
   fetchVersion: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock("../api/clinic", () => ({
   fetchStaff: vi.fn(),
   createDoctor: vi.fn(),
   removeDoctor: vi.fn(),
+  updateDoctor: vi.fn(),
 }));
 
 const mocked = vi.mocked(clinic);
@@ -47,6 +49,7 @@ async function panel(name: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.location.hash = "";
   mocked.fetchVersion.mockResolvedValue({ release: "v2.0.0", commit_sha: "abcdef1234567" });
   mocked.fetchAllDoctors.mockResolvedValue([cardiologist]);
   mocked.fetchAdminSpecialties.mockResolvedValue([heart, hiddenChildren]);
@@ -137,6 +140,105 @@ describe("AdminPage", () => {
       screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby")),
     ).toEqual(["doctor-create-heading", "doctors-heading"]);
     expect(screen.queryByText("Lễ tân")).toBeNull();
+  });
+});
+
+describe("AdminPage sidebar", () => {
+  it("lists the sections and opens doctors by default", async () => {
+    renderWithClient(<AdminPage account={admin} />);
+
+    const nav = screen.getByRole("navigation", { name: "Mục quản trị" });
+    const doctors = within(nav).getByRole("link", { name: "Bác sĩ" });
+    expect(doctors).toHaveAttribute("href", "#/bac-si");
+    expect(doctors).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("main", { name: "Bác sĩ" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thêm bác sĩ" })).toBeVisible();
+  });
+
+  it("reads the open section from the URL hash", () => {
+    expect(sectionFromHash("#/bac-si")).toBe("bac-si");
+    expect(sectionFromHash("")).toBe("bac-si");
+    expect(sectionFromHash("#/khong-co")).toBe("bac-si");
+  });
+});
+
+describe("AdminPage finding and editing a doctor", () => {
+  const children: Doctor = {
+    ...cardiologist,
+    id: "d-2",
+    full_name: "Lê Thu Hà",
+    title: "BS",
+    room: "P.205",
+    specialty: { id: "s-2", name: "Nhi khoa" },
+  };
+
+  it("finds doctors by name without Vietnamese marks, and by specialty", async () => {
+    mocked.fetchAllDoctors.mockResolvedValue([cardiologist, children]);
+    mocked.fetchAdminSpecialties.mockResolvedValue([heart, { ...hiddenChildren, is_active: true }]);
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await panel("Bác sĩ và lịch làm việc");
+    await roster.findByText(/Lê Thu Hà/);
+    await user.type(roster.getByRole("searchbox", { name: "Tìm bác sĩ" }), "thu ha");
+    expect(roster.getAllByRole("listitem")).toHaveLength(1);
+    expect(roster.getByText("1 trên 2 bác sĩ")).toBeVisible();
+    await user.clear(roster.getByRole("searchbox", { name: "Tìm bác sĩ" }));
+    await user.selectOptions(
+      roster.getByRole("combobox", { name: "Lọc theo chuyên khoa" }),
+      "Tim mạch",
+    );
+    expect(roster.getAllByRole("listitem")).toHaveLength(1);
+    expect(roster.getByText(/Nguyễn Văn An/)).toBeVisible();
+    await user.type(roster.getByRole("searchbox", { name: "Tìm bác sĩ" }), "không ai");
+    expect(roster.getByText("Không có bác sĩ nào khớp.")).toBeVisible();
+  });
+
+  it("saves only what changed", async () => {
+    mocked.updateDoctor.mockResolvedValue({ ...cardiologist, room: "P.301", slot_minutes: 30 });
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await panel("Bác sĩ và lịch làm việc");
+    await user.click(
+      await roster.findByRole("button", { name: "Sửa bác sĩ ThS.BS Nguyễn Văn An" }),
+    );
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Sửa bác sĩ ThS.BS Nguyễn Văn An" }),
+    );
+    expect(dialog.getByLabelText("Họ và tên")).toHaveValue("Nguyễn Văn An");
+    await user.clear(dialog.getByLabelText("Phòng khám"));
+    await user.type(dialog.getByLabelText("Phòng khám"), "P.301");
+    await user.clear(dialog.getByLabelText("Số phút mỗi lượt khám"));
+    await user.type(dialog.getByLabelText("Số phút mỗi lượt khám"), "30");
+    await user.click(dialog.getByRole("button", { name: "Lưu" }));
+
+    expect(await roster.findByRole("status")).toHaveTextContent(
+      "Đã cập nhật bác sĩ ThS.BS Nguyễn Văn An.",
+    );
+    expect(mocked.updateDoctor).toHaveBeenCalledWith("d-1", { room: "P.301", slot_minutes: 30 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocked.fetchAllDoctors).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the dialog open with the reason when saving fails", async () => {
+    mocked.updateDoctor.mockRejectedValue(
+      new ApiError("Request failed", { status: 422, detail: "invalid" }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<AdminPage account={admin} />);
+
+    const roster = await panel("Bác sĩ và lịch làm việc");
+    await user.click(
+      await roster.findByRole("button", { name: "Sửa bác sĩ ThS.BS Nguyễn Văn An" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Họ và tên"), " Văn");
+    await user.click(dialog.getByRole("button", { name: "Lưu" }));
+
+    expect(await dialog.findByRole("alert")).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

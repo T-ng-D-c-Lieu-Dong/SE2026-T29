@@ -4,6 +4,15 @@ export function doctorLabel(doctor: { title: string | null; full_name: string })
   return doctor.title ? `${doctor.title} ${doctor.full_name}` : doctor.full_name;
 }
 
+/** Lower case without Vietnamese marks, so a search for "hoa" finds "Hoà" and "Hòa". */
+export function searchKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
+}
+
 export const GENDER_LABELS: Record<Gender, string> = {
   female: "Nữ",
   male: "Nam",

@@ -11,11 +11,19 @@ interface PageFrameProps {
   title: string;
   subtitle: string;
   account?: Account;
+  /** A shorter header, for pages that are work rather than a welcome (administration). */
+  compact?: boolean;
   children: ReactNode;
 }
 
 /** Header with the clinic's name and the signed-in account, the page, and the version footer. */
-export function PageFrame({ title, subtitle, account, children }: PageFrameProps): ReactNode {
+export function PageFrame({
+  title,
+  subtitle,
+  account,
+  compact = false,
+  children,
+}: PageFrameProps): ReactNode {
   const signOut = useSignOut();
   const versionQuery = useQuery({
     queryKey: ["version"],
@@ -26,7 +34,7 @@ export function PageFrame({ title, subtitle, account, children }: PageFrameProps
 
   return (
     <div className="app">
-      <header className="hero">
+      <header className={compact ? "hero hero--compact" : "hero"}>
         <svg
           className="hero__pulse"
           viewBox="0 0 1200 120"
