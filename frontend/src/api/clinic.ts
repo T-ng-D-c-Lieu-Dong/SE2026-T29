@@ -10,6 +10,9 @@ import type {
   DoctorInput,
   DoctorRemoved,
   DoctorUpdate,
+  Room,
+  RoomInput,
+  RoomUpdate,
   Slot,
   Specialty,
   StaffMember,
@@ -177,6 +180,28 @@ export function lockPatient(id: string): Promise<AdminPatient> {
 
 export function unlockPatient(id: string): Promise<AdminPatient> {
   return post<AdminPatient>(`/api/admin/patients/${encodeURIComponent(id)}/unlock`);
+}
+
+/** Every room, closed ones too, by floor and code. */
+export function fetchRooms(): Promise<Room[]> {
+  return apiFetch<Room[]>("/api/admin/rooms");
+}
+
+export function createRoom(input: RoomInput): Promise<Room> {
+  return post<Room>("/api/admin/rooms", input);
+}
+
+/** Change a room, or close (is_active false) and reopen it. */
+export function updateRoom(id: string, changes: RoomUpdate): Promise<Room> {
+  return apiFetch<Room>(`/api/admin/rooms/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+/** Delete a room no doctor is in; one with doctors can only be closed. */
+export function deleteRoom(id: string): Promise<void> {
+  return apiFetch<void>(`/api/admin/rooms/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */

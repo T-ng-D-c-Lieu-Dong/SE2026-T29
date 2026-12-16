@@ -38,11 +38,17 @@ export async function addDoctor(admin: APIRequestContext, prefix: string): Promi
 }
 
 /** Signs the API context in as the administrator and hands its session to the page: one sign-in,
- * since an E2E run has a small budget of them (nginx.conf, auth_attempts). */
+ * since an E2E run has a small budget of them (nginx.conf, auth_attempts). The page is not
+ * opened yet: a test adds its data through the API first, then opens the page once. */
 export async function signInAsAdmin(page: Page, request: APIRequestContext): Promise<void> {
   const login = await request.post("/api/auth/login", { data: adminCredentials() });
   expect(login.ok(), await login.text()).toBeTruthy();
   await page.context().addCookies((await request.storageState()).cookies);
-  await page.goto("/");
+}
+
+/** Opens the administration page at one section, once: every load reads each list of that
+ * section, and two workers loading pages at once come near the API flood guard (nginx.conf). */
+export async function openAdmin(page: Page, section?: string): Promise<void> {
+  await page.goto(section ? `/#/${section}` : "/");
   await expect(page.getByTestId("account")).toContainText("Quản trị");
 }

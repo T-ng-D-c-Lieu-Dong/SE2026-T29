@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 export interface ClinicState {
   runId: string;
   specialty: { id: string; name: string };
+  room: { id: string; code: string };
   doctor: { id: string; label: string };
   doctorUser: { email: string; password: string };
 }

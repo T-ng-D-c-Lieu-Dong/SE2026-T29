@@ -178,10 +178,14 @@ async def test_an_administrator_manages_specialties_and_doctors(
     )
     assert replaced.json()["working_hours"] == [{"weekday": 5, "start": "08:00", "end": "12:00"}]
 
-    renamed = await admin.patch(f"/api/admin/doctors/{doctor_id}", json={"room": "P.301"})
+    room = await admin.post("/api/admin/rooms", json={"code": f"P.{uuid4().hex[:6]}"})
+    moved = await admin.patch(
+        f"/api/admin/doctors/{doctor_id}", json={"room_id": room.json()["id"]}
+    )
     nulled = await admin.patch(f"/api/admin/doctors/{doctor_id}", json={"full_name": None})
     retired = await admin.patch(f"/api/admin/doctors/{doctor_id}", json={"is_active": False})
-    assert renamed.json()["room"] == "P.301"
+    assert moved.json()["room"] == room.json()["code"]
+    assert moved.json()["room_id"] == room.json()["id"]
     assert nulled.status_code == 422
     assert retired.json()["is_active"] is False
     assert (await make_client().get(f"/api/doctors/{doctor_id}")).status_code == 404

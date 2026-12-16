@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addDoctor, signInAsAdmin } from "./admin";
+import { addDoctor, openAdmin, signInAsAdmin } from "./admin";
 import { dateInBookingZone, registerPatient, visitsTable } from "./helpers";
 
 test("quản trị huỷ hộ lịch khám có lý do, bệnh nhân thấy lý do; thêm và xoá ngày nghỉ", async ({
@@ -24,9 +24,7 @@ test("quản trị huỷ hộ lịch khám có lý do, bệnh nhân thấy lý d
     });
     expect(booked.ok(), await booked.text()).toBeTruthy();
 
-    // Only the hash changes, so reload for the doctor this test added through the API.
-    await page.goto("/#/lich-kham");
-    await page.reload();
+    await openAdmin(page, "lich-kham");
     const list = page.getByRole("region", { name: "Lịch khám" });
     await list.getByLabel("Bác sĩ").selectOption(doctor.id);
     await expect(list.getByRole("row")).toHaveCount(2);

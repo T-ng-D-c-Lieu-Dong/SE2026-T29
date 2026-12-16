@@ -39,7 +39,9 @@ export interface Doctor {
   id: string;
   full_name: string;
   title: string | null;
+  /** The room's code, as patients see it. */
   room: string | null;
+  room_id: string | null;
   slot_minutes: number;
   is_active: boolean;
   has_account: boolean;
@@ -223,7 +225,8 @@ export interface DoctorInput {
   specialty_id: string;
   full_name: string;
   title: string | null;
-  room: string | null;
+  /** One of the open rooms, or none yet. */
+  room_id: string | null;
   slot_minutes: number;
   account: { email: string; password: string };
 }
@@ -233,9 +236,31 @@ export interface DoctorUpdate {
   specialty_id?: string;
   full_name?: string;
   title?: string | null;
-  room?: string | null;
+  /** Another open room, or null for none. */
+  room_id?: string | null;
   slot_minutes?: number;
 }
+
+/** A room in the clinic; a closed one takes no new doctors. */
+export interface Room {
+  id: string;
+  code: string;
+  name: string | null;
+  floor: number | null;
+  specialty: { id: string; name: string } | null;
+  is_active: boolean;
+  /** Doctors who see patients in it. */
+  doctors: number;
+}
+
+export interface RoomInput {
+  code: string;
+  name: string | null;
+  floor: number | null;
+  specialty_id: string | null;
+}
+
+export type RoomUpdate = Partial<RoomInput> & { is_active?: boolean };
 
 export interface DoctorCreated extends Doctor {
   account_email: string;

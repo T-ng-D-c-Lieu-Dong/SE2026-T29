@@ -42,6 +42,31 @@ class Specialty(Base):
     )
 
 
+class Room(Base):
+    """A room in the clinic where a doctor sees patients. A closed room takes no new doctors;
+    one that has doctors is closed rather than deleted."""
+
+    __tablename__ = "rooms"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_rooms_code"),
+        CheckConstraint("floor BETWEEN -5 AND 200", name="ck_rooms_floor"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(100))
+    floor: Mapped[int | None] = mapped_column(SmallInteger)
+    specialty_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("specialties.id", name="fk_rooms_specialty_id")
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class Doctor(Base):
     __tablename__ = "doctors"
     __table_args__ = (
@@ -57,7 +82,12 @@ class Doctor(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     full_name: Mapped[str] = mapped_column(String(100), nullable=False)
     title: Mapped[str | None] = mapped_column(String(60))
+    # The room's code, kept in step with room_id: what patients and staff see, and what the
+    # release before rooms reads.
     room: Mapped[str | None] = mapped_column(String(60))
+    room_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("rooms.id", name="fk_doctors_room_id"), index=True
+    )
     slot_minutes: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=30, server_default=text("30")
     )

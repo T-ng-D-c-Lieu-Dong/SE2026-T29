@@ -5,6 +5,17 @@ export function doctorLabel(doctor: { title: string | null; full_name: string })
 }
 
 /** Lower case without Vietnamese marks, so a search for "hoa" finds "Hoà" and "Hòa". */
+/** A room as a choice: its code, then its name and floor when it has them. */
+export function roomLabel(room: {
+  code: string;
+  name: string | null;
+  floor: number | null;
+}): string {
+  return [room.code, room.name, room.floor === null ? null : `Tầng ${room.floor}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function searchKey(text: string): string {
   return text
     .normalize("NFD")

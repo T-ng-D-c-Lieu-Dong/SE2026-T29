@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInAsAdmin } from "./admin";
+import { openAdmin, signInAsAdmin } from "./admin";
 import { registerPatient, signIn } from "./helpers";
 
 test("quản trị tìm bệnh nhân, khoá tài khoản thì bệnh nhân bị đăng xuất, mở khoá thì vào lại được", async ({
@@ -13,9 +13,7 @@ test("quản trị tìm bệnh nhân, khoá tài khoản thì bệnh nhân bị 
     const patientPage = await patientContext.newPage();
     const patient = await registerPatient(patientPage, "E2E Bệnh nhân bị khoá");
 
-    // Only the hash changes, so reload for the patient who just signed up.
-    await page.goto("/#/benh-nhan");
-    await page.reload();
+    await openAdmin(page, "benh-nhan");
     const list = page.getByRole("region", { name: "Bệnh nhân" });
     await list.getByLabel("Tìm bệnh nhân").fill(patient.fullName);
     await expect(list.getByRole("row")).toHaveCount(2);

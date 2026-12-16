@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.api import (
     admin,
     admin_patients,
+    admin_rooms,
     appointments,
     auth,
     clinic,
@@ -108,6 +109,7 @@ def create_app() -> FastAPI:
     application.include_router(staff.router)
     application.include_router(admin.router)
     application.include_router(admin_patients.router)
+    application.include_router(admin_rooms.router)
     return application
 
 

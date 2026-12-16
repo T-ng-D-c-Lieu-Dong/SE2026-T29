@@ -24,6 +24,10 @@ from app.domain import (
     NoShowTooEarly,
     PatientNotFound,
     PatientTimeConflict,
+    RoomClosed,
+    RoomConflict,
+    RoomInUse,
+    RoomNotFound,
     SlotAlreadyBooked,
     SpecialtyDailyLimitReached,
     SpecialtyNotFound,
@@ -41,6 +45,7 @@ DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     SpecialtyNotFound: 404,
     TimeOffNotFound: 404,
     PatientNotFound: 404,
+    RoomNotFound: 404,
     InvalidCredentials: 401,
     AccessDeniedError: 403,
     SlotAlreadyBooked: 409,
@@ -54,6 +59,9 @@ DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     SpecialtyDailyLimitReached: 409,
     CatalogConflict: 409,
     EmailAlreadyRegistered: 409,
+    RoomConflict: 409,
+    RoomInUse: 409,
+    RoomClosed: 409,
     InjectedBookingFault: 500,
 }
 # Clients tell these 409s apart from a slot conflict, which has no code, by the code.
@@ -68,6 +76,9 @@ DOMAIN_ERROR_CODE: dict[type[Exception], str] = {
     SpecialtyDailyLimitReached: "specialty_daily_limit",
     CatalogConflict: "catalog_conflict",
     EmailAlreadyRegistered: "email_taken",
+    RoomConflict: "room_taken",
+    RoomInUse: "room_in_use",
+    RoomClosed: "room_closed",
 }
 # Losing PostgreSQL surfaces as an OSError (refused, DNS, timeout) before a connection exists,
 # OperationalError or InterfaceError once one drops, or a pool timeout. Other database errors,

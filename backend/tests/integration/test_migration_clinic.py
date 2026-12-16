@@ -1,11 +1,12 @@
-"""Migrations 20261210_0004 to 20261216_0007 on a real PostgreSQL, run with Alembic like a
+"""Migrations 20261210_0004 to 20261216_0008 on a real PostgreSQL, run with Alembic like a
 deploy does.
 
 0004 must keep the release before it working (migration policy, E14): old rows land with the
 default doctor, an insert without a doctor still works, and a double booking still violates
 the index the old code maps to 409. 0005 adds the clinic's specialties once. 0006 marks removed
 doctors with a column the release before it never writes, and 0007 keeps why the clinic
-cancelled a visit the same way. Each test runs in a fresh database
+cancelled a visit the same way. 0008 turns the rooms doctors have as text into rooms and keeps
+the text. Each test runs in a fresh database
 of its own next to the test database.
 """
 
@@ -31,7 +32,7 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-HEAD = "20261216_0007"
+HEAD = "20261216_0008"
 CLINIC_SPECIALTIES = {
     "noi-tong-quat": "Nội tổng quát",
     "tim-mach": "Tim mạch",
@@ -247,3 +248,54 @@ def test_the_cancel_reason_keeps_visits_as_they_were(migration_database) -> None
     assert alembic(migration_database, "upgrade", "head").returncode == 0
     names = sql(migration_database, "SELECT customer_name FROM appointments ORDER BY starts_at")
     assert [row["customer_name"] for row in names] == ["Trước", "Sau"]
+
+
+def test_the_rooms_migration_turns_room_text_into_rooms_once(migration_database) -> None:
+    assert alembic(migration_database, "upgrade", "20261216_0007").returncode == 0
+    for name, room in (
+        ("BS. Một", "P.101"),
+        ("BS. Hai", " P.101 "),
+        ("BS. Ba", "P.202"),
+        ("BS. Bốn", None),
+        ("BS. Năm", "  "),
+    ):
+        sql(
+            migration_database,
+            "INSERT INTO doctors (id, specialty_id, full_name, room) "
+            "SELECT gen_random_uuid(), id, $1, $2 FROM specialties WHERE code = 'da-lieu'",
+            name,
+            room,
+        )
+
+    upgraded = alembic(migration_database, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    rooms = sql(migration_database, "SELECT code, is_active FROM rooms ORDER BY code")
+    assert [(row["code"], row["is_active"]) for row in rooms] == [
+        ("P.101", True),
+        ("P.202", True),
+    ]
+    doctors = sql(
+        migration_database,
+        "SELECT doctors.full_name, doctors.room, rooms.code FROM doctors "
+        "LEFT JOIN rooms ON rooms.id = doctors.room_id WHERE doctors.full_name LIKE 'BS. %' "
+        "ORDER BY doctors.full_name",
+    )
+    assert [(row["full_name"], row["room"], row["code"]) for row in doctors] == [
+        ("BS. Ba", "P.202", "P.202"),
+        ("BS. Bốn", None, None),
+        ("BS. Hai", " P.101 ", "P.101"),
+        ("BS. Một", "P.101", "P.101"),
+        ("BS. Năm", "  ", None),
+    ]
+    # The release before it still adds doctors with room text only.
+    sql(
+        migration_database,
+        "INSERT INTO doctors (id, specialty_id, full_name, room) "
+        "SELECT gen_random_uuid(), id, 'BS. Sáu', 'P.303' FROM specialties WHERE code = 'da-lieu'",
+    )
+
+    downgraded = alembic(migration_database, "downgrade", "20261216_0007")
+    assert downgraded.returncode == 0, downgraded.stderr
+    assert alembic(migration_database, "upgrade", "head").returncode == 0
+    codes = sql(migration_database, "SELECT code FROM rooms ORDER BY code")
+    assert [row["code"] for row in codes] == ["P.101", "P.202", "P.303"]
