@@ -1,6 +1,7 @@
 """Administration: specialties, doctors with their accounts, working hours and time off.
 
-The only accounts made here are doctors', with the doctor. Administrators are made from a shell
+The only accounts made here are doctors', with the doctor, and removing a doctor deletes
+their account with them. Administrators are made from a shell
 (``python -m app.cli create-staff``), and no new reception accounts are made at all.
 """
 
@@ -18,6 +19,7 @@ from app.schemas.clinic import (
     DoctorCreate,
     DoctorCreated,
     DoctorRead,
+    DoctorRemoved,
     DoctorUpdate,
     SpecialtyCreate,
     SpecialtyRead,
@@ -104,6 +106,29 @@ async def update_doctor(
         doctor_id, payload.model_dump(exclude_unset=True)
     )
     return doctor_read(profile)
+
+
+@router.delete("/doctors/{doctor_id}", response_model=DoctorRemoved)
+async def remove_doctor(
+    doctor_id: UUID, _: AdminAccount, session: SessionDependency
+) -> DoctorRemoved:
+    """Take a doctor out of the clinic, and delete their account, in one transaction.
+
+    The doctor leaves every list at once, and their booked visits from now on are cancelled
+    for the clinic. One who had visits stays in the database for them, so patients still see
+    who saw them; one who never had a visit is deleted. A doctor already removed, and the
+    hidden doctor of the old booking API, are not found.
+    """
+    retired = await clinic_service(session).retire_doctor(doctor_id)
+    if retired.user_id is not None:
+        await account_service(session).delete_account(retired.user_id)
+    removed = DoctorRemoved(
+        id=retired.doctor.id,
+        full_name=retired.doctor.full_name,
+        cancelled_visits=len(retired.cancelled),
+    )
+    await session.commit()
+    return removed
 
 
 @router.put("/doctors/{doctor_id}/working-hours", response_model=DoctorRead)

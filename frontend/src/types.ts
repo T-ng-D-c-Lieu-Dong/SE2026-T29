@@ -160,3 +160,13 @@ export interface DoctorInput {
 export interface DoctorCreated extends Doctor {
   account_email: string;
 }
+
+/** What removing a doctor did: `deleted` with their account when they never had a visit,
+ * otherwise kept on record, no longer taking bookings, with their account disabled. */
+/** A doctor removed with their account: gone from every list. Their visits stay for the
+ * patients' history, and the booked ones from now on were cancelled for the clinic. */
+export interface DoctorRemoved {
+  id: string;
+  full_name: string;
+  cancelled_visits: number;
+}

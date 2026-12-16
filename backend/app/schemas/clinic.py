@@ -136,6 +136,15 @@ class DoctorCreated(DoctorRead):
     account_email: str
 
 
+class DoctorRemoved(BaseModel):
+    """A doctor removed with their account; ``cancelled_visits`` booked visits from now on
+    were cancelled for the clinic."""
+
+    id: UUID
+    full_name: str
+    cancelled_visits: int
+
+
 class DoctorUpdate(BaseModel):
     specialty_id: UUID | None = None
     full_name: Name | None = None

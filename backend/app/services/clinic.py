@@ -77,7 +77,7 @@ class TimeOffOutcome:
 
 @dataclass(frozen=True, slots=True)
 class DoctorRetirement:
-    """What retiring a doctor did: deleted them, or stopped their bookings."""
+    """What retiring a doctor did: deleted them, or removed them and kept their visits."""
 
     doctor: Doctor
     specialty: Specialty
@@ -253,8 +253,9 @@ class ClinicService:
         """Take a doctor out of the clinic, without committing.
 
         A doctor who never had a visit is deleted, hours and time off included. One who had
-        visits keeps them on record: they stop taking bookings and the clinic cancels their
-        booked visits from now on. Their account is the caller's to retire (``user_id``).
+        visits is kept for them, removed from every list (``removed_at``), and the clinic
+        cancels their booked visits from now on. Either way the doctor no longer points at
+        their account, which is the caller's to delete (``user_id``).
         """
         found = await self.clinic.get_doctor(doctor_id, for_update=True)
         if found is None:
@@ -276,6 +277,8 @@ class ClinicService:
             )
         now = self._now()
         doctor.is_active = False
+        doctor.removed_at = now
+        doctor.user_id = None
         cancelled = await self.appointments.cancel_booked_between(doctor.id, now, END_OF_TIME, now)
         await self.clinic.flush()
         return DoctorRetirement(

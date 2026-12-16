@@ -4,11 +4,11 @@ create-staff         Create an administrator account (--role admin is the only r
                      default). The password is read from BOOKING_NEW_USER_PASSWORD, or asked
                      for when that is not set. A doctor's account is made together with the
                      doctor, on the administration page; no reception accounts are made.
-remove-demo-doctors  Take out the demo doctors that the seed-demo command used to add. One who
-                     never had a visit is deleted, with their account. One who had visits keeps
-                     them on record but stops taking bookings: their booked visits are cancelled
-                     for the clinic and their account is disabled. Without --apply it only shows
-                     what it would do and changes nothing.
+remove-demo-doctors  Remove the demo doctors that the seed-demo command used to add, as the
+                     administration page removes a doctor: their account is deleted and their
+                     booked visits are cancelled for the clinic. One who had visits stays in the
+                     database for them, out of every list. Without --apply it only shows what it
+                     would do and changes nothing.
 """
 
 from __future__ import annotations
@@ -80,11 +80,11 @@ def _describe(retired: DoctorRetirement, account: User | None) -> str:
         line = f"delete: {who}, who never had a visit"
     else:
         line = (
-            f"stop bookings: {who}, who keeps {retired.visits} visits on record; "
+            f"remove: {who}, whose {retired.visits} visits stay on record; "
             f"{len(retired.cancelled)} booked visits cancelled for the clinic"
         )
     if account is not None:
-        line += f"; account {account.email} {'deleted' if retired.deleted else 'disabled'}"
+        line += f"; account {account.email} deleted"
     return line
 
 
@@ -100,13 +100,10 @@ async def remove_demo_doctors(*, apply: bool) -> int:
             identity = (specialty.code, doctor.full_name, doctor.title, doctor.room)
             if identity not in LEGACY_DEMO_DOCTORS:
                 continue
-            if not doctor.is_active and await appointments.count_for_doctor(doctor.id) > 0:
-                print(f"skip: {doctor.title} {doctor.full_name} already stopped taking bookings")
-                continue
             outcome = await service.retire_doctor(doctor.id)
             account = None
             if outcome.user_id is not None:
-                account = await accounts.retire_account(outcome.user_id, delete=outcome.deleted)
+                account = await accounts.delete_account(outcome.user_id)
             print(_describe(outcome, account))
             retired += 1
         if retired == 0:

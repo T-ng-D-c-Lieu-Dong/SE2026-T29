@@ -102,8 +102,8 @@ class AccountService:
         """
         return await self._new_user(email, password, full_name, UserRole.DOCTOR)
 
-    async def retire_account(self, user_id: UUID, *, delete: bool) -> User | None:
-        """Delete the account, or disable it, and end its sessions; the caller commits.
+    async def delete_account(self, user_id: UUID) -> User | None:
+        """Delete the account and its sessions; the caller commits.
 
         Returns the account as it was found, or None when there is none.
         """
@@ -111,11 +111,7 @@ class AccountService:
         if user is None:
             return None
         await self.accounts.delete_sessions_for_user(user.id)
-        if delete:
-            await self.accounts.delete_user(user)
-        else:
-            user.is_active = False
-            await self.accounts.flush()
+        await self.accounts.delete_user(user)
         return user
 
     async def authenticate(self, email: str, password: str) -> User:

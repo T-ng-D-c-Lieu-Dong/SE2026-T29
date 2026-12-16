@@ -1,10 +1,11 @@
-"""Migrations 20261210_0004 and 20261213_0005 on a real PostgreSQL, run with Alembic like a
+"""Migrations 20261210_0004 to 20261215_0006 on a real PostgreSQL, run with Alembic like a
 deploy does.
 
 0004 must keep the release before it working (migration policy, E14): old rows land with the
 default doctor, an insert without a doctor still works, and a double booking still violates
-the index the old code maps to 409. 0005 adds the clinic's specialties once. Each test runs in a
-fresh database of its own next to the test database.
+the index the old code maps to 409. 0005 adds the clinic's specialties once. 0006 marks removed
+doctors with a column the release before it never writes. Each test runs in a fresh database
+of its own next to the test database.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-HEAD = "20261213_0005"
+HEAD = "20261215_0006"
 CLINIC_SPECIALTIES = {
     "noi-tong-quat": "Nội tổng quát",
     "tim-mach": "Tim mạch",
@@ -191,3 +192,34 @@ def test_the_specialties_migration_adds_the_clinic_specialties_once(migration_da
     assert alembic(migration_database, "upgrade", "head").returncode == 0
     assert specialties() == expected
     assert sql(migration_database, "SELECT count(*) FROM specialties")[0][0] == len(expected)
+
+
+def test_the_removed_doctor_mark_keeps_doctors_as_they_were(migration_database) -> None:
+    assert alembic(migration_database, "upgrade", "20261213_0005").returncode == 0
+    # A doctor as the release before it adds one: it knows nothing of removed_at.
+    sql(
+        migration_database,
+        "INSERT INTO doctors (id, specialty_id, full_name) "
+        "SELECT gen_random_uuid(), id, 'BS. Trước' FROM specialties WHERE code = 'da-lieu'",
+    )
+
+    upgraded = alembic(migration_database, "upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    rows = sql(
+        migration_database,
+        "SELECT full_name, removed_at FROM doctors WHERE full_name = 'BS. Trước'",
+    )
+    assert [(row["full_name"], row["removed_at"]) for row in rows] == [("BS. Trước", None)]
+    # The release before it still adds doctors on the new schema.
+    sql(
+        migration_database,
+        "INSERT INTO doctors (id, specialty_id, full_name) "
+        "SELECT gen_random_uuid(), id, 'BS. Sau' FROM specialties WHERE code = 'da-lieu'",
+    )
+
+    # Down and up again, as a rollback and a redeploy would.
+    downgraded = alembic(migration_database, "downgrade", "20261213_0005")
+    assert downgraded.returncode == 0, downgraded.stderr
+    assert alembic(migration_database, "upgrade", "head").returncode == 0
+    names = sql(migration_database, "SELECT full_name FROM doctors WHERE removed_at IS NULL")
+    assert {"BS. Trước", "BS. Sau"} <= {row["full_name"] for row in names}

@@ -83,8 +83,5 @@ class AccountRepository:
         )
         return [(row[0], row[1]) for row in rows]
 
-    async def flush(self) -> None:
-        await self.session.flush()
-
     async def commit(self) -> None:
         await self.session.commit()
