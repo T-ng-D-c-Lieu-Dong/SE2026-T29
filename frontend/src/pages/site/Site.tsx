@@ -7,8 +7,8 @@ import { MyVisitsPage } from "./MyVisitsPage";
 import { sitePageFromHash } from "./routes";
 import { SignInPage } from "./SignInPage";
 
-/** The site for a visitor: the home page, and signing in. A patient page asks to sign in first,
- * then opens. */
+/** The site for a visitor: the home page, the free slots to book from, and signing in. A patient
+ * page asks to sign in first, then opens. */
 export function PublicSite(): ReactNode {
   const page = sitePageFromHash(useHash());
   switch (page) {
@@ -17,12 +17,7 @@ export function PublicSite(): ReactNode {
     case "sign-in":
       return <SignInPage page={page} />;
     case "booking":
-      return (
-        <SignInPage
-          page={page}
-          reason="Đăng nhập, hoặc tạo tài khoản nếu bạn chưa có, để đặt lịch khám."
-        />
-      );
+      return <BookingPage />;
     case "visits":
       return <SignInPage page={page} reason="Đăng nhập để xem lịch khám của bạn." />;
   }

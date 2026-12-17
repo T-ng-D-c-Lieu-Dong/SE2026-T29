@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -72,6 +73,23 @@ class DoctorProfile:
 class VisitSlot:
     starts_at: datetime
     ends_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DoctorDay:
+    """A doctor who works on a day: their room and the slots still free, which may be none."""
+
+    profile: DoctorProfile
+    room: Room | None
+    slots: list[VisitSlot]
+
+
+@dataclass(frozen=True, slots=True)
+class FreeDay:
+    """A day of the clinic's calendar and how many slots are still free on it."""
+
+    day: date
+    free_slots: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,31 +168,93 @@ class ClinicService:
 
     async def available_slots(self, doctor_id: UUID, day: date) -> list[VisitSlot]:
         profile = await self.doctor(doctor_id)
-        day_start, day_end = local_day_bounds(day)
+        schedules = await self._free_slots([profile], day, day)
+        return schedules.get((doctor_id, day), [])
+
+    async def availability(self, day: date, specialty_id: UUID | None = None) -> list[DoctorDay]:
+        """Who works on the day, in room order, with their free slots: a doctor fully booked is
+        there with none, one off that day or whose hours that day are over is not there."""
+        profiles = await self.doctors(specialty_id)
+        schedules = await self._free_slots(profiles, day, day)
+        working = [profile for profile in profiles if (profile.doctor.id, day) in schedules]
+        rooms = await self.clinic.rooms_by_id(
+            {profile.doctor.room_id for profile in working if profile.doctor.room_id is not None}
+        )
+        found = [
+            DoctorDay(
+                profile,
+                rooms.get(profile.doctor.room_id) if profile.doctor.room_id else None,
+                schedules[(profile.doctor.id, day)],
+            )
+            for profile in working
+        ]
+        # Doctors without a room last; otherwise by room, then by name.
+        return sorted(
+            found,
+            key=lambda entry: (
+                entry.profile.doctor.room is None,
+                (entry.profile.doctor.room or "").casefold(),
+                entry.profile.doctor.full_name.casefold(),
+            ),
+        )
+
+    async def availability_days(self, days: int, specialty_id: UUID | None = None) -> list[FreeDay]:
+        """How many slots are free on each of the next days, from today in the clinic's time."""
+        first = self._now().astimezone(BOOKING_TIMEZONE).date()
+        last = first + timedelta(days=days - 1)
+        profiles = await self.doctors(specialty_id)
+        schedules = await self._free_slots(profiles, first, last)
+        totals: Counter[date] = Counter()
+        for (_, day), slots in schedules.items():
+            totals[day] += len(slots)
+        return [
+            FreeDay(first + timedelta(days=offset), totals[first + timedelta(days=offset)])
+            for offset in range(days)
+        ]
+
+    async def _free_slots(
+        self, profiles: Sequence[DoctorProfile], first: date, last: date
+    ) -> dict[tuple[UUID, date], list[VisitSlot]]:
+        """Each doctor's free slots on each day from first to last, by (doctor, day), for the days
+        they still work: a slot is free when it starts in the booking window, outside the doctor's
+        time off, and no visit takes it. A doctor fully booked on a day has an empty list; one off
+        all day, or whose hours that day are over, has no entry. Three queries for any number of
+        doctors and days."""
+        range_start = local_day_bounds(first)[0]
+        range_end = local_day_bounds(last)[1]
         now = self._now()
         latest = now + timedelta(days=self.max_days_ahead)
-        if day_end <= now or day_start > latest:
-            return []
-        candidates = slot_starts(day, profile.hours, profile.doctor.slot_minutes)
-        if not candidates:
-            return []
+        if not profiles or range_end <= now or range_start > latest:
+            return {}
+        doctor_ids = [profile.doctor.id for profile in profiles]
+        busy = await self.appointments.occupied_between(doctor_ids, range_start, range_end)
+        time_off = await self.clinic.time_off_of_doctors(doctor_ids, range_start, range_end)
 
-        length = timedelta(minutes=profile.doctor.slot_minutes)
-        busy = await self.appointments.occupied_between(doctor_id, day_start, day_end)
-        time_off = [
-            (entry.starts_at, entry.ends_at)
-            for entry in await self.clinic.time_off_between(doctor_id, day_start, day_end)
-        ]
-        slots: list[VisitSlot] = []
-        for local_start in candidates:
-            start = local_start.astimezone(UTC)
-            end = start + length
-            if not now < start <= latest:
-                continue
-            if overlaps(start, end, busy) or overlaps(start, end, time_off):
-                continue
-            slots.append(VisitSlot(local_start, local_start + length))
-        return slots
+        schedules: dict[tuple[UUID, date], list[VisitSlot]] = {}
+        for profile in profiles:
+            doctor = profile.doctor
+            length = timedelta(minutes=doctor.slot_minutes)
+            doctor_busy = busy.get(doctor.id, [])
+            doctor_off = time_off.get(doctor.id, [])
+            day = first
+            while day <= last:
+                working: list[VisitSlot] = []
+                for local_start in slot_starts(day, profile.hours, doctor.slot_minutes):
+                    start = local_start.astimezone(UTC)
+                    if now < start <= latest and not overlaps(start, start + length, doctor_off):
+                        working.append(VisitSlot(local_start, local_start + length))
+                if working:
+                    schedules[(doctor.id, day)] = [
+                        slot
+                        for slot in working
+                        if not overlaps(
+                            slot.starts_at.astimezone(UTC),
+                            slot.ends_at.astimezone(UTC),
+                            doctor_busy,
+                        )
+                    ]
+                day += timedelta(days=1)
+        return schedules
 
     # Administration ----------------------------------------------------------------------------
 

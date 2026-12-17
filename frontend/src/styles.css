@@ -332,92 +332,80 @@ h2 {
   text-transform: uppercase;
 }
 
-/* ---------- Sign-in page: how booking goes ---------- */
+/* ---------- Home page: specialties ---------- */
 
-.booking-intro {
-  gap: 26px;
-}
-
-.steps {
+/* Each specialty with its doctors; the whole card opens booking on that specialty. */
+.specialty-cards {
   display: grid;
-  gap: 16px;
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.steps__item {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-/* The line that joins one step's number to the next. */
-.steps__item:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: 36px;
-  bottom: -14px;
-  left: 16px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--brand-100);
-}
-
-.steps__number {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--brand-500), var(--brand-700));
-  box-shadow: 0 4px 10px -4px rgba(15, 118, 110, 0.6);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.steps__title {
-  padding-top: 6px;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.steps__detail {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 13.5px;
-}
-
-.booking-intro__heading {
-  margin-bottom: 12px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.specialty-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.specialty-tile {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+.specialty-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-muted);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.specialty-card:hover {
+  border-color: var(--brand-400);
+  background: var(--brand-50);
+}
+
+.specialty-card:focus-within {
+  box-shadow: var(--ring);
+}
+
+.specialty-card__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.specialty-card__link:focus-visible {
+  outline: none;
+}
+
+/* The link covers the card, so a click anywhere on it opens the specialty. */
+.specialty-card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.specialty-card__doctors {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   color: var(--ink-soft);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.specialty-card__none {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.specialty-card--empty .specialty-card__link {
+  color: var(--ink-soft);
 }
 
 .specialty-tile__icon {
@@ -487,8 +475,50 @@ h2 {
 .hero__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 10px 22px;
   margin-top: 22px;
+}
+
+/* How booking goes, in one line beside the button. */
+.hero-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hero-steps__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* After each step, so a step that wraps starts its line with its number. */
+.hero-steps__item:not(:last-child)::after {
+  content: "→";
+  content: "→" / "";
+  margin-left: 2px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.hero-steps__number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
 a.button {
@@ -579,43 +609,6 @@ a.button {
   text-decoration: underline;
 }
 
-.info-card__note {
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.home__columns {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: clamp(16px, 2vw, 24px);
-  align-items: start;
-}
-
-.home .booking-intro .button {
-  justify-self: start;
-  align-self: flex-start;
-}
-
-.doctor-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.doctor-tile {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
-}
-
 .doctor-tile__avatar {
   display: grid;
   place-items: center;
@@ -628,14 +621,319 @@ a.button {
   font-size: 19px;
 }
 
-.doctor-tile__name {
+/* ---------- Booking: specialties, days, doctors and their free slots ---------- */
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--brand-400);
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+
+.filter-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.filter-chip[aria-current="true"],
+.filter-chip[aria-current="true"]:hover {
+  border-color: var(--brand-700);
+  background: var(--brand-700);
+  color: #ffffff;
+}
+
+.day-chip:disabled,
+.day-chip:disabled:hover {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  box-shadow: none;
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.doctor-days {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One row per doctor; the open one shows its slots under the row. */
+.doctor-day {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.doctor-day--open {
+  border-color: var(--brand-200);
+  box-shadow: var(--shadow-xs);
+}
+
+.doctor-day__heading {
+  margin: 0;
+  font: inherit;
+}
+
+.doctor-day__toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.doctor-day__toggle:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.doctor-day__toggle:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: -2px;
+}
+
+.doctor-day__toggle:disabled {
+  cursor: default;
+}
+
+.doctor-day__toggle:disabled .doctor-tile__avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.doctor-day__who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.doctor-day__name {
+  overflow: hidden;
   color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doctor-day__meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.doctor-day__facts {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.doctor-day__summary {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.doctor-day__summary strong {
+  color: var(--brand-800);
+}
+
+.doctor-day__toggle:disabled .doctor-day__summary {
+  color: var(--muted);
+}
+
+.doctor-day__chevron {
+  flex: none;
+  color: var(--muted);
+  font-size: 18px;
+  transition: transform 150ms ease;
+}
+
+.doctor-day__toggle[aria-expanded="true"] .doctor-day__chevron {
+  transform: rotate(180deg);
+}
+
+.doctor-day__panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.room-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-800);
+  font-size: 12.5px;
   font-weight: 700;
 }
 
-.doctor-tile__meta {
+.room-badge--none {
+  background: var(--surface-muted);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--muted);
+  font-weight: 600;
+}
+
+/* Buổi sáng / chiều / tối of a doctor's slots, one shown at a time. */
+.period-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.period-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
   font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.period-tab .slot-group__icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+.period-tab:hover {
+  border-color: var(--brand-400);
+}
+
+.period-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.period-tab[aria-pressed="true"] {
+  border-color: var(--brand-700);
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+
+.period-tab__count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.period-tab[aria-pressed="true"] .period-tab__count {
+  background: var(--brand-700);
+  color: #ffffff;
+}
+
+/* The booking page's days: one row that scrolls sideways, with arrows for the mouse. */
+.day-strip__scroller {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.day-strip--scroll .day-strip__list {
+  position: relative;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 3px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.day-strip--scroll .day-strip__list::-webkit-scrollbar {
+  display: none;
+}
+
+.day-strip--scroll .day-strip__list > li {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.day-strip__arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.day-strip__arrow:hover {
+  border-color: var(--brand-400);
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+
+/* The confirmation stays in view beside a long list of doctors. */
+.panel--sticky {
+  position: sticky;
+  top: 16px;
 }
 
 /* One narrow column, for a page that is a single form. */
@@ -743,32 +1041,6 @@ a.button {
 
 /* ---------- Slots ---------- */
 
-.slot-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.slot-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.slot-group + .slot-group {
-  padding-top: 18px;
-  border-top: 1px dashed var(--line);
-}
-
-.slot-group__header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .slot-group__icon {
   display: grid;
   place-items: center;
@@ -796,24 +1068,6 @@ a.button {
 .slot-group--evening .slot-group__icon {
   background: #f3edff;
   color: #6f45c9;
-}
-
-.slot-group__title {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.slot-group__count {
-  margin-left: auto;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .slot-grid {
@@ -1742,47 +1996,6 @@ a.button {
   flex-wrap: wrap;
 }
 
-.doctor-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.doctor-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.doctor-card:hover {
-  border-color: var(--brand-400);
-}
-
-.doctor-card[aria-pressed="true"] {
-  border-color: var(--brand-500);
-  background: var(--brand-50);
-  box-shadow: var(--ring);
-}
-
-.doctor-card__name {
-  font-weight: 700;
-}
-
-.doctor-card__meta,
 .slot-summary__meta {
   color: var(--muted);
   font-size: 12.5px;
@@ -2302,9 +2515,12 @@ a.button {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .home__columns,
   .info-cards {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel--sticky {
+    position: static;
   }
 
   /* The menu takes its own row under the clinic's name and the account. */
@@ -2328,6 +2544,31 @@ a.button {
 }
 
 @media (max-width: 560px) {
+  .specialty-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .day-strip__arrow {
+    display: none;
+  }
+
+  .doctor-day__toggle {
+    flex-wrap: wrap;
+  }
+
+  .doctor-day__who {
+    flex-basis: calc(100% - 92px);
+  }
+
+  .doctor-day__facts {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    order: 3;
+    width: 100%;
+    padding-left: 52px;
+  }
+
   body {
     font-size: 14px;
   }

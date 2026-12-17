@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import secrets
+from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -276,20 +278,26 @@ class AppointmentRepository:
         return set(rows)
 
     async def occupied_between(
-        self, doctor_id: UUID, start: datetime, end: datetime
-    ) -> list[tuple[datetime, datetime]]:
-        """The doctor's booked intervals that overlap [start, end)."""
+        self, doctor_ids: Collection[UUID], start: datetime, end: datetime
+    ) -> dict[UUID, list[tuple[datetime, datetime]]]:
+        """Each doctor's booked intervals that overlap [start, end); a doctor with none has no
+        entry. One query for all of them."""
+        if not doctor_ids:
+            return {}
         appointment_end = _appointment_end()
         rows = await self.session.execute(
-            select(Appointment.starts_at, appointment_end).where(
-                Appointment.doctor_id == doctor_id,
+            select(Appointment.doctor_id, Appointment.starts_at, appointment_end).where(
+                Appointment.doctor_id.in_(doctor_ids),
                 OCCUPYING,
                 Appointment.is_deleted.is_(False),
                 Appointment.starts_at < end,
                 appointment_end > start,
             )
         )
-        return [(row[0], row[1]) for row in rows]
+        found: defaultdict[UUID, list[tuple[datetime, datetime]]] = defaultdict(list)
+        for doctor_id, starts_at, ends_at in rows:
+            found[doctor_id].append((starts_at, ends_at))
+        return dict(found)
 
     async def doctor_busy(
         self,

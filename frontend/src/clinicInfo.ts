@@ -12,8 +12,6 @@ export const CLINIC_INFO = {
     { days: "Thứ 2 – Thứ 6", hours: "07:00 – 17:00" },
     { days: "Thứ 7, Chủ nhật", hours: "07:00 – 11:30" },
   ],
-  /** One line under the opening hours. */
-  hoursNote: "Giờ khám của từng bác sĩ xem ở trang Đặt lịch.",
 } as const;
 
 /** The hotline as a `tel:` link: digits only. */

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { doctorAccount, patientAccount } from "../../test/fixtures";
-import { hashAfterSignIn, siteHref, sitePageFromHash } from "./routes";
+import {
+  bookingHref,
+  bookingSpecialty,
+  hashAfterSignIn,
+  siteHref,
+  sitePageFromHash,
+} from "./routes";
 
 describe("site routes", () => {
   it.each([
     ["", "home"],
     ["#/", "home"],
     ["#/dat-lich", "booking"],
+    ["#/dat-lich/s-1", "booking"],
     ["#/lich-cua-toi", "visits"],
     ["#/dang-nhap", "sign-in"],
     ["#/khong-co", "home"],
@@ -20,10 +27,17 @@ describe("site routes", () => {
     expect(siteHref("booking")).toBe("#/dat-lich");
   });
 
-  it("keeps a patient on the patient page they signed in for, else opens their visits", () => {
-    expect(hashAfterSignIn(patientAccount, "booking")).toBe("#/dat-lich");
+  it("reads and links the booking page's specialty", () => {
+    expect(bookingHref()).toBe("#/dat-lich");
+    expect(bookingHref("s-1")).toBe("#/dat-lich/s-1");
+    expect(bookingSpecialty("#/dat-lich/s-1")).toBe("s-1");
+    expect(bookingSpecialty("#/dat-lich")).toBe("");
+  });
+
+  it("sends a patient back to a held slot, else to the patient page or their visits", () => {
+    expect(hashAfterSignIn(patientAccount, "sign-in", "#/dat-lich/s-1")).toBe("#/dat-lich/s-1");
     expect(hashAfterSignIn(patientAccount, "visits")).toBe("#/lich-cua-toi");
     expect(hashAfterSignIn(patientAccount, "sign-in")).toBe("#/lich-cua-toi");
-    expect(hashAfterSignIn(doctorAccount, "booking")).toBe("#/");
+    expect(hashAfterSignIn(doctorAccount, "sign-in", "#/dat-lich")).toBe("#/");
   });
 });

@@ -6,6 +6,7 @@ import { UnauthorizedError } from "./api/client";
 import * as clinic from "./api/clinic";
 import { Shell } from "./App";
 import { CLINIC_INFO } from "./clinicInfo";
+import { addDays, todayInBookingZone } from "./time";
 import { doctorAccount, patientAccount, receptionAccount } from "./test/fixtures";
 import { renderWithClient } from "./test/render";
 
@@ -19,7 +20,8 @@ vi.mock("./api/clinic", () => ({
   fetchVersion: vi.fn(),
   fetchSpecialties: vi.fn(),
   fetchDoctors: vi.fn(),
-  fetchDoctorSlots: vi.fn(),
+  fetchAvailability: vi.fn(),
+  fetchAvailabilityDays: vi.fn(),
   listVisits: vi.fn(),
   bookVisit: vi.fn(),
   cancelVisit: vi.fn(),
@@ -91,20 +93,40 @@ describe("Shell", () => {
     );
   });
 
-  it("asks a visitor to sign in before booking, then opens the booking page", async () => {
+  it("lets a visitor choose a slot, sign in, and come back to it chosen", async () => {
     window.location.hash = "#/dat-lich";
+    const tomorrow = addDays(todayInBookingZone(), 1);
     mockedAuth.fetchMe.mockResolvedValue(null);
     mockedAuth.login.mockResolvedValue(patientAccount);
+    mockedClinic.fetchAvailabilityDays.mockResolvedValue([{ date: tomorrow, free_slots: 1 }]);
+    mockedClinic.fetchAvailability.mockResolvedValue([
+      {
+        doctor: {
+          id: "d-1",
+          full_name: "Nguyễn Văn An",
+          title: "BS",
+          specialty_id: "s-1",
+          specialty_name: "Tim mạch",
+          slot_minutes: 20,
+        },
+        room: null,
+        slots: [{ starts_at: `${tomorrow}T09:20:00+07:00` }],
+      },
+    ]);
     const user = userEvent.setup();
     renderWithClient(<Shell />);
 
-    expect(await screen.findByText(/để đặt lịch khám/)).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "09:20" }));
+    await user.click(screen.getByRole("button", { name: "Đăng nhập để đặt lịch" }));
+    expect(await screen.findByText(/để đặt giờ khám đã chọn: 09:20/)).toBeVisible();
     await user.type(screen.getByLabelText("Email"), "lan@example.test");
     await user.type(screen.getByLabelText("Mật khẩu"), "correct-horse-1");
     await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Đặt lịch khám" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Đặt lịch khám" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "09:20" })).toHaveAttribute("aria-pressed", "true");
     expect(window.location.hash).toBe("#/dat-lich");
+    expect(screen.getByTestId("account")).toHaveTextContent("Trần Thị Lan");
   });
 
   it("sends staff who sign in on the site to their own page", async () => {

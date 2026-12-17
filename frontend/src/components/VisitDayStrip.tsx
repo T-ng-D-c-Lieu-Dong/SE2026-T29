@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { WEEKDAY_LABELS } from "../labels";
-import { addDays, weekdayOf } from "../time";
+import { dayLabel } from "../labels";
 import type { VisitDay } from "../types";
 
 /** How many days show before "Xem thêm". */
@@ -69,17 +68,4 @@ export function VisitDayStrip({ days, today, selected, onSelect }: VisitDayStrip
       )}
     </div>
   );
-}
-
-/** "Hôm nay", "Ngày mai", or the weekday and date, with the year only when it is not this one. */
-function dayLabel(date: string, today: string): string {
-  if (date === today) {
-    return "Hôm nay";
-  }
-  if (date === addDays(today, 1)) {
-    return "Ngày mai";
-  }
-  const [year, month, day] = date.split("-");
-  const sameYear = year === today.slice(0, 4);
-  return `${WEEKDAY_LABELS[weekdayOf(date)]} ${day}/${month}${sameYear ? "" : `/${year}`}`;
 }

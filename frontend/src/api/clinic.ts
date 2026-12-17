@@ -7,13 +7,14 @@ import type {
   BookVisitInput,
   Doctor,
   DoctorCreated,
+  DoctorDay,
   DoctorInput,
   DoctorRemoved,
   DoctorUpdate,
+  FreeDay,
   Room,
   RoomInput,
   RoomUpdate,
-  Slot,
   Specialty,
   StaffMember,
   StaffVisit,
@@ -47,10 +48,16 @@ export function fetchDoctors(specialtyId?: string): Promise<Doctor[]> {
   return apiFetch<Doctor[]>(`/api/doctors${filter}`);
 }
 
-export function fetchDoctorSlots(doctorId: string, date: string): Promise<Slot[]> {
-  return apiFetch<Slot[]>(
-    `/api/doctors/${encodeURIComponent(doctorId)}/slots?date=${encodeURIComponent(date)}`,
-  );
+/** How many slots are free on each of the next days, from today in the clinic's time. */
+export function fetchAvailabilityDays(specialtyId?: string, days = 14): Promise<FreeDay[]> {
+  const filter = specialtyId ? `&specialty_id=${encodeURIComponent(specialtyId)}` : "";
+  return apiFetch<FreeDay[]>(`/api/availability/days?days=${days}${filter}`);
+}
+
+/** The doctors who work on a day, by room, with their free slots. */
+export function fetchAvailability(date: string, specialtyId?: string): Promise<DoctorDay[]> {
+  const filter = specialtyId ? `&specialty_id=${encodeURIComponent(specialtyId)}` : "";
+  return apiFetch<DoctorDay[]>(`/api/availability?date=${encodeURIComponent(date)}${filter}`);
 }
 
 // A patient's own visits.

@@ -13,10 +13,22 @@ const PAGE_HASHES: Record<SitePage, string> = {
 };
 
 /** Pages only a signed-in patient sees; a visitor who opens one is asked to sign in first. */
-export const PATIENT_PAGES: readonly SitePage[] = ["booking", "visits"];
+export const PATIENT_PAGES: readonly SitePage[] = ["visits"];
 
 export function siteHref(page: SitePage): string {
   return `#/${PAGE_HASHES[page]}`;
+}
+
+/** The booking page, showing one specialty (`#/dat-lich/<id>`) or all of them. */
+export function bookingHref(specialtyId?: string): string {
+  const base = siteHref("booking");
+  return specialtyId ? `${base}/${encodeURIComponent(specialtyId)}` : base;
+}
+
+/** The specialty the booking page's hash shows; empty for all of them. */
+export function bookingSpecialty(hash: string): string {
+  const [, specialtyId = ""] = hashParts(hash);
+  return specialtyId;
 }
 
 /** The page a URL hash names; the home page for any hash that names none. */
@@ -26,11 +38,19 @@ export function sitePageFromHash(hash: string): SitePage {
   return entry ? (entry[0] as SitePage) : "home";
 }
 
-/** Where to go once signed in on a page: a patient stays on a patient page they were sent to sign
- * in from, and otherwise goes to their visits; staff go to their own page, which has no hash. */
-export function hashAfterSignIn(account: Account, page: SitePage): string {
+/** Where to go once signed in on a page: a patient goes back to the slot they chose before
+ * signing in, or stays on the patient page they were sent to sign in from, or else goes to their
+ * visits; staff go to their own page, which has no hash. */
+export function hashAfterSignIn(
+  account: Account,
+  page: SitePage,
+  heldHash: string | null = null,
+): string {
   if (account.role !== "patient") {
     return "#/";
+  }
+  if (heldHash !== null) {
+    return heldHash;
   }
   return siteHref(PATIENT_PAGES.includes(page) ? page : "visits");
 }
