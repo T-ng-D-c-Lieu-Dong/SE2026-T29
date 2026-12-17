@@ -996,6 +996,15 @@ a.button {
   box-shadow: var(--ring);
 }
 
+/* Shown but not editable, such as the sign-in email on the profile page. */
+.field input:read-only,
+.field input:read-only:hover {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  color: var(--muted);
+  cursor: default;
+}
+
 .field--inline input,
 .field--inline select {
   min-height: 42px;

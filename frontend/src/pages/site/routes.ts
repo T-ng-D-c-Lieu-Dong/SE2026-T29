@@ -2,18 +2,19 @@ import { hashParts } from "../../hashRoute";
 import type { Account } from "../../types";
 
 /** The pages of the public site and of a signed-in patient. */
-export type SitePage = "home" | "booking" | "visits" | "sign-in";
+export type SitePage = "home" | "booking" | "visits" | "profile" | "sign-in";
 
 /** Each page's part of the URL after `#/`; the home page has none. */
 const PAGE_HASHES: Record<SitePage, string> = {
   home: "",
   booking: "dat-lich",
   visits: "lich-cua-toi",
+  profile: "ho-so",
   "sign-in": "dang-nhap",
 };
 
 /** Pages only a signed-in patient sees; a visitor who opens one is asked to sign in first. */
-export const PATIENT_PAGES: readonly SitePage[] = ["visits"];
+export const PATIENT_PAGES: readonly SitePage[] = ["visits", "profile"];
 
 export function siteHref(page: SitePage): string {
   return `#/${PAGE_HASHES[page]}`;

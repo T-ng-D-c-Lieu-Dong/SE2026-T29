@@ -35,6 +35,7 @@ from app.domain.errors import (
     SpecialtyNotFound,
     StockShort,
     TimeOffNotFound,
+    WrongPassword,
 )
 
 __all__ = [
@@ -74,4 +75,5 @@ __all__ = [
     "SpecialtyDailyLimitReached",
     "SpecialtyNotFound",
     "TimeOffNotFound",
+    "WrongPassword",
 ]

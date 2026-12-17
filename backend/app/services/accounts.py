@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
-from app.domain import EmailAlreadyRegistered, InvalidCredentials, PatientNotFound
+from app.domain import EmailAlreadyRegistered, InvalidCredentials, PatientNotFound, WrongPassword
 from app.models import STAFF_ROLES, Patient, User, UserRole, UserSession
 from app.repositories import AccountRepository, ClinicRepository
 from app.security import (
@@ -18,6 +18,8 @@ from app.security import (
 )
 
 DEFAULT_SESSION_TTL = timedelta(hours=12)
+# What a patient may change about themselves; the sign-in email is not among them.
+PROFILE_FIELDS = ("full_name", "phone", "date_of_birth", "gender")
 
 
 def utc_now() -> datetime:
@@ -124,6 +126,33 @@ class AccountService:
         user.is_active = active
         if not active:
             await self.accounts.delete_sessions_for_user(user.id)
+        await self.accounts.commit()
+
+    async def update_profile(self, user: User, changes: Mapping[str, object]) -> None:
+        """Change a patient's own details and commit.
+
+        The account's name follows the patient's, so the page header shows the new one. Visits
+        booked before keep the name they were booked under; later ones take the new one.
+        """
+        patient = await self.accounts.get_patient_for_user(user.id)
+        if patient is None:
+            raise PatientNotFound("Patient was not found")
+        for field in PROFILE_FIELDS:
+            if field in changes:
+                setattr(patient, field, changes[field])
+        if "full_name" in changes:
+            user.full_name = patient.full_name
+        await self.accounts.commit()
+
+    async def change_password(
+        self, user: User, session_token: str, current_password: str, new_password: str
+    ) -> None:
+        """Set a new password and commit. Every other session of the account ends; this one,
+        the browser that changed it, stays signed in."""
+        if not await asyncio.to_thread(verify_password, user.password_hash, current_password):
+            raise WrongPassword("The current password is incorrect")
+        user.password_hash = await asyncio.to_thread(hash_password, new_password)
+        await self.accounts.delete_other_sessions(user.id, session_token_digest(session_token))
         await self.accounts.commit()
 
     async def authenticate(self, email: str, password: str) -> User:

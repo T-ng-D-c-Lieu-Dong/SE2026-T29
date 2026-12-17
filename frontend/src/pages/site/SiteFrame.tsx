@@ -31,7 +31,7 @@ export function SiteFrame({
     ["booking", "Đặt lịch"],
   ];
   if (account) {
-    links.push(["visits", "Lịch của tôi"]);
+    links.push(["visits", "Lịch của tôi"], ["profile", "Hồ sơ"]);
   }
   const nav: NavLink[] = links.map(([target, label]) => ({
     href: siteHref(target),

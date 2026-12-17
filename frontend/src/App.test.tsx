@@ -15,6 +15,8 @@ vi.mock("./api/auth", () => ({
   login: vi.fn(),
   register: vi.fn(),
   logout: vi.fn(),
+  updateProfile: vi.fn(),
+  changePassword: vi.fn(),
 }));
 vi.mock("./api/clinic", () => ({
   fetchVersion: vi.fn(),
@@ -127,6 +129,23 @@ describe("Shell", () => {
     expect(screen.getByRole("button", { name: "09:20" })).toHaveAttribute("aria-pressed", "true");
     expect(window.location.hash).toBe("#/dat-lich");
     expect(screen.getByTestId("account")).toHaveTextContent("Trần Thị Lan");
+  });
+
+  it("asks a visitor who opens the profile to sign in, then shows it", async () => {
+    window.location.hash = "#/ho-so";
+    mockedAuth.fetchMe.mockResolvedValue(null);
+    mockedAuth.login.mockResolvedValue(patientAccount);
+    const user = userEvent.setup();
+    renderWithClient(<Shell />);
+
+    expect(await screen.findByText("Đăng nhập để xem và sửa hồ sơ của bạn.")).toBeVisible();
+    await user.type(screen.getByLabelText("Email"), "lan@example.test");
+    await user.type(screen.getByLabelText("Mật khẩu"), "correct-horse-1");
+    await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Hồ sơ của tôi" })).toBeVisible();
+    expect(window.location.hash).toBe("#/ho-so");
+    expect(screen.getByLabelText("Họ và tên")).toHaveValue("Trần Thị Lan");
   });
 
   it("sends staff who sign in on the site to their own page", async () => {

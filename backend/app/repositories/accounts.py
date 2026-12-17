@@ -96,6 +96,13 @@ class AccountRepository:
     async def delete_sessions_for_user(self, user_id: UUID) -> None:
         await self.session.execute(delete(UserSession).where(UserSession.user_id == user_id))
 
+    async def delete_other_sessions(self, user_id: UUID, keep_token_hash: str) -> None:
+        await self.session.execute(
+            delete(UserSession).where(
+                UserSession.user_id == user_id, UserSession.token_hash != keep_token_hash
+            )
+        )
+
     async def list_staff(self) -> list[tuple[User, Doctor | None]]:
         rows = await self.session.execute(
             select(User, Doctor)

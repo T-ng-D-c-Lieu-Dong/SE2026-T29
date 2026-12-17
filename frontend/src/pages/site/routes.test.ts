@@ -15,6 +15,7 @@ describe("site routes", () => {
     ["#/dat-lich", "booking"],
     ["#/dat-lich/s-1", "booking"],
     ["#/lich-cua-toi", "visits"],
+    ["#/ho-so", "profile"],
     ["#/dang-nhap", "sign-in"],
     ["#/khong-co", "home"],
     ["#/bac-si", "home"],
@@ -37,6 +38,8 @@ describe("site routes", () => {
   it("sends a patient back to a held slot, else to the patient page or their visits", () => {
     expect(hashAfterSignIn(patientAccount, "sign-in", "#/dat-lich/s-1")).toBe("#/dat-lich/s-1");
     expect(hashAfterSignIn(patientAccount, "visits")).toBe("#/lich-cua-toi");
+    expect(hashAfterSignIn(patientAccount, "profile")).toBe("#/ho-so");
+    expect(hashAfterSignIn(patientAccount, "booking")).toBe("#/lich-cua-toi");
     expect(hashAfterSignIn(patientAccount, "sign-in")).toBe("#/lich-cua-toi");
     expect(hashAfterSignIn(doctorAccount, "sign-in", "#/dat-lich")).toBe("#/");
   });

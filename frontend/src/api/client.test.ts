@@ -75,6 +75,30 @@ describe("apiFetch", () => {
     );
   });
 
+  it("says a wrong current password in Vietnamese, as a 400 and not a sign-out", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(
+            { detail: "The current password is incorrect", code: "wrong_password" },
+            400,
+          ),
+        ),
+    );
+
+    const error = await apiFetch("/api/me/password", { method: "POST" }).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).not.toBeInstanceOf(UnauthorizedError);
+    expect((error as ApiError).status).toBe(400);
+    expect((error as ApiError).code).toBe("wrong_password");
+    expect((error as ApiError).message).toBe("Mật khẩu hiện tại không đúng.");
+  });
+
   it("names the medicines a prescription lacks from the 409 body", async () => {
     vi.stubGlobal(
       "fetch",

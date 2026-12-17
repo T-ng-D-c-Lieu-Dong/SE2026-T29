@@ -87,6 +87,11 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   prescription_dispensed: "Đơn thuốc đã phát nên không sửa hay phát lại được.",
 };
 
+// Other refusals the page explains in its own words, by their code.
+const ERROR_CODE_MESSAGES: Record<string, string> = {
+  wrong_password: "Mật khẩu hiện tại không đúng.",
+};
+
 export class NetworkError extends Error {
   constructor(message: string, cause?: unknown) {
     super(message);
@@ -271,7 +276,8 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
           ...(traceId === undefined ? {} : { traceId }),
         });
       }
-      throw new ApiError(detail ?? `Máy chủ trả về lỗi ${response.status}`, {
+      const known = code === undefined ? undefined : ERROR_CODE_MESSAGES[code];
+      throw new ApiError(known ?? detail ?? `Máy chủ trả về lỗi ${response.status}`, {
         status: response.status,
         ...(detail === undefined ? {} : { detail }),
         ...(code === undefined ? {} : { code }),

@@ -144,3 +144,7 @@ class InvalidCredentials(AccountError):
 
 class PatientNotFound(AccountError):
     """The patient does not exist."""
+
+
+class WrongPassword(AccountError):
+    """The current password given to change it is not the account's."""

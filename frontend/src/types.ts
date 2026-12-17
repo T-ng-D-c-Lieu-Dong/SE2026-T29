@@ -238,6 +238,16 @@ export interface RegisterInput extends LoginInput {
   gender: Gender;
 }
 
+/** A patient's own details to change; only the fields sent change. */
+export type ProfileInput = Partial<
+  Pick<RegisterInput, "full_name" | "phone" | "date_of_birth" | "gender">
+>;
+
+export interface PasswordChangeInput {
+  current_password: string;
+  new_password: string;
+}
+
 export interface BookVisitInput {
   doctor_id: string;
   starts_at: string;
