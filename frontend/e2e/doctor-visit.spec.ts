@@ -4,6 +4,7 @@ import {
   bookFirstSlot,
   dateInBookingZone,
   openDoctorDay,
+  openSitePage,
   registerPatient,
   signIn,
   visitsTable,
@@ -47,7 +48,7 @@ test("không cần lễ tân: bác sĩ ghi nhận bệnh nhân đến, thấy l�
     await row.getByRole("button", { name: /^Đã khám xong/ }).click();
     await expect(doctor.getByRole("status")).toContainText("Đã ghi nhận khám xong");
 
-    await patientPage.reload();
+    await openSitePage(patientPage, "Lịch của tôi");
     await expect(visitsTable(patientPage).getByRole("row").nth(1)).toContainText("Đã khám");
   } finally {
     await patientContext.close();

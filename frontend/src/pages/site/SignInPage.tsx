@@ -1,43 +1,47 @@
 import { useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { login, register } from "../api/auth";
-import { fetchSpecialties } from "../api/clinic";
-import { describeError } from "../api/client";
-import { ErrorBanner } from "../components/Banners";
-import { UserIcon } from "../components/Icons";
-import { PageFrame } from "../components/PageFrame";
-import { SpecialtyIcon } from "../components/SpecialtyIcon";
-import { useSignedIn } from "../session";
-import type { Gender } from "../types";
+import { useMutation } from "@tanstack/react-query";
+import { login, register } from "../../api/auth";
+import { describeError } from "../../api/client";
+import { ErrorBanner } from "../../components/Banners";
+import { UserIcon } from "../../components/Icons";
+import { goTo } from "../../hashRoute";
+import { useSignedIn } from "../../session";
+import type { Account, Gender } from "../../types";
+import { hashAfterSignIn, type SitePage } from "./routes";
+import { SiteFrame } from "./SiteFrame";
 
 type Mode = "login" | "register";
 
-const BOOKING_STEPS = [
-  {
-    title: "Chọn chuyên khoa và bác sĩ",
-    detail: "Xem phòng khám và thời gian mỗi lượt khám của từng bác sĩ.",
-  },
-  {
-    title: "Chọn ngày và giờ còn trống",
-    detail: "Chỉ hiện những giờ bác sĩ còn nhận, theo giờ Việt Nam.",
-  },
-  {
-    title: "Nhận mã lịch khám",
-    detail: "Đọc mã cho lễ tân khi đến. Không đến được thì huỷ lịch trên trang, càng sớm càng tốt.",
-  },
-];
+interface SignInPageProps {
+  /** The page the visitor opened: the sign-in page itself, or a patient page that needs it. */
+  page: SitePage;
+  /** Why this page asks to sign in, when the visitor opened another page. */
+  reason?: string;
+}
 
-export function AuthPage(): ReactNode {
+/** Signing in, or a new patient making an account. Once signed in, a patient goes on to the page
+ * they wanted (or their visits) and staff to their own page. */
+export function SignInPage({ page, reason }: SignInPageProps): ReactNode {
   const [mode, setMode] = useState<Mode>("login");
+  const signedIn = useSignedIn();
+
+  function onSignedIn(account: Account): void {
+    // The hash first: the next render, for the account, already reads the page to open.
+    goTo(hashAfterSignIn(account, page));
+    signedIn(account);
+  }
 
   return (
-    <PageFrame
-      title="Đặt lịch khám bệnh"
-      subtitle="Chọn chuyên khoa, bác sĩ và giờ khám phù hợp. Đặt xong nhận ngay mã lịch để đọc cho lễ tân khi đến khám."
+    <SiteFrame
+      page={page}
+      signingIn
+      title="Đăng nhập hoặc tạo tài khoản"
+      subtitle={
+        reason ??
+        "Bệnh nhân đăng nhập để đặt và xem lịch khám. Nhân viên dùng tài khoản do quản trị viên cấp."
+      }
     >
-      <main className="container layout layout--auth">
-        <BookingIntro />
-
+      <main className="container layout layout--single layout--narrow">
         <section className="panel auth-panel" aria-labelledby="auth-heading">
           <div className="panel__header">
             <div className="panel__title">
@@ -50,7 +54,7 @@ export function AuthPage(): ReactNode {
                 </h2>
                 <p className="panel__subtitle">
                   {mode === "login"
-                    ? "Bệnh nhân đăng nhập để đặt và xem lịch. Nhân viên dùng tài khoản do quản trị viên cấp."
+                    ? "Chưa có tài khoản? Chọn Đăng ký để tạo trong một phút."
                     : "Tạo tài khoản để đặt và theo dõi lịch khám của bạn."}
                 </p>
               </div>
@@ -82,63 +86,21 @@ export function AuthPage(): ReactNode {
             </button>
           </div>
 
-          {mode === "login" ? <LoginForm /> : <RegisterForm />}
+          {mode === "login" ? (
+            <LoginForm onSignedIn={onSignedIn} />
+          ) : (
+            <RegisterForm onSignedIn={onSignedIn} />
+          )}
         </section>
       </main>
-    </PageFrame>
+    </SiteFrame>
   );
 }
 
-/** How booking goes, and the specialties that take bookings; shown before signing in. */
-function BookingIntro(): ReactNode {
-  const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
-  const specialties = specialtiesQuery.data ?? [];
-
-  return (
-    <section className="panel booking-intro" aria-labelledby="steps-heading">
-      <div>
-        <h2 id="steps-heading">Đặt lịch khám trong 3 bước</h2>
-        <ol className="steps">
-          {BOOKING_STEPS.map((step, index) => (
-            <li key={step.title} className="steps__item">
-              <span className="steps__number" aria-hidden="true">
-                {index + 1}
-              </span>
-              <div>
-                <p className="steps__title">{step.title}</p>
-                <p className="steps__detail">{step.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {specialties.length > 0 ? (
-        <div>
-          <h3 id="specialties-heading" className="booking-intro__heading">
-            Chuyên khoa đang nhận lịch
-          </h3>
-          <ul className="specialty-grid" aria-labelledby="specialties-heading">
-            {specialties.map((specialty) => (
-              <li key={specialty.id} className="specialty-tile">
-                <span className="specialty-tile__icon" aria-hidden="true">
-                  <SpecialtyIcon code={specialty.code} />
-                </span>
-                <span>{specialty.name}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-function LoginForm(): ReactNode {
-  const signedIn = useSignedIn();
+function LoginForm({ onSignedIn }: { onSignedIn: (account: Account) => void }): ReactNode {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const mutation = useMutation({ mutationFn: login, onSuccess: signedIn });
+  const mutation = useMutation({ mutationFn: login, onSuccess: onSignedIn });
   const error = mutation.error ? describeError(mutation.error) : null;
 
   return (
@@ -183,15 +145,14 @@ function LoginForm(): ReactNode {
   );
 }
 
-function RegisterForm(): ReactNode {
-  const signedIn = useSignedIn();
+function RegisterForm({ onSignedIn }: { onSignedIn: (account: Account) => void }): ReactNode {
   const [fullName, setFullName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<Gender>("female");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const mutation = useMutation({ mutationFn: register, onSuccess: signedIn });
+  const mutation = useMutation({ mutationFn: register, onSuccess: onSignedIn });
   const error = mutation.error ? describeError(mutation.error) : null;
 
   return (

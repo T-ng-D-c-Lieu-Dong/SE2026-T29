@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { hashParts, useHash } from "../../hashRoute";
 import {
   CalendarCheckIcon,
   ClipboardListIcon,
@@ -72,12 +73,12 @@ export interface AdminRoute {
 
 /** The section a URL hash names and the path inside it; the first section for any other hash. */
 export function routeFromHash(hash: string): AdminRoute {
-  const [id = "", ...path] = hash.replace(/^#\/?/, "").split("/");
+  const [id = "", ...path] = hashParts(hash);
   const section = ADMIN_SECTIONS.find((entry) => entry.id === id);
   if (!section) {
     return { section: ADMIN_SECTIONS[0].id, path: [] };
   }
-  return { section: section.id, path: path.filter(Boolean).map(decodeURIComponent) };
+  return { section: section.id, path };
 }
 
 /** The section a URL hash names, or the first one for any other hash. */
@@ -85,20 +86,8 @@ export function sectionFromHash(hash: string): AdminSectionId {
   return routeFromHash(hash).section;
 }
 
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener("hashchange", onChange);
-  return () => {
-    window.removeEventListener("hashchange", onChange);
-  };
-}
-
 /** The open section and the page inside it, following the URL hash. Links set the hash;
  * nothing else needs to. */
 export function useAdminRoute(): AdminRoute {
-  const hash = useSyncExternalStore(
-    subscribe,
-    () => window.location.hash,
-    () => "",
-  );
-  return routeFromHash(hash);
+  return routeFromHash(useHash());
 }
