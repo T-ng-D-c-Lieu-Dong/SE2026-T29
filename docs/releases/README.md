@@ -26,3 +26,13 @@ Tag `v0.3.0` có trên remote nhưng chưa có manifest trong thư mục này. G
 trong file JSON, vì manifest phải đúng schema của `scripts/release_manifest.py` (unit test đọc
 `v0.1.0.json` và `v0.2.1.json`). Khi có release thật, thay manifest bằng artifact
 `release-manifest-<tag>` do workflow `release.yml` sinh ra.
+
+## Đồng bộ phát hành sau `v0.3.0` (Clinic, Auth & Rate Limit)
+
+- **Migration mới nhất:** `20261216_0010` (`20261216_0010_add_prescriptions.py`, kế tiếp sau
+  `20261210_0004_add_clinic_and_accounts.py`).
+- **Smoke test sau deploy:** `scripts/smoke_test.py` mặc định kiểm tra thêm `/api/specialties`,
+  `/api/doctors`, `/api/doctors/{id}/slots` và hỗ trợ `--patient-email` / `--patient-password`
+  để kiểm tra `/api/auth/login` → `/api/visits`.
+- **Đối soát toàn vẹn dữ liệu:** `scripts/booking_integrity.py` hỗ trợ `--patient-email` và
+  `--patient-password` để snapshot/verify cả lịch khám của bệnh nhân qua `/api/visits`.

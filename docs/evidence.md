@@ -34,15 +34,15 @@ JSON; E2E đạt **13 passed** ba lần liền nhau. Xem
 
 | Nhóm | Các đường dẫn chính | Liên hệ thiết kế |
 | --- | --- | --- |
-| Frontend | `frontend/src/pages/BookingPage.tsx`, `frontend/src/components/`, `frontend/src/api/appointments.ts` | UI và HTTP client trong module view |
-| Bootstrap/API | `backend/app/main.py`, `config.py`, `api/appointments.py`, `api/health.py`, `api/version.py`, `api/slots.py`, `schemas/appointment.py` — đã có | Hợp đồng API và wiring |
-| Business/data | `backend/app/services/booking.py`, `repositories/appointments.py`, `models/appointment.py`, `db.py`, `domain/errors.py` — đã có | Hướng API → service → repository → DB |
-| Migrations | `backend/alembic/versions/` — đã có bốn migration, `0001` đến `0004` | Transaction/schema, uniqueness của active booking |
+| Frontend | `frontend/src/pages/` (`HomePage`, `AuthPage`, `PatientPage`, `StaffDayPage`, `AdminPage`), `frontend/src/components/`, `frontend/src/api/`, `frontend/nginx.conf` | UI, phân quyền theo vai trò, Nginx rate-limit & security headers |
+| Bootstrap/API | `backend/app/main.py`, `config.py`, `api/` (`appointments.py`, `auth.py`, `clinic.py`, `visits.py`, `staff.py`, `admin.py`, `exports.py`, `health.py`, `version.py`, `slots.py`), `schemas/` — đã có | Hợp đồng API và wiring |
+| Business/data | `backend/app/services/` (`booking.py`, `accounts.py`, `clinic.py`, `scheduling.py`), `repositories/`, `models/`, `db.py`, `domain/errors.py` — đã có | Hướng API → service → repository → DB |
+| Migrations | `backend/alembic/versions/` — đã có mười migration, `0001` đến `0010` (`add_prescriptions`) | Transaction/schema, uniqueness, clinic, pharmacy & prescriptions |
 | Telemetry | `backend/app/telemetry/`, `deploy/compose.observability.yaml`, `deploy/observability/` — đã có code, stack, evidence local, lần chạy trên máy demo ngày 15/11 và diễn tập ngày 23/11; E11 còn phải đối chiếu lại | HTTP metrics, spans, log correlation và reliability drill |
-| Tests | `backend/tests/unit/`, `backend/tests/integration/`, `frontend/src/**/*.test.*`, `frontend/e2e/`, `loadtest/` — đã có; E15 đã nghiệm thu 10 phút | Kiểm chứng quy tắc và hệ thống |
-| Container/deploy | `backend/Dockerfile`, `deploy/compose.yaml`, `deploy/compose.production.yaml` — đã có | ADR-001 và runtime services |
-| CI/CD | `.github/workflows/ci.yml`, `release.yml`, `rollback.yml`, `scripts/deploy.sh`, `scripts/rollback.sh`, `scripts/deploy.py`, `scripts/rollback.py` — đã có | Gates, release manifest và recovery |
-| Tài liệu vận hành | `docs/runbooks/observability-alerts.md`, `docs/devops/observability-local.md`, `docs/releases/`, `docs/incidents/` — đã có, gồm báo cáo diễn tập ngày 23/11 | Quy trình drill, dữ liệu sự cố và định danh release |
+| Tests | `backend/tests/unit/`, `backend/tests/integration/`, `frontend/src/**/*.test.*`, `frontend/e2e/`, `loadtest/` (`booking.js`, `clinic.js`, `slots.js`, `tests/`) — đã có; E15 đã nghiệm thu 10 phút | Kiểm chứng quy tắc và hệ thống |
+| Container/deploy | `backend/Dockerfile`, `frontend/Dockerfile`, `deploy/compose.yaml`, `deploy/compose.production.yaml` — đã có | ADR-001 và runtime services |
+| CI/CD & SRE | `.github/workflows/` (`ci.yml`, `release.yml`, `rollback.yml`, `loadtest.yml`, `ecr-gitops.yml`), `scripts/` (`deploy.py`, `rollback.py`, `smoke_test.py`, `booking_integrity.py`, `preflight_check.py`, `slo_report.py`, `sre_cli.py`) — đã có | Gates, release manifest, kiểm chứng toàn vẹn và recovery |
+| Tài liệu vận hành | `docs/runbooks/` (`observability-alerts.md`, `disaster-recovery.md`, `pre-release-and-lock-recovery.md`, `slo-burn-rate-playbook.md`), `docs/devops/observability-local.md`, `docs/releases/`, `docs/incidents/` — đã có, gồm báo cáo diễn tập ngày 23/11 | Quy trình drill, dữ liệu sự cố và định danh release |
 
 Các đường dẫn backend viết ngắn ở cùng hàng được hiểu là nằm dưới `backend/app/`; workflow nằm dưới `.github/workflows/`. Repository thực tế có thể khác nếu team cập nhật module view và bảng đối chiếu cùng lúc.
 

@@ -7,6 +7,7 @@ across rollback and deployment drills.
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import json
 import os
 import sys
@@ -148,13 +149,113 @@ def fetch_bookings(
     return records
 
 
+def _parse_booking_records(items: list[Any]) -> list[BookingRecord]:
+    records: list[BookingRecord] = []
+    for item in items:
+        if isinstance(item, dict) and "id" in item:
+            doctor = item.get("doctor")
+            raw_doctor_id = doctor.get("id") if isinstance(doctor, dict) else item.get("doctor_id")
+            records.append(
+                BookingRecord(
+                    id=str(item["id"]),
+                    customer_name=str(item.get("customer_name", "")),
+                    starts_at=str(item.get("starts_at", "")),
+                    status=str(item.get("status", "")),
+                    doctor_id=str(raw_doctor_id) if raw_doctor_id is not None else None,
+                    booking_code=(
+                        str(item["booking_code"]) if item.get("booking_code") is not None else None
+                    ),
+                    is_deleted=(
+                        bool(item["is_deleted"]) if item.get("is_deleted") is not None else None
+                    ),
+                )
+            )
+    return records
+
+
+def fetch_visits(
+    base_url: str,
+    patient_email: str,
+    patient_password: str,
+    timeout: float = 10.0,
+    max_retries: int = 3,
+    retry_delay: float = 1.0,
+) -> list[BookingRecord]:
+    """Sign in as a patient and fetch all visits from /api/visits."""
+    root = base_url.rstrip("/")
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    login_req = urllib.request.Request(
+        f"{root}/api/auth/login",
+        data=json.dumps({"email": patient_email, "password": patient_password}).encode("utf-8"),
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "booking-integrity-check/1.0",
+        },
+        method="POST",
+    )
+    with opener.open(login_req, timeout=timeout) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"HTTP {resp.status} signing in to {root}/api/auth/login")
+
+    try:
+        visits_url = f"{root}/api/visits?limit=100"
+        visits_req = urllib.request.Request(
+            visits_url,
+            headers={"Accept": "application/json", "User-Agent": "booking-integrity-check/1.0"},
+        )
+        last_err: Exception | None = None
+        for attempt in range(max_retries):
+            try:
+                with opener.open(visits_req, timeout=timeout) as resp:
+                    if resp.status != 200:
+                        raise RuntimeError(f"HTTP {resp.status} querying {visits_url}")
+                    data = json.loads(resp.read().decode("utf-8"))
+                    break
+            except (urllib.error.URLError, TimeoutError, ConnectionResetError) as exc:
+                last_err = exc
+                if attempt < max_retries - 1:
+                    time.sleep(retry_delay)
+                else:
+                    raise RuntimeError(
+                        f"Failed to fetch visits from {visits_url} "
+                        f"after {max_retries} attempts: {exc}"
+                    ) from exc
+        else:
+            if last_err:
+                raise last_err
+            raise RuntimeError(f"Failed querying {visits_url}")
+
+        items = data.get("items", data) if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            raise ValueError("Invalid visits response format")
+        return _parse_booking_records(items)
+    finally:
+        try:
+            logout_req = urllib.request.Request(
+                f"{root}/api/auth/logout",
+                headers={"User-Agent": "booking-integrity-check/1.0"},
+                method="POST",
+            )
+            opener.open(logout_req, timeout=timeout).close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def create_snapshot(
     base_url: str,
     now: datetime | None = None,
     caller_id: str | None = None,
+    patient_email: str | None = None,
+    patient_password: str | None = None,
 ) -> IntegritySnapshot:
-    records = (
-        fetch_bookings(base_url, caller_id=caller_id) if caller_id else fetch_bookings(base_url)
+    records = _collect_records(
+        base_url,
+        caller_id=caller_id,
+        patient_email=patient_email,
+        patient_password=patient_password,
     )
     ts = (now or datetime.now(UTC)).isoformat()
     mapping = {r.id: asdict(r) for r in records}
@@ -164,6 +265,25 @@ def create_snapshot(
         count=len(mapping),
         bookings=mapping,
     )
+
+
+def _collect_records(
+    base_url: str,
+    caller_id: str | None = None,
+    patient_email: str | None = None,
+    patient_password: str | None = None,
+) -> list[BookingRecord]:
+    by_id: dict[str, BookingRecord] = {}
+    if caller_id or not (patient_email and patient_password):
+        appt_records = (
+            fetch_bookings(base_url, caller_id=caller_id) if caller_id else fetch_bookings(base_url)
+        )
+        for r in appt_records:
+            by_id[r.id] = r
+    if patient_email and patient_password:
+        for r in fetch_visits(base_url, patient_email, patient_password):
+            by_id[r.id] = r
+    return list(by_id.values())
 
 
 def verify_integrity(
@@ -217,6 +337,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("BOOKING_CALLER_ID"),
         help="Optional X-User-Id header for authenticated /api/appointments requests",
     )
+    snap_p.add_argument(
+        "--patient-email",
+        default=os.environ.get("BOOKING_PATIENT_EMAIL"),
+        help="Optional patient email for /api/visits session snapshot",
+    )
+    snap_p.add_argument(
+        "--patient-password",
+        default=os.environ.get("BOOKING_PATIENT_PASSWORD"),
+        help="Optional patient password for /api/visits session snapshot",
+    )
 
     ver_p = subparsers.add_parser("verify", help="Verify current bookings against snapshot")
     ver_p.add_argument("--base-url", default="http://localhost:8000", help="Base API URL")
@@ -228,6 +358,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("BOOKING_CALLER_ID"),
         help="Optional X-User-Id header for authenticated /api/appointments requests",
     )
+    ver_p.add_argument(
+        "--patient-email",
+        default=os.environ.get("BOOKING_PATIENT_EMAIL"),
+        help="Optional patient email for /api/visits session verification",
+    )
+    ver_p.add_argument(
+        "--patient-password",
+        default=os.environ.get("BOOKING_PATIENT_PASSWORD"),
+        help="Optional patient password for /api/visits session verification",
+    )
 
     return parser
 
@@ -238,10 +378,11 @@ def main() -> None:
 
     if args.command == "snapshot":
         try:
-            snapshot = (
-                create_snapshot(args.base_url, caller_id=args.caller_id)
-                if args.caller_id
-                else create_snapshot(args.base_url)
+            snapshot = create_snapshot(
+                args.base_url,
+                caller_id=args.caller_id,
+                patient_email=args.patient_email,
+                patient_password=args.patient_password,
             )
             snapshot.save(args.output)
             print(f"[OK] Captured {snapshot.count} bookings to {args.output}")
@@ -252,10 +393,11 @@ def main() -> None:
     elif args.command == "verify":
         try:
             baseline = IntegritySnapshot.load(args.baseline)
-            current_records = (
-                fetch_bookings(args.base_url, caller_id=args.caller_id)
-                if args.caller_id
-                else fetch_bookings(args.base_url)
+            current_records = _collect_records(
+                args.base_url,
+                caller_id=args.caller_id,
+                patient_email=args.patient_email,
+                patient_password=args.patient_password,
             )
             report = verify_integrity(baseline, current_records)
 

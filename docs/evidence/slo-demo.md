@@ -30,3 +30,25 @@ python3 -m scripts.sre_cli preflight --state-dir deploy
 python3 -m scripts.sre_cli history
 python3 -m scripts.slo_report
 ```
+
+## 4. Đồng bộ kiểm chứng cho `v0.3.0+` (Clinic, Auth & Rate Limit)
+
+> Lưu ý: Số liệu bảng SLO ở Mục 1 phản ánh cửa sổ đo `v0.2.0` (`2026-11-02` và diễn tập `2026-11-23`).
+> Sau khi deploy `v0.3.0` (Clinic Booking, Auth/Session, Nginx Rate Limit) lên Demo Host, cần chạy lại
+> bộ lệnh dưới đây để cập nhật bằng chứng mới:
+
+```bash
+# 1. Smoke test sau deploy (bao gồm danh mục clinic + luồng /api/visits tuỳ chọn)
+python3 -m scripts.smoke_test --base-url http://localhost:8000 \
+  --user-id probe-sre --patient-email patient@example.com --patient-password '<password>'
+
+# 2. Snapshot & Verify toàn vẹn cả /api/appointments và /api/visits
+python3 -m scripts.booking_integrity snapshot --base-url http://localhost:8000 \
+  --caller-id probe-sre --patient-email patient@example.com --patient-password '<password>' \
+  --output reports/baseline-v0.3.0.json
+
+# 3. Load test luồng Clinic (trỏ trực tiếp backend :8000 để tránh giới hạn IP cục bộ 10r/m của Nginx)
+k6 run -e BASE_URL=http://localhost:8000 \
+  -e PATIENT_EMAIL=patient@example.com -e PATIENT_PASSWORD='<password>' \
+  -e DURATION=5m loadtest/clinic.js
+```

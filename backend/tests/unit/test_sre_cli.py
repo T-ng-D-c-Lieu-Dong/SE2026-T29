@@ -100,6 +100,27 @@ def test_sre_cli_invalid_subcommand():
         parser.parse_args(["unknown-cmd"])
 
 
+def test_sre_cli_health_clinic_options():
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "health",
+            "--user-id",
+            "probe-1",
+            "--patient-email",
+            "pat@example.com",
+            "--patient-password",
+            "pw",
+            "--skip-clinic-check",
+        ]
+    )
+    assert args.command == "health"
+    assert args.user_id == "probe-1"
+    assert args.patient_email == "pat@example.com"
+    assert args.patient_password == "pw"
+    assert args.skip_clinic_check is True
+
+
 def test_cmd_history_filtering_limit_and_json(tmp_path: Path, capsys):
     import json
 

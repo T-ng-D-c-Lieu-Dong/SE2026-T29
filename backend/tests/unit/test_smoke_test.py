@@ -99,3 +99,50 @@ def test_smoke_runner_business_flow_fails_when_booking_fails():
         res = runner.check_business_flow()
         assert not res.success
         assert "POST /api/appointments failed with status 409" in res.message
+
+
+def test_smoke_runner_clinic_catalog_success():
+    runner = SmokeTestRunner(base_url="http://mock-service")
+    responses = [
+        (200, [{"id": "spec-1", "name": "Noi tong quat"}]),
+        (200, [{"id": "doc-1", "full_name": "BS An", "is_active": True}]),
+        (200, [{"starts_at": "2026-12-19T08:00:00+07:00", "ends_at": "2026-12-19T08:30:00+07:00"}]),
+    ]
+    with patch.object(runner, "_http_request", side_effect=responses):
+        res = runner.check_clinic_catalog()
+        assert res.success
+        assert res.step == "clinic_catalog"
+        assert res.details["specialties_count"] == 1
+        assert res.details["doctors_count"] == 1
+        assert res.details["checked_doctor_id"] == "doc-1"
+        assert res.details["doctor_slots_count"] == 1
+
+
+def test_smoke_runner_clinic_catalog_fails_on_doctors_error():
+    runner = SmokeTestRunner(base_url="http://mock-service")
+    responses = [
+        (200, [{"id": "spec-1", "name": "Noi tong quat"}]),
+        (500, {"detail": "DB error"}),
+    ]
+    with patch.object(runner, "_http_request", side_effect=responses):
+        res = runner.check_clinic_catalog()
+        assert not res.success
+        assert res.step == "clinic_doctors"
+
+
+def test_smoke_runner_clinic_visits_flow_success():
+    runner = SmokeTestRunner(
+        base_url="http://mock-service",
+        patient_email="patient@example.com",
+        patient_password="secret",
+    )
+    responses = [
+        (200, {"id": "user-1", "role": "patient"}),
+        (200, {"items": [], "total": 0}),
+        (204, ""),
+    ]
+    with patch.object(runner, "_http_request", side_effect=responses):
+        res = runner.check_clinic_visits_flow()
+        assert res.success
+        assert res.step == "clinic_visits_flow"
+        assert res.details["role"] == "patient"

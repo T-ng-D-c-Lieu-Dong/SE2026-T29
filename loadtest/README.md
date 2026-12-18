@@ -191,3 +191,42 @@ kể cả khi k6 trả lỗi do vượt ngưỡng.
 Workflow giữ runner trong suốt phép đo. Nếu chỉ có một runner, chạy tải từ terminal/máy
 khác khi diễn tập cần deploy/rollback đồng thời. Xem
 [release drill và evidence](../docs/releases/drill-release.md).
+
+## 9. Kịch bản Clinic & Lưu ý Nginx Rate Limit (`v0.3.0+`)
+
+Từ bản `v0.3.0` (Clinic Booking & Nginx Rate Limit), hệ thống bổ sung thêm luồng phòng khám và
+giới hạn tần suất tại Nginx (`frontend/nginx.conf`):
+
+- `limit_req_zone ... zone=api_writes:1m rate=10r/m` (`burst=30`) cho mọi request ghi (`POST`, `DELETE`).
+- `limit_req_zone ... zone=auth_attempts:1m rate=10r/m` (`burst=30`) cho `/api/auth/login` và `/api/auth/register`.
+- `limit_req_zone ... zone=api_requests:1m rate=20r/s` (`burst=40`) cho toàn bộ `/api/`.
+
+**Lưu ý khi chạy k6 trên cùng máy host:**
+
+- Nếu trỏ `BASE_URL=http://localhost` (qua Nginx port 80), toàn bộ VU trên máy host đi qua cùng một IP
+  Docker bridge nên sẽ nhanh chóng chạm ngưỡng `429` cho các thao tác ghi (`POST`/`DELETE`).
+  Các script `booking.js` và `clinic.js` đếm riêng HTTP `429` vào metric `rate_limited_requests`
+  (không tính nhầm vào `http_server_errors`).
+- Để đo hiệu năng thuần backend (E15) không bị giới hạn IP cục bộ của Nginx, hãy trỏ trực tiếp
+  `BASE_URL=http://localhost:8000`.
+
+### Chạy tải cho luồng Clinic (`loadtest/clinic.js`)
+
+```bash
+# Chỉ đo danh mục công khai (specialties, doctors, doctor slots)
+k6 run -e BASE_URL=http://localhost:8000 -e DURATION=1m loadtest/clinic.js
+
+# Đo cả luồng đăng nhập bệnh nhân + đặt/huỷ lượt khám (/api/visits)
+k6 run \
+  -e BASE_URL=http://localhost:8000 \
+  -e PATIENT_EMAIL=patient@example.com \
+  -e PATIENT_PASSWORD=your-password \
+  -e DURATION=1m \
+  loadtest/clinic.js
+```
+
+Kiểm tra unit test cho `clinic.js`:
+
+```bash
+node --experimental-vm-modules --test loadtest/tests/clinic.test.mjs
+```

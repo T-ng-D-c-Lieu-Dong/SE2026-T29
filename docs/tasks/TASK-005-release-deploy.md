@@ -32,3 +32,9 @@ Phát hành image có định danh, triển khai đúng artifact và khôi phụ
 - Tài liệu quy định: [Quy trình Release và Deploy](../releases/release-process.md), [Chính sách Migration](../releases/migration-policy.md), manifest mẫu `docs/releases/v0.1.0.json`, tài liệu load test `loadtest/README.md`.
 - Kiểm chứng: 84 unit tests pass 100%, Ruff check & format pass.
 - Bằng chứng chi tiết: [Release and Rollback evidence](../evidence/2026-10-14-release-deploy.md).
+
+## Cập nhật đồng bộ sau `v0.3.0` (12/2026)
+
+- Mở rộng `scripts/smoke_test.py` kiểm tra danh mục phòng khám (`/api/specialties`, `/api/doctors`, `/api/doctors/{id}/slots`) và hỗ trợ tuỳ chọn đăng nhập `/api/auth/login` → `/api/visits`.
+- Mở rộng `scripts/booking_integrity.py` hỗ trợ snapshot/verify qua session `/api/visits` (bổ sung cho `/api/appointments` dùng `X-User-Id`).
+- Bổ sung `scripts/preflight_check.py` (hỗ trợ cả Compose và EKS GitOps), `scripts/slo_report.py`, `scripts/verify_rollback_slo.py` và CLI thống nhất `scripts/sre_cli.py`.
