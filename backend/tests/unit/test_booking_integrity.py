@@ -8,7 +8,9 @@ from unittest.mock import MagicMock, patch
 from scripts.booking_integrity import (
     BookingRecord,
     IntegritySnapshot,
+    create_snapshot,
     fetch_bookings,
+    fetch_visits,
     has_valid_clinic_status,
     verify_integrity,
 )
@@ -300,3 +302,72 @@ def test_verify_integrity_detects_clinic_field_corruption():
     assert report.is_valid is False
     assert "b-1" in report.corrupted_ids
     assert has_valid_clinic_status(drifted[0]) is True
+
+
+def test_fetch_visits_signs_in_and_parses_doctor_fields():
+    import json
+
+    login_resp = MagicMock()
+    login_resp.status = 200
+    login_resp.__enter__.return_value = login_resp
+
+    visits_resp = MagicMock()
+    visits_resp.status = 200
+    visits_resp.read.return_value = json.dumps(
+        {
+            "items": [
+                {
+                    "id": "v-1",
+                    "booking_code": "VN-001",
+                    "starts_at": "2026-12-19T09:00:00Z",
+                    "status": "booked",
+                    "doctor": {"id": "doc-9", "full_name": "BS Binh"},
+                }
+            ],
+            "total": 1,
+        }
+    ).encode()
+    visits_resp.__enter__.return_value = visits_resp
+
+    logout_resp = MagicMock()
+    logout_resp.status = 204
+
+    opener = MagicMock()
+    opener.open.side_effect = [login_resp, visits_resp, logout_resp]
+
+    with patch("urllib.request.build_opener", return_value=opener):
+        records = fetch_visits("http://localhost:8000", "pat@example.com", "pw123")
+
+    assert len(records) == 1
+    assert records[0].id == "v-1"
+    assert records[0].booking_code == "VN-001"
+    assert records[0].doctor_id == "doc-9"
+    assert records[0].status == "booked"
+
+
+def test_create_snapshot_combines_appointments_and_visits():
+    appt = BookingRecord(
+        id="a-1", customer_name="A", starts_at="2026-12-19T08:00:00Z", status="booked"
+    )
+    visit = BookingRecord(
+        id="v-1",
+        customer_name="",
+        starts_at="2026-12-19T09:00:00Z",
+        status="booked",
+        doctor_id="doc-9",
+        booking_code="VN-001",
+    )
+    with (
+        patch("scripts.booking_integrity.fetch_bookings", return_value=[appt]),
+        patch("scripts.booking_integrity.fetch_visits", return_value=[visit]),
+    ):
+        snap = create_snapshot(
+            "http://localhost:8000",
+            now=T0,
+            caller_id="probe-1",
+            patient_email="pat@example.com",
+            patient_password="pw",
+        )
+    assert snap.count == 2
+    assert "a-1" in snap.bookings
+    assert "v-1" in snap.bookings
