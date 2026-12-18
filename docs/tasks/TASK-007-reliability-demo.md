@@ -78,3 +78,11 @@ Chạy thử tải và incident drill để chứng minh khả năng phát hiệ
 với rule `HighErrorRate` có `for: 2m`, và manifest `v0.2.0-drill` ghi commit SHA không có trong
 git. Phần đối chiếu và việc còn lại nằm ở [TASK-006](TASK-006-observability.md#đối-chiếu-ngày-12122026).
 Khi có kết quả chạy lại, cập nhật báo cáo diễn tập cùng lúc với TASK-006.
+
+## Đồng bộ tải & SLO cho hệ thống Phòng khám (18/12/2026)
+
+- Bổ sung kịch bản `loadtest/clinic.js` và unit test `loadtest/tests/clinic.test.mjs` cho luồng
+  Clinic (`/api/specialties`, `/api/doctors`, `/api/doctors/{id}/slots`, `/api/auth/login`, `/api/visits`).
+- Cập nhật `.github/workflows/loadtest.yml` cho phép chọn `scenario` (`booking.js` / `clinic.js`)
+  và `target_port` (`80` qua Nginx hoặc `8000` trực tiếp API để tránh giới hạn `10r/m` theo IP khi đo E15).
+- Bổ sung hướng dẫn và lệnh tái lập cho bản `v0.3.0+` tại [loadtest/README.md](../../loadtest/README.md) và [docs/evidence/slo-demo.md](../evidence/slo-demo.md).
