@@ -103,39 +103,19 @@ SE2026-T29/
 
 ---
 
-## 3. Trạng thái thực tế các Task
+## 3. Phân công và công việc chính của từng thành viên
 
-| ID | Task | Mốc | Trạng thái | Người phụ trách | Sản phẩm chính |
-| --- | --- | --- | --- | --- | --- |
-| **TASK-001** | [Xác nhận kiến trúc](docs/tasks/TASK-001-confirm-architecture.md) | M0 | **Done** | Phạm Minh Cương  | Context, Module view, Runtime view, ADR-001 Accepted và review migration |
-| **TASK-002** | [Xây dựng Booking API](docs/tasks/TASK-002-booking-api.md) | M1 | **Done** | Phạm Minh Cương | FastAPI backend, PostgreSQL, transaction phòng chống double booking |
-| **TASK-003** | [Xây dựng React UI](docs/tasks/TASK-003-react-ui.md) | M2 | **Done** | Lê Văn Cường | Giao diện đặt lịch, xem slot và quản lý lịch hẹn |
-| **TASK-004** | [Container hóa và CI](docs/tasks/TASK-004-container-ci.md) | M3 | **Done** | Nguyễn Mai Hoàng Anh | Dockerfile tối ưu multi-stage, CI workflow kiểm tra lint & test |
-| **TASK-005** | [Release, deploy và rollback](docs/tasks/TASK-005-release-deploy.md) | M4 | **Done** | Nguyễn Việt Anh | Release manifest, deploy/rollback automation, deploy lock, smoke test |
-| **TASK-006** | [Observability và cảnh báo](docs/tasks/TASK-006-observability.md) | M5 | **In Progress** | Vũ Thành Công; bản EKS: Nguyễn Mai Hoàng Anh | OpenTelemetry runtime, Grafana dashboards, Alert rules, Fault injection; port lên EKS (12/2026) |
-| **TASK-007** | [Reliability demo và evidence](docs/tasks/TASK-007-reliability-demo.md) | M6 | **Done** | Nguyễn Việt Anh | Kịch bản diễn tập sự cố, bằng chứng cảnh báo và khôi phục hệ thống |
+| Thành viên | Vai trò | Công việc chính | Sản phẩm / Phạm vi phụ trách |
+| --- | --- | --- | --- |
+| **Phạm Minh Cương** | Backend & Kiến trúc | Thiết kế kiến trúc, phát triển API đặt lịch & phòng khám, cơ chế chống trùng lịch, fault injection và kiểm soát migration DB | `backend/app/` (Appointments, Auth, Clinic, Visits, Staff, Admin, Pharmacy, Prescriptions), `backend/alembic/`, unit & integration tests, [ADR & tài liệu kiến trúc](docs/architecture/README.md) |
+| **Lê Văn Cường** | Frontend & E2E | Xây dựng giao diện React theo vai trò người dùng, cấu hình Nginx (reverse proxy, security headers, rate limit) và kiểm thử E2E | `frontend/src/` (Home, Auth, Patient, Staff, Admin), `frontend/nginx.conf`, `frontend/Dockerfile`, Vitest & Playwright E2E |
+| **Nguyễn Mai Hoàng Anh** | DevOps — CI/CD & Hạ tầng | Xây dựng pipeline CI/CD, Docker Compose, vận hành máy demo và dựng hạ tầng stack observability / AWS EKS GitOps | `.github/workflows/` (`ci.yml`, `deploy.yml`, `ecr-gitops.yml`), `deploy/compose*.yaml`, cấu hình Collector/Prometheus/Loki/Tempo/Alertmanager |
+| **Nguyễn Việt Anh** | Release & Độ tin cậy (SRE) | Quản lý release manifest, tự động hóa deploy/rollback an toàn, kiểm chứng toàn vẹn dữ liệu, viết kịch bản load test (k6) và chủ trì diễn tập sự cố | `scripts/` (`deploy.py`, `rollback.py`, `smoke_test.py`, `booking_integrity.py`, `preflight_check.py`, `slo_report.py`, `sre_cli.py`), `loadtest/` (`booking.js`, `clinic.js`), `docs/releases/`, `docs/incidents/`, [báo cáo SLO](docs/evidence/slo-demo.md) |
+| **Vũ Thành Công** | Observability | Tích hợp OpenTelemetry SDK (metrics, traces, structured JSON logs), thiết kế dashboard Grafana, alert rules và truy vết tương quan sự cố | `backend/app/telemetry/`, `deploy/observability/grafana/`, `deploy/observability/prometheus/rules/`, [tài liệu observability](docs/devops/observability-local.md) |
 
-Nghiệm thu mốc M0–M6 (26/11/2026): **6/7 task Done**; TASK-006 vẫn **In Progress** theo
-[file task](docs/tasks/TASK-006-observability.md) và [backlog](docs/tasks/README.md). Hệ thống đã triển khai thực tế trên Demo Host (`booking-demo`) và hoàn tất đợt [diễn tập sự cố chính thức](docs/incidents/2026-11-23-official-drill-report.md) đạt tiêu chuẩn MTTR < 5 phút.
+Chi tiết danh sách task và bằng chứng đối chiếu xem tại [docs/tasks](docs/tasks/README.md) và [docs/evidence.md](docs/evidence.md).
 
-**Đối chiếu ngày 12/12/2026:** báo cáo diễn tập ghi alert `BookingHighHttpErrorRate` firing sau
-78 giây. Repo chưa từng có rule tên này; rule tương ứng là `HighErrorRate` với `for: 2m` từ
-21/10/2026, nên không thể firing trước 120 giây. E11 cần chạy lại với rule hiện tại hoặc đối
-chiếu với artifact gốc (ảnh Alertmanager, tin Discord có timestamp) trước khi chuyển TASK-006
-sang Done. Manifest `v0.2.0-drill` và `v1.0.0` cũng ghi commit SHA không có trong git; xem
-[docs/releases](docs/releases/README.md#khả-năng-truy-vết-của-manifest).
-
-**Danh tính `X-User-Id` (cập nhật 08/12/2026):** trước đây UI không gửi `X-User-Id`, nên trình
-duyệt thật nhận `401` khi xem và đặt lịch; E2E vẫn pass vì Playwright tự chèn header.
-[ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md) chọn cho UI tự gửi một định
-danh ngẫu nhiên theo trình duyệt; thay đổi đã merge vào `main` qua PR #58 ngày 08/12/2026.
-
-**Mở rộng hệ thống Phòng khám (12/2026, từ `v0.3.0` trở đi):** bổ sung quy trình phòng khám đầy đủ
-với xác thực tài khoản/session cookie (`/api/auth/*`), danh mục chuyên khoa/bác sĩ/slot
-(`/api/specialties`, `/api/doctors`), lượt khám của bệnh nhân (`/api/visits` kèm cửa sổ huỷ 15 phút),
-tiếp nhận/khám bệnh cho nhân viên & bác sĩ (`/api/staff/*`), quản trị phòng khám, phòng khám bệnh,
-kho thuốc và đơn thuốc (`/api/admin/*`), cùng giới hạn tần suất request tại Nginx và bộ công cụ SRE
-đồng bộ (`smoke_test.py`, `booking_integrity.py`, `loadtest/clinic.js`).
+**Cập nhật hệ thống Phòng khám (từ `v0.3.0` trở đi):** mở rộng từ đặt lịch cơ bản (`X-User-Id`, [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md)) sang quy trình phòng khám đầy đủ với xác thực tài khoản/session (`/api/auth/*`), chuyên khoa/bác sĩ (`/api/specialties`, `/api/doctors`), lượt khám (`/api/visits` kèm cửa sổ huỷ 15 phút), tiếp nhận/khám bệnh (`/api/staff/*`), quản trị phòng/kho thuốc/đơn thuốc (`/api/admin/*`), giới hạn tần suất request tại Nginx và bộ công cụ SRE đồng bộ.
 
 ---
 
