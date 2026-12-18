@@ -1,4 +1,4 @@
-.PHONY: help loadtest loadtest-e15 loadtest-conflict smoke-test deploy rollback drill-start drill-alert drill-rollback drill-complete drill-report snapshot-bookings snapshot-db snapshot-prune verify-integrity verify-slo slo-report sre-status sre-doctor sre-history sre-preflight test
+.PHONY: help loadtest loadtest-e15 loadtest-conflict loadtest-clinic smoke-test deploy rollback drill-start drill-alert drill-rollback drill-complete drill-report snapshot-bookings snapshot-db snapshot-prune verify-integrity verify-slo slo-report sre-status sre-doctor sre-history sre-preflight test
 
 BASE_URL ?= http://localhost:8000
 DURATION ?= 30s
@@ -12,6 +12,7 @@ help:
 	@echo "  make loadtest           Run quick k6 load test (default: 30s)"
 	@echo "  make loadtest-e15       Run full 10-minute E15 load test (10m @ 10 RPS)"
 	@echo "  make loadtest-conflict  Run load test with deliberate 409 conflict scenario"
+	@echo "  make loadtest-clinic    Run k6 load test for clinic catalog and /api/visits flow"
 	@echo ""
 	@echo "Incident Drill & Rollback:"
 	@echo "  make drill-start        Record drill start milestone"
@@ -42,6 +43,9 @@ loadtest-e15:
 
 loadtest-conflict:
 	k6 run -e BASE_URL=$(BASE_URL) -e DURATION=$(DURATION) -e TARGET_RPS=$(TARGET_RPS) -e CONFLICT_SCENARIO=true loadtest/booking.js
+
+loadtest-clinic:
+	k6 run -e BASE_URL=$(BASE_URL) -e DURATION=$(DURATION) -e TARGET_RPS=$(TARGET_RPS) loadtest/clinic.js
 
 snapshot-bookings:
 	python3 -m scripts.booking_integrity snapshot --output $(SNAPSHOT_FILE) --base-url $(BASE_URL)
@@ -96,4 +100,4 @@ smoke-test:
 
 test:
 	node --experimental-vm-modules --test loadtest/tests/*.test.mjs
-	PYTHONPATH=. pytest backend/tests/unit/test_drill_timeline.py backend/tests/unit/test_booking_integrity.py backend/tests/unit/test_sre_cli.py backend/tests/unit/test_rollback_guard.py backend/tests/unit/test_error_budget.py backend/tests/unit/test_db_snapshot.py backend/tests/unit/test_deploy_lock.py backend/tests/unit/test_manifest_checksum.py backend/tests/unit/test_trigger_rollback_dispatch.py backend/tests/unit/test_deploy_history.py backend/tests/unit/test_rollback_duration_slo.py backend/tests/unit/test_persistence_check.py backend/tests/unit/test_chaos_latency.py backend/tests/unit/test_preflight_check.py backend/tests/unit/test_slo_report.py backend/tests/unit/test_validate_alert_webhook.py -q
+	PYTHONPATH=. pytest backend/tests/unit/test_drill_timeline.py backend/tests/unit/test_booking_integrity.py backend/tests/unit/test_smoke_test.py backend/tests/unit/test_sre_cli.py backend/tests/unit/test_rollback_guard.py backend/tests/unit/test_error_budget.py backend/tests/unit/test_db_snapshot.py backend/tests/unit/test_deploy_lock.py backend/tests/unit/test_manifest_checksum.py backend/tests/unit/test_trigger_rollback_dispatch.py backend/tests/unit/test_deploy_history.py backend/tests/unit/test_rollback_duration_slo.py backend/tests/unit/test_persistence_check.py backend/tests/unit/test_chaos_latency.py backend/tests/unit/test_preflight_check.py backend/tests/unit/test_slo_report.py backend/tests/unit/test_validate_alert_webhook.py -q

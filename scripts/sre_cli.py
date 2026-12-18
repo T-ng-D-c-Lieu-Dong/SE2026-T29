@@ -54,7 +54,13 @@ def cmd_status(args: argparse.Namespace) -> int:
 def cmd_health(args: argparse.Namespace) -> int:
     from scripts.smoke_test import SmokeTestRunner
 
-    runner = SmokeTestRunner(base_url=args.base_url)
+    runner = SmokeTestRunner(
+        base_url=args.base_url,
+        user_id=args.user_id,
+        patient_email=args.patient_email,
+        patient_password=args.patient_password,
+        check_clinic=not args.skip_clinic_check,
+    )
     results = runner.run_all()
     all_ok = True
     print("=" * 60)
@@ -197,7 +203,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="Run SRE environment and pre-flight diagnostics")
 
     # health
-    sub.add_parser("health", help="Run health and smoke tests")
+    hl = sub.add_parser("health", help="Run health and smoke tests")
+    hl.add_argument("--user-id", default=None, help="Probe identity for /api/appointments")
+    hl.add_argument("--patient-email", default=None, help="Patient email for /api/visits check")
+    hl.add_argument(
+        "--patient-password", default=None, help="Patient password for /api/visits check"
+    )
+    hl.add_argument(
+        "--skip-clinic-check",
+        action="store_true",
+        help="Skip clinic catalog smoke checks (/api/specialties, /api/doctors)",
+    )
 
     # rollback
     rb = sub.add_parser("rollback", help="Execute guarded rollback")
