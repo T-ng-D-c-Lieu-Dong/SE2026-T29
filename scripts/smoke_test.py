@@ -13,6 +13,7 @@ probe environment. This is an identity assertion, not an authentication token.
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import json
 import os
 import sys
@@ -42,12 +43,28 @@ class SmokeTestRunner:
         expected_release: str | None = None,
         expected_commit_sha: str | None = None,
         user_id: str | None = None,
+        patient_email: str | None = None,
+        patient_password: str | None = None,
+        check_clinic: bool = True,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.readiness_timeout_seconds = readiness_timeout_seconds
         self.expected_release = expected_release
         self.expected_commit_sha = expected_commit_sha
         self.user_id = user_id if user_id is not None else os.getenv("BOOKING_PROBE_USER_ID")
+        self.patient_email = (
+            patient_email if patient_email is not None else os.getenv("BOOKING_PROBE_EMAIL")
+        )
+        self.patient_password = (
+            patient_password
+            if patient_password is not None
+            else os.getenv("BOOKING_PROBE_PASSWORD")
+        )
+        self.check_clinic = check_clinic
+        self._cookie_jar = http.cookiejar.CookieJar()
+        self._opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self._cookie_jar)
+        )
 
     def _http_request(
         self,
@@ -75,7 +92,7 @@ class SmokeTestRunner:
 
         request = urllib.request.Request(url, data=data, headers=req_headers, method=method)  # noqa: S310
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            with self._opener.open(request, timeout=timeout) as response:
                 status_code = response.status
                 raw = response.read().decode("utf-8")
                 if not raw:
@@ -268,6 +285,128 @@ class SmokeTestRunner:
                 details={"error": str(exc)},
             )
 
+    def check_clinic_catalog(self) -> SmokeTestResult:
+        start = time.monotonic()
+        try:
+            status, specialties = self._http_request("GET", "/api/specialties")
+            if status != 200 or not isinstance(specialties, list):
+                return SmokeTestResult(
+                    success=False,
+                    step="clinic_specialties",
+                    duration_seconds=time.monotonic() - start,
+                    message=f"GET /api/specialties failed with status {status}",
+                    details={"status": status, "body": specialties},
+                )
+
+            status, doctors = self._http_request("GET", "/api/doctors")
+            if status != 200 or not isinstance(doctors, list):
+                return SmokeTestResult(
+                    success=False,
+                    step="clinic_doctors",
+                    duration_seconds=time.monotonic() - start,
+                    message=f"GET /api/doctors failed with status {status}",
+                    details={"status": status, "body": doctors},
+                )
+
+            checked_doctor_id: str | None = None
+            slots_count = 0
+            active_doctors = [d for d in doctors if isinstance(d, dict) and d.get("is_active", True)]
+            target_doctor = active_doctors[0] if active_doctors else (doctors[0] if doctors else None)
+            if isinstance(target_doctor, dict) and target_doctor.get("id"):
+                checked_doctor_id = str(target_doctor["id"])
+                target_date = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%d")
+                status, doc_slots = self._http_request(
+                    "GET", f"/api/doctors/{checked_doctor_id}/slots?date={target_date}"
+                )
+                if status != 200 or not isinstance(doc_slots, list):
+                    return SmokeTestResult(
+                        success=False,
+                        step="clinic_doctor_slots",
+                        duration_seconds=time.monotonic() - start,
+                        message=(
+                            f"GET /api/doctors/{checked_doctor_id}/slots?date={target_date} "
+                            f"failed with status {status}"
+                        ),
+                        details={"status": status, "body": doc_slots},
+                    )
+                slots_count = len(doc_slots)
+
+            return SmokeTestResult(
+                success=True,
+                step="clinic_catalog",
+                duration_seconds=time.monotonic() - start,
+                message=(
+                    f"Clinic catalog verified: {len(specialties)} specialties, "
+                    f"{len(doctors)} doctors."
+                ),
+                details={
+                    "specialties_count": len(specialties),
+                    "doctors_count": len(doctors),
+                    "checked_doctor_id": checked_doctor_id,
+                    "doctor_slots_count": slots_count,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001
+            return SmokeTestResult(
+                success=False,
+                step="clinic_catalog",
+                duration_seconds=time.monotonic() - start,
+                message=f"Clinic catalog check exception: {exc}",
+                details={"error": str(exc)},
+            )
+
+    def check_clinic_visits_flow(self) -> SmokeTestResult:
+        start = time.monotonic()
+        if not self.patient_email or not self.patient_password:
+            return SmokeTestResult(
+                success=False,
+                step="clinic_visits_flow",
+                duration_seconds=time.monotonic() - start,
+                message="Missing patient credentials for clinic visits smoke test.",
+                details={},
+            )
+        try:
+            login_payload = {
+                "email": self.patient_email,
+                "password": self.patient_password,
+            }
+            status, login_resp = self._http_request("POST", "/api/auth/login", body=login_payload)
+            if status != 200 or not isinstance(login_resp, dict):
+                return SmokeTestResult(
+                    success=False,
+                    step="clinic_auth_login",
+                    duration_seconds=time.monotonic() - start,
+                    message=f"POST /api/auth/login failed with status {status}",
+                    details={"status": status, "response": login_resp},
+                )
+
+            status, visits_resp = self._http_request("GET", "/api/visits")
+            if status != 200 or not isinstance(visits_resp, (list, dict)):
+                return SmokeTestResult(
+                    success=False,
+                    step="clinic_visits_list",
+                    duration_seconds=time.monotonic() - start,
+                    message=f"GET /api/visits failed with status {status}",
+                    details={"status": status, "response": visits_resp},
+                )
+
+            self._http_request("POST", "/api/auth/logout")
+            return SmokeTestResult(
+                success=True,
+                step="clinic_visits_flow",
+                duration_seconds=time.monotonic() - start,
+                message="Clinic auth and visits smoke test passed.",
+                details={"role": login_resp.get("role")},
+            )
+        except Exception as exc:  # noqa: BLE001
+            return SmokeTestResult(
+                success=False,
+                step="clinic_visits_flow",
+                duration_seconds=time.monotonic() - start,
+                message=f"Clinic visits smoke test exception: {exc}",
+                details={"error": str(exc)},
+            )
+
     def run_health_checks(self) -> list[SmokeTestResult]:
         results: list[SmokeTestResult] = []
 
@@ -287,8 +426,15 @@ class SmokeTestRunner:
         results = self.run_health_checks()
         if not all(result.success for result in results):
             return results
+        if self.check_clinic:
+            clinic_res = self.check_clinic_catalog()
+            results.append(clinic_res)
+            if not clinic_res.success:
+                return results
         flow_res = self.check_business_flow()
         results.append(flow_res)
+        if flow_res.success and self.patient_email and self.patient_password:
+            results.append(self.check_clinic_visits_flow())
         return results
 
 
@@ -306,6 +452,21 @@ def main() -> None:
     parser.add_argument(
         "--user-id", default=None, help="Probe identity (defaults to BOOKING_PROBE_USER_ID)"
     )
+    parser.add_argument(
+        "--patient-email",
+        default=None,
+        help="Optional patient email for /api/auth/login + /api/visits check",
+    )
+    parser.add_argument(
+        "--patient-password",
+        default=None,
+        help="Optional patient password for /api/auth/login + /api/visits check",
+    )
+    parser.add_argument(
+        "--skip-clinic-check",
+        action="store_true",
+        help="Skip clinic catalog smoke checks (/api/specialties, /api/doctors)",
+    )
     args = parser.parse_args()
 
     runner = SmokeTestRunner(
@@ -314,6 +475,9 @@ def main() -> None:
         expected_release=args.expected_release,
         expected_commit_sha=args.expected_commit_sha,
         user_id=args.user_id,
+        patient_email=args.patient_email,
+        patient_password=args.patient_password,
+        check_clinic=not args.skip_clinic_check,
     )
     results = runner.run_all()
 
