@@ -27,8 +27,8 @@ flowchart TB
     User["Người dùng / Trình duyệt"]
 
     subgraph Host["Máy chủ Production — Docker Compose"]
-        Web["Web — Nginx + React UI<br/>(Serve Frontend, Proxy /api)"]
-        API["Booking API — FastAPI<br/>(Slots, Appointments, Health, Version)<br/>Tích hợp OpenTelemetry SDK & Fault Injection"]
+        Web["Web — Nginx + React UI<br/>(Serve Frontend, Rate Limit, Proxy /api)"]
+        API["Booking API — FastAPI<br/>(Clinic, Auth, Visits, Staff, Admin, Pharmacy, Prescriptions)<br/>Tích hợp OpenTelemetry SDK & Fault Injection"]
         DB[("PostgreSQL 16<br/>Dữ liệu đặt lịch & Volume riêng")]
 
         subgraph Obs["Observability Stack"]
@@ -73,26 +73,32 @@ flowchart TB
 ```text
 SE2026-T29/
 ├── backend/                       # Mã nguồn backend (FastAPI, SQLAlchemy, Alembic)
-│   ├── app/                       # Ứng dụng chính: API routers, Models, Services, Telemetry
-│   ├── alembic/                   # Database migrations; review tương thích rollback
-│   └── tests/                     # Unit tests & Integration tests
-├── .github/workflows/             # CI, release, rollback; ecr-gitops.yml: build → ECR → repo gitops
+│   ├── app/                       # API routers (appointments, auth, clinic, visits, staff, admin), Models, Services, Telemetry
+│   ├── alembic/                   # Database migrations (0001..0010); review tương thích rollback
+│   └── tests/                     # Unit tests & Integration tests (PostgreSQL 16)
+├── frontend/                      # React + Vite + TypeScript UI, Nginx (rate-limit, security headers) & Playwright E2E
+├── loadtest/                      # Kịch bản k6 (booking.js, clinic.js, slots.js) & Node unit tests
+├── .github/workflows/             # CI, release, rollback, loadtest; ecr-gitops.yml: build → ECR → repo gitops
 ├── deploy/                        # Cấu hình triển khai Docker Compose
 │   ├── compose.yaml               # Cấu hình cơ sở cho development
 │   ├── compose.production.yaml    # Cấu hình production (immutable image digest)
 │   ├── compose.observability.yaml # Cấu hình stack quan sát (Prometheus, Loki, Tempo, Grafana...)
 │   └── observability/             # Cấu hình chi tiết Alertmanager, Prometheus rules, Dashboards
-├── scripts/                       # Bộ công cụ tự động hóa triển khai & vận hành
+├── scripts/                       # Bộ công cụ tự động hóa triển khai, kiểm chứng & SRE
 │   ├── deploy.py / rollback.py    # Triển khai và rollback dựa trên release manifest
 │   ├── deploy_lock.py             # Cơ chế khóa file chống deploy đồng thời
 │   ├── release_manifest.py        # Schema và công cụ sinh/xác thực release manifest
-│   ├── smoke_test.py              # Kiểm tra sức khỏe nghiệp vụ sau khi deploy
+│   ├── smoke_test.py              # Kiểm tra sức khỏe nghiệp vụ (appointments, clinic, /api/visits)
+│   ├── booking_integrity.py       # Đối soát toàn vẹn dữ liệu đặt lịch trước/sau rollback
+│   ├── preflight_check.py         # Kiểm tra điều kiện sẵn sàng trước khi phát hành (Compose & EKS)
+│   ├── slo_report.py / sre_cli.py # Báo cáo SLO và CLI vận hành SRE thống nhất
 │   └── prepare_observability_drill.ps1 # Kịch bản tự động chuẩn bị diễn tập sự cố
-└── docs/                          # Tài liệu kiến trúc, quy trình và nhật ký mốc
+└── docs/                          # Tài liệu kiến trúc, quy trình, runbooks và nhật ký mốc
     ├── architecture/              # Tài liệu kiến trúc (Context, Module view, Runtime view, ADR)
     ├── releases/                  # Quy trình release, deploy và chính sách migration
+    ├── runbooks/                  # Hướng dẫn ứng cứu sự cố, cảnh báo, burn rate và lock recovery
     ├── tasks/                     # Kế hoạch công việc chi tiết (TASK-001 đến TASK-007)
-    └── evidence/                  # Bằng chứng kiểm chứng theo mốc M0–M6
+    └── evidence/                  # Bằng chứng kiểm chứng theo mốc M0–M6 & báo cáo SLO
 ```
 
 ---
@@ -124,6 +130,13 @@ duyệt thật nhận `401` khi xem và đặt lịch; E2E vẫn pass vì Playwr
 [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md) chọn cho UI tự gửi một định
 danh ngẫu nhiên theo trình duyệt; thay đổi đã merge vào `main` qua PR #58 ngày 08/12/2026.
 
+**Mở rộng hệ thống Phòng khám (12/2026, từ `v0.3.0` trở đi):** bổ sung quy trình phòng khám đầy đủ
+với xác thực tài khoản/session cookie (`/api/auth/*`), danh mục chuyên khoa/bác sĩ/slot
+(`/api/specialties`, `/api/doctors`), lượt khám của bệnh nhân (`/api/visits` kèm cửa sổ huỷ 15 phút),
+tiếp nhận/khám bệnh cho nhân viên & bác sĩ (`/api/staff/*`), quản trị phòng khám, phòng khám bệnh,
+kho thuốc và đơn thuốc (`/api/admin/*`), cùng giới hạn tần suất request tại Nginx và bộ công cụ SRE
+đồng bộ (`smoke_test.py`, `booking_integrity.py`, `loadtest/clinic.js`).
+
 ---
 
 ## 4. Hướng dẫn phát triển cục bộ
@@ -152,14 +165,15 @@ python -m pip install -e ".[dev]"
 Dự án sử dụng [Ruff](https://astral.sh/ruff) để duy trì chất lượng mã nguồn:
 
 ```bash
-# Kiểm tra lỗi linter
-python -m ruff check backend
+# Kiểm tra lỗi linter và định dạng toàn repo (backend, scripts...)
+python -m ruff check .
+python -m ruff format --check .
 
 # Tự động sửa lỗi có thể tự sửa
-python -m ruff check --fix backend
+python -m ruff check --fix .
 
-# Kiểm tra định dạng code
-python -m ruff format --check backend
+# Chạy bộ unit test SRE & loadtest (Python + Node)
+make test
 ```
 
 ### 4.3. Chạy Kiểm thử (Tests)
