@@ -1,7 +1,14 @@
 export type Role = "patient" | "receptionist" | "doctor" | "admin";
 export type StaffRole = Exclude<Role, "patient">;
 export type Gender = "male" | "female" | "other";
-export type VisitStatus = "booked" | "checked_in" | "completed" | "no_show" | "cancelled";
+export type VisitStatus =
+  | "booked"
+  | "checked_in"
+  | "in_progress"
+  | "completed"
+  | "no_show"
+  | "cancelled";
+export type BookingSource = "online" | "walk_in";
 
 export interface PatientProfile {
   id: string;
@@ -17,7 +24,13 @@ export interface Account {
   full_name: string;
   role: Role;
   patient: PatientProfile | null;
-  doctor: { id: string; full_name: string; specialty_name: string } | null;
+  doctor: {
+    id: string;
+    full_name: string;
+    specialty_name: string;
+    title?: string | null;
+    room?: string | null;
+  } | null;
 }
 
 export interface Specialty {
@@ -78,7 +91,11 @@ export interface Visit {
   doctor: VisitDoctor;
   created_at: string;
   checked_in_at: string | null;
+  started_at?: string | null;
   completed_at: string | null;
+  queue_number?: number | null;
+  queue_date?: string | null;
+  booking_source?: BookingSource;
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
   /** Why the clinic cancelled, when it said. */
@@ -125,13 +142,20 @@ export interface StaffVisit {
   doctor: VisitDoctor;
   /** Doctors do not get the phone number. */
   patient: {
+    id?: string | null;
     full_name: string;
     date_of_birth: string;
     gender: Gender;
     phone: string | null;
+    allergies?: string | null;
+    chronic_conditions?: string | null;
   } | null;
   checked_in_at: string | null;
+  started_at?: string | null;
   completed_at: string | null;
+  queue_number?: number | null;
+  queue_date?: string | null;
+  booking_source?: BookingSource;
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
   cancel_reason: string | null;
@@ -445,4 +469,108 @@ export interface StaffMedicine {
   unit: string;
   price: number;
   stock: number;
+}
+
+export interface Vitals {
+  blood_pressure?: string | null;
+  heart_rate?: number | null;
+  temperature?: number | null;
+  weight_kg?: number | null;
+  height_cm?: number | null;
+  spo2?: number | null;
+}
+
+export interface MedicalRecordInput {
+  chief_complaint: string | null;
+  vitals: Vitals | null;
+  clinical_notes: string | null;
+  diagnosis: string | null;
+  treatment_plan: string | null;
+  follow_up_date: string | null;
+}
+
+export interface MedicalRecord extends MedicalRecordInput {
+  id: string;
+  appointment_id: string;
+  doctor_id: string;
+  patient_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClinicalProfileUpdate {
+  allergies: string | null;
+  chronic_conditions: string | null;
+}
+
+export interface ClinicalProfile extends ClinicalProfileUpdate {
+  patient_id: string;
+}
+
+export interface DoctorPatient {
+  id: string;
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  allergies: string | null;
+  chronic_conditions: string | null;
+  visits_count: number;
+  last_visit_at: string | null;
+}
+
+export interface DoctorPatientList {
+  items: DoctorPatient[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PatientHistoryPrescription {
+  id: string;
+  status: PrescriptionStatus;
+  diagnosis: string;
+  advice: string | null;
+  items: PrescriptionItem[];
+}
+
+export interface PatientHistoryVisit {
+  appointment_id: string;
+  booking_code: string | null;
+  starts_at: string;
+  doctor_name: string;
+  specialty_name: string;
+  reason: string | null;
+  medical_record: MedicalRecord | null;
+  prescription: PatientHistoryPrescription | null;
+}
+
+export interface PatientHistory {
+  patient: DoctorPatient;
+  visits: PatientHistoryVisit[];
+}
+
+export interface StaffPatientSearchResult {
+  id: string;
+  full_name: string;
+  phone: string;
+  date_of_birth: string;
+  gender: Gender;
+  has_account: boolean;
+}
+
+export interface WalkInNewPatient {
+  full_name: string;
+  phone: string;
+  date_of_birth: string;
+  gender: Gender;
+}
+
+export interface WalkInBookingInput {
+  patient_id?: string;
+  new_patient?: WalkInNewPatient;
+  allow_duplicate_phone?: boolean;
+  doctor_id: string;
+  starts_at: string;
+  reason: string | null;
+  auto_check_in: boolean;
 }

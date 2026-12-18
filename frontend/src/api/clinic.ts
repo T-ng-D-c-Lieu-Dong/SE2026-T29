@@ -17,6 +17,7 @@ import type {
   Slot,
   Specialty,
   StaffMember,
+  StaffPatientSearchResult,
   StaffVisit,
   TimeOff,
   TimeOffCreated,
@@ -27,6 +28,7 @@ import type {
   VisitList,
   VisitStatus,
   VisitUpdateInput,
+  WalkInBookingInput,
   WorkingHoursBlock,
 } from "../types";
 import { apiFetch } from "./client";
@@ -116,10 +118,20 @@ export function fetchVisitDays(doctorId?: string): Promise<VisitDay[]> {
   return apiFetch<VisitDay[]>(`/api/staff/appointments/days${doctor}`);
 }
 
-export type VisitStep = "check-in" | "no-show" | "complete";
+export type VisitStep = "check-in" | "start" | "no-show" | "complete";
 
 export function advanceVisit(id: string, step: VisitStep): Promise<StaffVisit> {
   return post<StaffVisit>(`/api/staff/appointments/${encodeURIComponent(id)}/${step}`);
+}
+
+export function searchPatientsAtDesk(q: string): Promise<StaffPatientSearchResult[]> {
+  return apiFetch<StaffPatientSearchResult[]>(
+    `/api/staff/patients/search?q=${encodeURIComponent(q.trim())}`,
+  );
+}
+
+export function bookWalkInVisit(input: WalkInBookingInput): Promise<StaffVisit> {
+  return post<StaffVisit>("/api/staff/appointments/walk-in", input);
 }
 
 // Administration.

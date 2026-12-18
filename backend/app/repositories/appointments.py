@@ -30,6 +30,8 @@ OWNER_BOOKINGS_LOCK = 1001
 # Same for one doctor's bookings, so two overlapping slots cannot both pass the overlap check.
 # Always taken after the owner lock, never before it, so two bookings cannot deadlock.
 DOCTOR_BOOKINGS_LOCK = 1002
+QUEUE_LOCK = 1003
+AUTO_NOSHOW_LOCK = 1004
 # Readable codes: no 0/O, 1/I/L. Eight characters give about 8.5e11 codes.
 BOOKING_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 BOOKING_CODE_LENGTH = 8
@@ -40,7 +42,11 @@ LEGACY_SLOT = timedelta(minutes=30)
 OCCUPYING = Appointment.status != AppointmentStatus.CANCELLED.value
 # Statuses in which the patient still has to turn up.
 UPCOMING_VISIT = Appointment.status.in_(
-    [AppointmentStatus.BOOKED.value, AppointmentStatus.CHECKED_IN.value]
+    [
+        AppointmentStatus.BOOKED.value,
+        AppointmentStatus.CHECKED_IN.value,
+        AppointmentStatus.IN_PROGRESS.value,
+    ]
 )
 
 
@@ -89,14 +95,20 @@ class AppointmentRepository:
         self,
         *,
         customer_name: str,
-        owner_id: str,
+        owner_id: str | None,
+        owner_access_enabled: bool = True,
         doctor_id: UUID,
         patient_id: UUID,
         starts_at: datetime,
         ends_at: datetime,
         reason: str | None,
+        booking_source: str = "online",
+        status: str = AppointmentStatus.BOOKED.value,
+        checked_in_at: datetime | None = None,
+        queue_date: date | None = None,
+        queue_number: int | None = None,
     ) -> Appointment:
-        """Insert a patient's booking with a fresh booking code.
+        """Insert a booking with a fresh booking code.
 
         Each attempt runs in a savepoint: retrying after a code collision keeps the transaction,
         and with it the owner and doctor locks, open.
@@ -105,11 +117,17 @@ class AppointmentRepository:
             appointment = Appointment(
                 customer_name=customer_name,
                 owner_id=owner_id,
+                owner_access_enabled=owner_access_enabled,
                 doctor_id=doctor_id,
                 patient_id=patient_id,
                 starts_at=starts_at,
                 ends_at=ends_at,
                 reason=reason,
+                booking_source=booking_source,
+                status=status,
+                checked_in_at=checked_in_at,
+                queue_date=queue_date,
+                queue_number=queue_number,
                 booking_code=new_booking_code(),
             )
             try:
@@ -569,6 +587,72 @@ class AppointmentRepository:
             statement.order_by(Appointment.starts_at, Appointment.created_at, Appointment.id)
         )
         return list(result.all())
+
+    async def next_queue_number(self, doctor_id: UUID, queue_date: date) -> int:
+        """Assign the next sequential queue number for a doctor on a clinic date."""
+        lock_key = f"{doctor_id}:{queue_date.isoformat()}"
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(QUEUE_LOCK, func.hashtext(lock_key)))
+        )
+        current_max = await self.session.scalar(
+            select(func.max(Appointment.queue_number)).where(
+                Appointment.doctor_id == doctor_id,
+                Appointment.queue_date == queue_date,
+            )
+        )
+        return int(current_max or 0) + 1
+
+    async def patient_has_visit_between(
+        self,
+        patient_id: UUID,
+        start: datetime,
+        end: datetime,
+        exclude_id: UUID | None = None,
+    ) -> bool:
+        query = (
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.patient_id == patient_id,
+                OCCUPYING,
+                Appointment.is_deleted.is_(False),
+                Appointment.starts_at < end,
+                _appointment_end() > start,
+            )
+        )
+        if exclude_id is not None:
+            query = query.where(Appointment.id != exclude_id)
+        return bool(await self.session.scalar(query))
+
+    async def active_in_progress(
+        self, doctor_id: UUID, exclude_id: UUID | None = None
+    ) -> Appointment | None:
+        query = select(Appointment).where(
+            Appointment.doctor_id == doctor_id,
+            Appointment.status == AppointmentStatus.IN_PROGRESS.value,
+            Appointment.is_deleted.is_(False),
+        )
+        if exclude_id is not None:
+            query = query.where(Appointment.id != exclude_id)
+        return await self.session.scalar(query.limit(1))
+
+    async def mark_overdue_no_show(self, cutoff: datetime) -> int:
+        acquired = await self.session.scalar(
+            select(func.pg_try_advisory_xact_lock(AUTO_NOSHOW_LOCK, 0))
+        )
+        if not acquired:
+            return 0
+        result = await self.session.execute(
+            update(Appointment)
+            .where(
+                Appointment.status == AppointmentStatus.BOOKED.value,
+                Appointment.is_deleted.is_(False),
+                _appointment_end() <= cutoff,
+            )
+            .values(status=AppointmentStatus.NO_SHOW.value)
+        )
+        await self.session.commit()
+        return int(result.rowcount or 0)
 
     async def commit(self) -> None:
         try:

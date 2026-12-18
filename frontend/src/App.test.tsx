@@ -27,6 +27,8 @@ vi.mock("./api/clinic", () => ({
   bookVisit: vi.fn(),
   updateVisit: vi.fn(),
   cancelVisit: vi.fn(),
+  searchPatientsAtDesk: vi.fn(),
+  bookWalkInVisit: vi.fn(),
   fetchStaffVisits: vi.fn(),
   fetchVisitDays: vi.fn(),
   advanceVisit: vi.fn(),
@@ -194,7 +196,7 @@ describe("Shell", () => {
 
   it.each([
     [receptionAccount, "Lịch khám trong ngày"],
-    [doctorAccount, "Lịch khám của Nguyễn Văn An"],
+    [doctorAccount, "Phòng khám bác sĩ"],
   ])("sends staff to the day list of their role", async (account, heading) => {
     mockedAuth.fetchMe.mockResolvedValue(account);
     renderWithClient(<Shell />);

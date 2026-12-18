@@ -2764,3 +2764,74 @@ a.button {
   border-radius: var(--radius-sm);
   background: rgba(15, 118, 110, 0.06);
 }
+
+.badge--in_progress {
+  background: rgba(15, 118, 110, 0.14);
+  color: var(--accent, #0f766e);
+}
+
+.allergy-banner {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border-left: 4px solid #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+  color: #991b1b;
+  font-size: 13.5px;
+}
+
+.allergy-warn {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.clinical-edit {
+  margin-top: 10px;
+}
+
+.history-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.history-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.history-item__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+}
+
+.history-item__diag {
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+.vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+@media (max-width: 640px) {
+  .vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}

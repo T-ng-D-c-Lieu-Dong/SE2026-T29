@@ -355,6 +355,9 @@ function MyVisits({
           {visits.map((visit) => (
             <tr key={visit.id} className={`appointment-row appointment-row--${visit.status}`}>
               <td data-label="Thời gian">
+                {visit.queue_number ? (
+                  <span className="badge badge--checked_in">STT #{visit.queue_number}</span>
+                ) : null}{" "}
                 <span className="cell-time">{formatTime(visit.starts_at)}</span>
                 <span className="cell-date"> · {formatDate(visit.starts_at)}</span>
                 {visit.booking_code ? (

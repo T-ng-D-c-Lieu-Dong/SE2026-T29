@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { updateVisit } from "../api/clinic";
 import { describeError, type ErrorDescription } from "../api/client";
+import { fetchMyMedicalRecord } from "../api/medicalRecords";
 import { downloadVisitIcs } from "../ics";
 import { doctorLabel } from "../labels";
-import { formatDateTime } from "../time";
+import { formatDate, formatDateTime } from "../time";
 import type { Visit } from "../types";
 import { ErrorBanner } from "./Banners";
 import { StatusBadge } from "./StatusBadge";
@@ -24,6 +25,11 @@ export function VisitDetailDialog({
   const [reason, setReason] = useState(visit.reason ?? "");
   const [error, setError] = useState<ErrorDescription | null>(null);
   const canEditReason = visit.status === "booked";
+  const recordQuery = useQuery({
+    queryKey: ["my-medical-record", visit.id],
+    queryFn: () => fetchMyMedicalRecord(visit.id),
+    enabled: visit.status === "completed",
+  });
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -156,6 +162,20 @@ export function VisitDetailDialog({
               <p className="detail-note">
                 <strong>Lý do khám:</strong> {visit.reason}
               </p>
+            ) : null}
+            {recordQuery.data ? (
+              <div className="detail-note">
+                <strong>Kết quả khám:</strong>
+                {recordQuery.data.diagnosis ? (
+                  <div>Chẩn đoán: {recordQuery.data.diagnosis}</div>
+                ) : null}
+                {recordQuery.data.treatment_plan ? (
+                  <div>Hướng điều trị: {recordQuery.data.treatment_plan}</div>
+                ) : null}
+                {recordQuery.data.follow_up_date ? (
+                  <div>Hẹn tái khám: {formatDate(recordQuery.data.follow_up_date)}</div>
+                ) : null}
+              </div>
             ) : null}
             <div className="dialog__actions">
               <button type="button" className="button button--ghost" onClick={onClose}>

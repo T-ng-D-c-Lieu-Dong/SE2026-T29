@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PageFrame } from "../components/PageFrame";
+import { hashParts, useHash } from "../hashRoute";
 import type { Account } from "../types";
 import { DoctorsSection } from "./admin/DoctorsSection";
 import { VisitsSection } from "./admin/VisitsSection";
@@ -8,6 +9,7 @@ import { PharmacySection } from "./admin/PharmacySection";
 import { PrescriptionsSection } from "./admin/PrescriptionsSection";
 import { RoomsSection } from "./admin/RoomsSection";
 import { ADMIN_SECTIONS, sectionHref, useAdminRoute, type AdminRoute } from "./admin/sections";
+import { ProfilePage } from "./site/ProfilePage";
 
 function SectionContent({ route }: { route: AdminRoute }): ReactNode {
   switch (route.section) {
@@ -31,7 +33,11 @@ function SectionContent({ route }: { route: AdminRoute }): ReactNode {
  * accounts are made here but doctors': administrators come from `python -m app.cli
  * create-staff`. */
 export function AdminPage({ account }: { account: Account }): ReactNode {
+  const parts = hashParts(useHash());
   const route = useAdminRoute();
+  if (parts[0] === "ho-so") {
+    return <ProfilePage account={account} />;
+  }
   const section = route.section;
   const open = ADMIN_SECTIONS.find((entry) => entry.id === section) ?? ADMIN_SECTIONS[0];
 

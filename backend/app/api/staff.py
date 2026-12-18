@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.appointments import TelemetryDependency
 from app.api.deps import (
     DoctorAccount,
+    ReceptionOrAdmin,
     SessionDependency,
     StaffAccount,
     clinic_service,
@@ -23,8 +24,14 @@ from app.api.deps import (
 )
 from app.api.visits import visit_doctor
 from app.models import User, UserRole
-from app.repositories import ClinicRepository, StaffVisit
-from app.schemas.visits import StaffPatient, StaffVisitRead, VisitDayRead
+from app.repositories import AccountRepository, ClinicRepository, StaffVisit
+from app.schemas.visits import (
+    StaffPatient,
+    StaffPatientSearchRead,
+    StaffVisitRead,
+    VisitDayRead,
+    WalkInBookingCreate,
+)
 
 router = APIRouter(prefix="/api/staff", tags=["staff"])
 
@@ -48,11 +55,15 @@ def staff_visit_read(
     appointment = visit.appointment
     patient = None
     if visit.patient is not None:
+        can_see_clinical = role in (UserRole.DOCTOR, UserRole.ADMIN)
         patient = StaffPatient(
+            id=visit.patient.id,
             full_name=visit.patient.full_name,
             date_of_birth=visit.patient.date_of_birth,
             gender=visit.patient.gender,
             phone=visit.patient.phone if role != UserRole.DOCTOR else None,
+            allergies=visit.patient.allergies if can_see_clinical else None,
+            chronic_conditions=visit.patient.chronic_conditions if can_see_clinical else None,
         )
     return StaffVisitRead(
         id=appointment.id,
@@ -64,7 +75,11 @@ def staff_visit_read(
         doctor=visit_doctor(visit.doctor, visit.specialty),
         patient=patient,
         checked_in_at=appointment.checked_in_at,
+        started_at=appointment.started_at,
         completed_at=appointment.completed_at,
+        queue_number=appointment.queue_number,
+        queue_date=appointment.queue_date,
+        booking_source=appointment.booking_source,
         cancelled_at=appointment.cancelled_at,
         cancelled_by=appointment.cancelled_by,
         cancel_reason=appointment.cancel_reason,
@@ -129,6 +144,18 @@ async def mark_no_show(
     return staff_visit_read(visit, user.role)
 
 
+@router.post("/appointments/{appointment_id}/start", response_model=StaffVisitRead)
+async def start_visit(
+    appointment_id: UUID,
+    user: DoctorAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    own = await _own_doctor_id(session, user)
+    visit = await clinic_service(session, telemetry).start_visit(appointment_id, own)
+    return staff_visit_read(visit, user.role)
+
+
 @router.post("/appointments/{appointment_id}/complete", response_model=StaffVisitRead)
 async def complete(
     appointment_id: UUID,
@@ -138,4 +165,48 @@ async def complete(
 ) -> StaffVisitRead:
     own = await _own_doctor_id(session, user)
     visit = await clinic_service(session, telemetry).complete(appointment_id, own)
+    return staff_visit_read(visit, user.role)
+
+
+@router.get("/patients/search", response_model=list[StaffPatientSearchRead])
+async def search_patients_at_desk(
+    _: ReceptionOrAdmin,
+    session: SessionDependency,
+    q: Annotated[str, Query(min_length=1, max_length=100)],
+) -> list[StaffPatientSearchRead]:
+    patients = await AccountRepository(session).search_patients(q, limit=10)
+    return [
+        StaffPatientSearchRead(
+            id=patient.id,
+            full_name=patient.full_name,
+            phone=patient.phone,
+            date_of_birth=patient.date_of_birth,
+            gender=patient.gender,
+            has_account=patient.user_id is not None,
+        )
+        for patient in patients
+    ]
+
+
+@router.post(
+    "/appointments/walk-in",
+    response_model=StaffVisitRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_walk_in_visit(
+    payload: WalkInBookingCreate,
+    user: ReceptionOrAdmin,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    visit = await clinic_service(session, telemetry).book_walk_in(
+        accounts=AccountRepository(session),
+        patient_id=payload.patient_id,
+        new_patient=payload.new_patient.model_dump() if payload.new_patient is not None else None,
+        allow_duplicate_phone=payload.allow_duplicate_phone,
+        doctor_id=payload.doctor_id,
+        starts_at=payload.starts_at,
+        reason=payload.reason,
+        auto_check_in=payload.auto_check_in,
+    )
     return staff_visit_read(visit, user.role)

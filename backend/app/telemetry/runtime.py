@@ -44,6 +44,7 @@ BOOKING_OPERATIONS = (
     "soft_delete",
     "restore",
     "check_in",
+    "start",
     "no_show",
     "complete",
     "time_off",

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     session_ttl_hours: int = Field(default=12, ge=1, le=24 * 30)
     # Browsers drop a Secure cookie sent over plain HTTP from any host but localhost.
     session_cookie_secure: bool = True
+    auto_noshow_enabled: bool = True
+    auto_noshow_interval_seconds: int = Field(default=600, ge=10, le=86400)
+    auto_noshow_grace_minutes: int = Field(default=30, ge=0, le=24 * 60)
     fault_mode: Literal["off", "error", "latency"] = "off"
     fault_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     fault_until: AwareDatetime | None = None
