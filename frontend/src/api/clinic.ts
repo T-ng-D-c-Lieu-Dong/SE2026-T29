@@ -4,6 +4,7 @@ import type {
   AdminPatientList,
   AdminVisitList,
   AdminVisitQuery,
+  AvailableDay,
   BookVisitInput,
   Doctor,
   DoctorCreated,
@@ -24,6 +25,8 @@ import type {
   Visit,
   VisitDay,
   VisitList,
+  VisitStatus,
+  VisitUpdateInput,
   WorkingHoursBlock,
 } from "../types";
 import { apiFetch } from "./client";
@@ -41,15 +44,29 @@ export function fetchSpecialties(): Promise<Specialty[]> {
   return apiFetch<Specialty[]>("/api/specialties");
 }
 
-/** Doctors who take bookings, of one specialty or of all. */
-export function fetchDoctors(specialtyId?: string): Promise<Doctor[]> {
-  const filter = specialtyId ? `?specialty_id=${encodeURIComponent(specialtyId)}` : "";
-  return apiFetch<Doctor[]>(`/api/doctors${filter}`);
+/** Doctors who take bookings, of one specialty or of all, optionally filtered by keyword. */
+export function fetchDoctors(specialtyId?: string, q?: string): Promise<Doctor[]> {
+  const params = new URLSearchParams();
+  if (specialtyId) params.set("specialty_id", specialtyId);
+  if (q && q.trim()) params.set("q", q.trim());
+  const query = params.toString();
+  return apiFetch<Doctor[]>(`/api/doctors${query ? `?${query}` : ""}`);
 }
 
 export function fetchDoctorSlots(doctorId: string, date: string): Promise<Slot[]> {
   return apiFetch<Slot[]>(
     `/api/doctors/${encodeURIComponent(doctorId)}/slots?date=${encodeURIComponent(date)}`,
+  );
+}
+
+export function fetchDoctorAvailableDays(
+  doctorId: string,
+  from: string,
+  to: string,
+): Promise<AvailableDay[]> {
+  const params = new URLSearchParams({ from, to });
+  return apiFetch<AvailableDay[]>(
+    `/api/doctors/${encodeURIComponent(doctorId)}/available-days?${params.toString()}`,
   );
 }
 
@@ -59,12 +76,28 @@ export function bookVisit(input: BookVisitInput): Promise<Visit> {
   return post<Visit>("/api/visits", input);
 }
 
-export function listVisits(limit: number, offset: number): Promise<VisitList> {
-  return apiFetch<VisitList>(`/api/visits?limit=${limit}&offset=${offset}`);
+export function listVisits(
+  limit: number,
+  offset: number,
+  filters?: { status?: VisitStatus; upcoming?: boolean; q?: string },
+): Promise<VisitList> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (filters?.status) params.set("status", filters.status);
+  if (filters?.upcoming !== undefined) params.set("upcoming", String(filters.upcoming));
+  if (filters?.q && filters.q.trim()) params.set("q", filters.q.trim());
+  return apiFetch<VisitList>(`/api/visits?${params.toString()}`);
 }
 
-export function cancelVisit(id: string): Promise<void> {
-  return apiFetch<void>(`/api/visits/${encodeURIComponent(id)}`, { method: "DELETE" });
+export function updateVisit(id: string, input: VisitUpdateInput): Promise<Visit> {
+  return apiFetch<Visit>(`/api/visits/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function cancelVisit(id: string, reason?: string | null): Promise<void> {
+  const query = reason && reason.trim() ? `?reason=${encodeURIComponent(reason.trim())}` : "";
+  return apiFetch<void>(`/api/visits/${encodeURIComponent(id)}${query}`, { method: "DELETE" });
 }
 
 // Reception and doctors.

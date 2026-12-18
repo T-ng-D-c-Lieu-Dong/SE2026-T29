@@ -16,7 +16,15 @@ from app.domain import AccessDeniedError, AppointmentNotFound
 from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty, User
 from app.ownership import account_owner_id
 from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
-from app.schemas.visits import VisitCreate, VisitCreated, VisitDoctor, VisitList, VisitRead
+from app.schemas.visits import (
+    VisitCreate,
+    VisitCreated,
+    VisitDoctor,
+    VisitList,
+    VisitRead,
+    VisitStatus,
+    VisitUpdate,
+)
 from app.services import BookingFaultInjector, BookingService
 from app.services.booking import cancellable_until
 from app.services.notifications import BookingNotifier
@@ -136,20 +144,39 @@ async def list_visits(
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
+    visit_status: Annotated[VisitStatus | None, Query(alias="status")] = None,
+    upcoming: Annotated[bool | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
 ) -> VisitList:
     """The patient's visits, latest start first, so upcoming ones lead."""
+    statuses: list[str] | None = None
+    if visit_status is not None:
+        statuses = [visit_status]
+    elif upcoming is True:
+        statuses = [AppointmentStatus.BOOKED.value, AppointmentStatus.CHECKED_IN.value]
+    elif upcoming is False:
+        statuses = [
+            AppointmentStatus.COMPLETED.value,
+            AppointmentStatus.CANCELLED.value,
+            AppointmentStatus.NO_SHOW.value,
+        ]
     appointments, total = await AppointmentRepository(session).list(
-        limit, offset, owner_id=account_owner_id(user.id), newest_first=True
+        limit,
+        offset,
+        owner_id=account_owner_id(user.id),
+        newest_first=True,
+        statuses=statuses,
+        search=q,
     )
     doctors = await ClinicRepository(session).doctors_by_id(
         {appointment.doctor_id for appointment in appointments}
     )
-    statuses = await prescription_service(session).statuses(
+    statuses_map = await prescription_service(session).statuses(
         [appointment.id for appointment in appointments]
     )
     return VisitList(
         items=[
-            visit_read(appointment, *doctors[appointment.doctor_id], statuses.get(appointment.id))
+            visit_read(appointment, *doctors[appointment.doctor_id], statuses_map.get(appointment.id))
             for appointment in appointments
         ],
         total=total,
@@ -164,16 +191,39 @@ async def get_visit(visit_id: UUID, user: PatientAccount, session: SessionDepend
     return await _read(session, appointment)
 
 
+@router.patch("/{visit_id}", response_model=VisitRead)
+async def update_visit(
+    visit_id: UUID,
+    payload: VisitUpdate,
+    user: PatientAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> VisitRead:
+    try:
+        appointment = await visit_service(session, telemetry).update_visit(
+            visit_id,
+            caller_id=account_owner_id(user.id),
+            doctor_id=payload.doctor_id,
+            starts_at=payload.starts_at,
+            reason=payload.reason,
+            update_reason="reason" in payload.model_fields_set,
+        )
+    except AccessDeniedError as exc:
+        raise AppointmentNotFound("Appointment was not found") from exc
+    return await _read(session, appointment)
+
+
 @router.delete("/{visit_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def cancel_visit(
     visit_id: UUID,
     user: PatientAccount,
     session: SessionDependency,
     telemetry: TelemetryDependency,
+    reason: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Response:
     try:
         await visit_service(session, telemetry).cancel(
-            visit_id, caller_id=account_owner_id(user.id)
+            visit_id, caller_id=account_owner_id(user.id), reason=reason
         )
     except AccessDeniedError as exc:
         # As for reading: another patient's visit does not exist for this one.

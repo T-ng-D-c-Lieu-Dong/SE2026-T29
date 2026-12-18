@@ -54,6 +54,11 @@ export interface Slot {
   ends_at?: string;
 }
 
+export interface AvailableDay {
+  date: string;
+  available_slots: number;
+}
+
 export interface VisitDoctor {
   id: string;
   full_name: string;
@@ -89,6 +94,24 @@ export interface VisitList {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface VisitUpdateInput {
+  doctor_id?: string;
+  starts_at?: string;
+  reason?: string | null;
+}
+
+export interface ProfileUpdateInput {
+  full_name?: string;
+  phone?: string;
+  date_of_birth?: string;
+  gender?: Gender;
+}
+
+export interface ChangePasswordInput {
+  current_password: string;
+  new_password: string;
 }
 
 export interface StaffVisit {

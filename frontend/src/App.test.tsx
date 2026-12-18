@@ -14,14 +14,18 @@ vi.mock("./api/auth", () => ({
   login: vi.fn(),
   register: vi.fn(),
   logout: vi.fn(),
+  updateMe: vi.fn(),
+  changePassword: vi.fn(),
 }));
 vi.mock("./api/clinic", () => ({
   fetchVersion: vi.fn(),
   fetchSpecialties: vi.fn(),
   fetchDoctors: vi.fn(),
   fetchDoctorSlots: vi.fn(),
+  fetchDoctorAvailableDays: vi.fn(),
   listVisits: vi.fn(),
   bookVisit: vi.fn(),
+  updateVisit: vi.fn(),
   cancelVisit: vi.fn(),
   fetchStaffVisits: vi.fn(),
   fetchVisitDays: vi.fn(),
@@ -59,6 +63,7 @@ beforeEach(() => {
   mockedClinic.fetchStaffVisits.mockResolvedValue([]);
   mockedClinic.fetchVisitDays.mockResolvedValue([]);
   mockedClinic.fetchDoctors.mockResolvedValue([]);
+  mockedClinic.fetchDoctorAvailableDays.mockResolvedValue([]);
 });
 
 describe("Shell", () => {
@@ -91,20 +96,24 @@ describe("Shell", () => {
     );
   });
 
-  it("asks a visitor to sign in before booking, then opens the booking page", async () => {
+  it("lets a visitor browse booking slots, then asks to sign in when opening my visits", async () => {
     window.location.hash = "#/dat-lich";
     mockedAuth.fetchMe.mockResolvedValue(null);
     mockedAuth.login.mockResolvedValue(patientAccount);
     const user = userEvent.setup();
     renderWithClient(<Shell />);
 
-    expect(await screen.findByText(/để đặt lịch khám/)).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Đặt lịch khám" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Đăng nhập để đặt lịch" })).toBeVisible();
+
+    window.location.hash = "#/lich-cua-toi";
+    expect(await screen.findByText(/xem lịch khám của bạn/)).toBeVisible();
     await user.type(screen.getByLabelText("Email"), "lan@example.test");
     await user.type(screen.getByLabelText("Mật khẩu"), "correct-horse-1");
     await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Đặt lịch khám" })).toBeVisible();
-    expect(window.location.hash).toBe("#/dat-lich");
+    expect(await screen.findByRole("heading", { name: "Xin chào, Trần Thị Lan" })).toBeVisible();
+    expect(window.location.hash).toBe("#/lich-cua-toi");
   });
 
   it("sends staff who sign in on the site to their own page", async () => {

@@ -10,7 +10,10 @@ import { MyVisitsPage } from "./MyVisitsPage";
 vi.mock("../../api/clinic", () => ({
   fetchVersion: vi.fn(),
   listVisits: vi.fn(),
+  updateVisit: vi.fn(),
   cancelVisit: vi.fn(),
+  fetchDoctorSlots: vi.fn(),
+  fetchDoctorAvailableDays: vi.fn(),
 }));
 
 vi.mock("../../api/prescriptions", () => ({ fetchMyPrescription: vi.fn() }));

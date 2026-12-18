@@ -157,3 +157,36 @@ class AccountService:
     async def close_session(self, token: str) -> None:
         await self.accounts.delete_session(session_token_digest(token))
         await self.accounts.commit()
+
+    async def update_profile(
+        self,
+        user: User,
+        *,
+        full_name: str | None = None,
+        phone: str | None = None,
+        date_of_birth: date | None = None,
+        gender: str | None = None,
+    ) -> User:
+        if full_name is not None:
+            user.full_name = full_name
+        if user.role == UserRole.PATIENT.value:
+            patient = await self.accounts.get_patient_for_user(user.id)
+            if patient is not None:
+                if full_name is not None:
+                    patient.full_name = full_name
+                if phone is not None:
+                    patient.phone = phone
+                if date_of_birth is not None:
+                    patient.date_of_birth = date_of_birth
+                if gender is not None:
+                    patient.gender = gender
+        await self.accounts.commit()
+        return user
+
+    async def change_password(
+        self, user: User, *, current_password: str, new_password: str
+    ) -> None:
+        if not await asyncio.to_thread(verify_password, user.password_hash, current_password):
+            raise InvalidCredentials("Current password is incorrect")
+        user.password_hash = await asyncio.to_thread(hash_password, new_password)
+        await self.accounts.commit()
