@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe, logout } from "./api/auth";
+import { goTo } from "./hashRoute";
 import type { Account } from "./types";
 
 export const ME_QUERY_KEY = ["me"] as const;
@@ -22,6 +23,8 @@ export function useSignOut() {
   return useMutation({
     mutationFn: logout,
     onSettled: () => {
+      // Whatever page they were on, everyone signed out lands on the home page.
+      goTo("#/");
       queryClient.setQueryData(ME_QUERY_KEY, null);
       // Nothing of the previous account may stay in the cache for the next one.
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_QUERY_KEY[0] });

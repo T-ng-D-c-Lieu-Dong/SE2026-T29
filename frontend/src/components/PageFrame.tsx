@@ -1,11 +1,18 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchVersion } from "../api/clinic";
+import { CLINIC_INFO } from "../clinicInfo";
 import { useSignOut } from "../session";
 import { ROLE_LABELS } from "../labels";
 import type { Account } from "../types";
 import { MedicalCrossIcon } from "./Icons";
 import { VersionFooter } from "./VersionFooter";
+
+export interface NavLink {
+  href: string;
+  label: string;
+  current: boolean;
+}
 
 interface PageFrameProps {
   title: string;
@@ -13,6 +20,12 @@ interface PageFrameProps {
   account?: Account;
   /** A shorter header, for pages that are work rather than a welcome (administration). */
   compact?: boolean;
+  /** Links to the site's pages, in the header between the clinic's name and the account. */
+  nav?: NavLink[];
+  /** Where a visitor signs in; the header offers it when nobody is signed in. */
+  signInHref?: string;
+  /** Buttons under the title, such as the home page's call to book. */
+  heroActions?: ReactNode;
   children: ReactNode;
 }
 
@@ -22,6 +35,9 @@ export function PageFrame({
   subtitle,
   account,
   compact = false,
+  nav,
+  signInHref,
+  heroActions,
   children,
 }: PageFrameProps): ReactNode {
   const signOut = useSignOut();
@@ -51,10 +67,27 @@ export function PageFrame({
                 <MedicalCrossIcon />
               </span>
               <div className="brand__text">
-                <p className="brand__name">Phòng khám đa khoa</p>
-                <p className="brand__tagline">Đặt lịch khám trực tuyến</p>
+                <p className="brand__name">{CLINIC_INFO.name}</p>
+                <p className="brand__tagline">{CLINIC_INFO.tagline}</p>
               </div>
             </div>
+            {nav ? (
+              <nav className="site-nav" aria-label="Trang">
+                <ul className="site-nav__list">
+                  {nav.map((link) => (
+                    <li key={link.href}>
+                      <a
+                        className="site-nav__link"
+                        href={link.href}
+                        aria-current={link.current ? "page" : undefined}
+                      >
+                        {link.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : null}
             <div className="hero__account">
               {account ? (
                 <>
@@ -73,12 +106,17 @@ export function PageFrame({
                     Đăng xuất
                   </button>
                 </>
+              ) : signInHref ? (
+                <a className="button button--on-dark button--sm" href={signInHref}>
+                  Đăng nhập
+                </a>
               ) : null}
             </div>
           </div>
           <div className="hero__intro">
             <h1>{title}</h1>
             <p className="subtitle">{subtitle}</p>
+            {heroActions ? <div className="hero__actions">{heroActions}</div> : null}
           </div>
         </div>
       </header>

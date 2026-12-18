@@ -1,0 +1,229 @@
+import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchDoctors, fetchSpecialties } from "../../api/clinic";
+import { describeError } from "../../api/client";
+import { ErrorBanner } from "../../components/Banners";
+import {
+  ArrowRightIcon,
+  ClipboardListIcon,
+  ClockIcon,
+  MapPinIcon,
+  PhoneIcon,
+  StethoscopeIcon,
+  UserIcon,
+} from "../../components/Icons";
+import { SpecialtyIcon } from "../../components/SpecialtyIcon";
+import { CLINIC_INFO, hotlineHref } from "../../clinicInfo";
+import { doctorLabel } from "../../labels";
+import type { Account, Doctor } from "../../types";
+import { siteHref } from "./routes";
+import { SiteFrame } from "./SiteFrame";
+
+const BOOKING_STEPS = [
+  {
+    title: "Chọn chuyên khoa và bác sĩ",
+    detail: "Xem phòng khám và thời gian mỗi lượt khám của từng bác sĩ.",
+  },
+  {
+    title: "Chọn ngày và giờ còn trống",
+    detail: "Chỉ hiện những giờ bác sĩ còn nhận, theo giờ Việt Nam.",
+  },
+  {
+    title: "Nhận mã lịch khám",
+    detail: "Đọc mã cho lễ tân khi đến. Không đến được thì huỷ lịch trên trang, càng sớm càng tốt.",
+  },
+];
+
+/** The first page anyone sees: the clinic, its specialties and doctors, and how to book. */
+export function HomePage({ account }: { account?: Account }): ReactNode {
+  const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
+  const doctorsQuery = useQuery({ queryKey: ["doctors", "all"], queryFn: () => fetchDoctors() });
+
+  return (
+    <SiteFrame
+      account={account}
+      page="home"
+      title={CLINIC_INFO.headline}
+      subtitle={CLINIC_INFO.intro}
+      heroActions={
+        <a className="button button--light" href={siteHref("booking")}>
+          Đặt lịch khám
+          <ArrowRightIcon className="button__icon" />
+        </a>
+      }
+    >
+      <main className="container home">
+        <ul className="info-cards" aria-label="Thông tin phòng khám">
+          <li className="info-card">
+            <span className="info-card__icon" aria-hidden="true">
+              <MapPinIcon />
+            </span>
+            <div>
+              <p className="info-card__label">Địa chỉ</p>
+              <p className="info-card__value">{CLINIC_INFO.address}</p>
+            </div>
+          </li>
+          <li className="info-card">
+            <span className="info-card__icon" aria-hidden="true">
+              <PhoneIcon />
+            </span>
+            <div>
+              <p className="info-card__label">Hotline</p>
+              <p className="info-card__value">
+                <a href={hotlineHref()}>{CLINIC_INFO.hotline}</a>
+              </p>
+            </div>
+          </li>
+          <li className="info-card">
+            <span className="info-card__icon" aria-hidden="true">
+              <ClockIcon />
+            </span>
+            <div>
+              <p className="info-card__label">Giờ mở cửa</p>
+              {CLINIC_INFO.openingHours.map((entry) => (
+                <p key={entry.days} className="info-card__value">
+                  {entry.days}: <strong>{entry.hours}</strong>
+                </p>
+              ))}
+              <p className="info-card__note">{CLINIC_INFO.hoursNote}</p>
+            </div>
+          </li>
+        </ul>
+
+        <div className="home__columns">
+          <section className="panel" aria-labelledby="specialties-heading">
+            <div className="panel__header">
+              <div className="panel__title">
+                <span className="panel__icon" aria-hidden="true">
+                  <StethoscopeIcon />
+                </span>
+                <div>
+                  <h2 id="specialties-heading">Chuyên khoa</h2>
+                  <p className="panel__subtitle">Các chuyên khoa đang nhận lịch khám</p>
+                </div>
+              </div>
+            </div>
+            {specialtiesQuery.isPending ? (
+              <p className="loading" role="status">
+                Đang tải chuyên khoa…
+              </p>
+            ) : specialtiesQuery.error ? (
+              <ErrorBanner
+                message={describeError(specialtiesQuery.error).message}
+                onRetry={() => {
+                  void specialtiesQuery.refetch();
+                }}
+              />
+            ) : (
+              <ul className="specialty-grid" aria-labelledby="specialties-heading">
+                {specialtiesQuery.data.map((specialty) => (
+                  <li key={specialty.id} className="specialty-tile">
+                    <span className="specialty-tile__icon" aria-hidden="true">
+                      <SpecialtyIcon code={specialty.code} />
+                    </span>
+                    <span>{specialty.name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="panel booking-intro" aria-labelledby="steps-heading">
+            <div className="panel__header">
+              <div className="panel__title">
+                <span className="panel__icon" aria-hidden="true">
+                  <ClipboardListIcon />
+                </span>
+                <div>
+                  <h2 id="steps-heading">Đặt lịch khám trong 3 bước</h2>
+                  <p className="panel__subtitle">Đăng nhập hoặc tạo tài khoản để đặt lịch</p>
+                </div>
+              </div>
+            </div>
+            <ol className="steps">
+              {BOOKING_STEPS.map((step, index) => (
+                <li key={step.title} className="steps__item">
+                  <span className="steps__number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <p className="steps__title">{step.title}</p>
+                    <p className="steps__detail">{step.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <a className="button button--primary" href={siteHref("booking")}>
+              Đặt lịch khám
+              <ArrowRightIcon className="button__icon" />
+            </a>
+          </section>
+        </div>
+
+        <section className="panel" aria-labelledby="doctors-heading">
+          <div className="panel__header">
+            <div className="panel__title">
+              <span className="panel__icon" aria-hidden="true">
+                <UserIcon />
+              </span>
+              <div>
+                <h2 id="doctors-heading">Đội ngũ bác sĩ</h2>
+                <p className="panel__subtitle">Bác sĩ đang nhận lịch khám và phòng khám của họ</p>
+              </div>
+            </div>
+          </div>
+          <DoctorRoster
+            doctors={doctorsQuery.data}
+            isLoading={doctorsQuery.isPending}
+            error={doctorsQuery.error}
+            onRetry={() => {
+              void doctorsQuery.refetch();
+            }}
+          />
+        </section>
+      </main>
+    </SiteFrame>
+  );
+}
+
+interface DoctorRosterProps {
+  doctors: Doctor[] | undefined;
+  isLoading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+}
+
+function DoctorRoster({ doctors, isLoading, error, onRetry }: DoctorRosterProps): ReactNode {
+  if (isLoading) {
+    return (
+      <p className="loading" role="status">
+        Đang tải danh sách bác sĩ…
+      </p>
+    );
+  }
+  if (error) {
+    return <ErrorBanner message={describeError(error).message} onRetry={onRetry} />;
+  }
+  if (!doctors || doctors.length === 0) {
+    return <p className="empty__hint">Chưa có bác sĩ nhận lịch khám.</p>;
+  }
+  return (
+    <ul className="doctor-grid" aria-labelledby="doctors-heading">
+      {doctors.map((doctor) => (
+        <li key={doctor.id} className="doctor-tile">
+          <span className="doctor-tile__avatar" aria-hidden="true">
+            <StethoscopeIcon />
+          </span>
+          <div>
+            <p className="doctor-tile__name">{doctorLabel(doctor)}</p>
+            <p className="doctor-tile__meta">{doctor.specialty.name}</p>
+            <p className="doctor-tile__meta">
+              {doctor.room ? `${doctor.room} · ` : ""}
+              {doctor.slot_minutes} phút mỗi lượt
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}

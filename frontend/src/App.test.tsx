@@ -5,6 +5,7 @@ import * as auth from "./api/auth";
 import { UnauthorizedError } from "./api/client";
 import * as clinic from "./api/clinic";
 import { Shell } from "./App";
+import { CLINIC_INFO } from "./clinicInfo";
 import { doctorAccount, patientAccount, receptionAccount } from "./test/fixtures";
 import { renderWithClient } from "./test/render";
 
@@ -61,22 +62,66 @@ beforeEach(() => {
 });
 
 describe("Shell", () => {
-  it("shows the sign-in form to a visitor and the patient page after signing in", async () => {
+  it("shows a visitor the home page, then signs in from its link to the patient's visits", async () => {
     mockedAuth.fetchMe.mockResolvedValue(null);
     mockedAuth.login.mockResolvedValue(patientAccount);
     const user = userEvent.setup();
     renderWithClient(<Shell />);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: CLINIC_INFO.headline }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("Email")).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Đăng nhập" }));
 
     await user.type(await screen.findByLabelText("Email"), " lan@example.test ");
     await user.type(screen.getByLabelText("Mật khẩu"), "correct-horse-1");
     await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
 
     expect(await screen.findByRole("heading", { name: "Xin chào, Trần Thị Lan" })).toBeVisible();
+    expect(window.location.hash).toBe("#/lich-cua-toi");
     expect(mockedAuth.login.mock.calls[0]?.[0]).toEqual({
       email: "lan@example.test",
       password: "correct-horse-1",
     });
     expect(screen.getByTestId("account")).toHaveTextContent("Bệnh nhân");
+    expect(screen.getByRole("link", { name: "Lịch của tôi" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("asks a visitor to sign in before booking, then opens the booking page", async () => {
+    window.location.hash = "#/dat-lich";
+    mockedAuth.fetchMe.mockResolvedValue(null);
+    mockedAuth.login.mockResolvedValue(patientAccount);
+    const user = userEvent.setup();
+    renderWithClient(<Shell />);
+
+    expect(await screen.findByText(/để đặt lịch khám/)).toBeVisible();
+    await user.type(screen.getByLabelText("Email"), "lan@example.test");
+    await user.type(screen.getByLabelText("Mật khẩu"), "correct-horse-1");
+    await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đặt lịch khám" })).toBeVisible();
+    expect(window.location.hash).toBe("#/dat-lich");
+  });
+
+  it("sends staff who sign in on the site to their own page", async () => {
+    window.location.hash = "#/dang-nhap";
+    mockedAuth.fetchMe.mockResolvedValue(null);
+    mockedAuth.login.mockResolvedValue(receptionAccount);
+    const user = userEvent.setup();
+    renderWithClient(<Shell />);
+
+    await user.type(await screen.findByLabelText("Email"), "mai@example.test");
+    await user.type(screen.getByLabelText("Mật khẩu"), "correct-horse-1");
+    await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lịch khám trong ngày" }),
+    ).toBeVisible();
+    expect(window.location.hash).toBe("#/");
   });
 
   it("shows the release and commit in the footer but not the deployment environment", async () => {
@@ -97,6 +142,7 @@ describe("Shell", () => {
   });
 
   it("keeps the visitor on the form when the password is wrong", async () => {
+    window.location.hash = "#/dang-nhap";
     mockedAuth.fetchMe.mockResolvedValue(null);
     mockedAuth.login.mockRejectedValue(new UnauthorizedError("Email hoặc mật khẩu không đúng."));
     const user = userEvent.setup();
@@ -107,10 +153,11 @@ describe("Shell", () => {
     await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Email hoặc mật khẩu không đúng.");
-    expect(screen.getByRole("heading", { name: "Đặt lịch khám bệnh" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Đăng nhập hoặc tạo tài khoản" })).toBeVisible();
   });
 
   it("registers a patient with the details of the form", async () => {
+    window.location.hash = "#/dang-nhap";
     mockedAuth.fetchMe.mockResolvedValue(null);
     mockedAuth.register.mockResolvedValue(patientAccount);
     const user = userEvent.setup();
@@ -147,6 +194,7 @@ describe("Shell", () => {
   });
 
   it("goes back to the sign-in form when the session ends during use", async () => {
+    window.location.hash = "#/lich-cua-toi";
     mockedAuth.fetchMe.mockResolvedValue(patientAccount);
     mockedClinic.listVisits.mockRejectedValue(new UnauthorizedError("Bạn cần đăng nhập."));
     renderWithClient(<Shell />);
@@ -154,7 +202,8 @@ describe("Shell", () => {
     expect(await screen.findByRole("tab", { name: "Đăng nhập" })).toBeVisible();
   });
 
-  it("signs out and clears the account's data", async () => {
+  it("signs out to the home page and clears the account's data", async () => {
+    window.location.hash = "#/lich-cua-toi";
     mockedAuth.fetchMe.mockResolvedValue(patientAccount);
     mockedAuth.logout.mockResolvedValue(undefined);
     const user = userEvent.setup();
@@ -163,8 +212,10 @@ describe("Shell", () => {
     await user.click(await screen.findByRole("button", { name: "Đăng xuất" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Đăng nhập" })).toBeVisible();
+      expect(screen.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
     });
+    expect(window.location.hash).toBe("#/");
+    expect(screen.queryByTestId("account")).toBeNull();
     expect(mockedAuth.logout).toHaveBeenCalledTimes(1);
   });
 });
