@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { describeError } from "./api/client";
 import { ErrorBanner } from "./components/Banners";
 import { AdminPage } from "./pages/AdminPage";
+import { DoctorPortal } from "./pages/doctor/DoctorPortal";
 import { PatientSite, PublicSite } from "./pages/site/Site";
 import { StaffDayPage } from "./pages/StaffDayPage";
 import { createQueryClient } from "./queryClient";
@@ -42,8 +43,9 @@ export function Shell(): ReactNode {
     case "admin":
       return <AdminPage account={account} />;
     case "receptionist":
-    case "doctor":
       return <StaffDayPage account={account} />;
+    case "doctor":
+      return <DoctorPortal account={account} />;
   }
 }
 

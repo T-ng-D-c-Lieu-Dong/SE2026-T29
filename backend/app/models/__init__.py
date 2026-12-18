@@ -9,6 +9,7 @@ from app.models.clinic import (
     Room,
     Specialty,
 )
+from app.models.medical_record import MedicalRecord
 from app.models.pharmacy import Medicine, StockMovement, StockMovementKind
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
 
@@ -23,6 +24,7 @@ __all__ = [
     "DoctorSchedule",
     "DoctorTimeOff",
     "Gender",
+    "MedicalRecord",
     "Medicine",
     "Patient",
     "Prescription",

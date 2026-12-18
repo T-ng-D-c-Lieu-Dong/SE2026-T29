@@ -20,6 +20,8 @@ vi.mock("../api/clinic", () => ({
   fetchStaffVisits: vi.fn(),
   fetchVisitDays: vi.fn(),
   advanceVisit: vi.fn(),
+  searchPatientsAtDesk: vi.fn(),
+  bookWalkInVisit: vi.fn(),
 }));
 
 vi.mock("../api/prescriptions", () => ({
@@ -121,7 +123,7 @@ describe("StaffDayPage for a doctor", () => {
   it("shows reasons, no phone and lets the doctor finish a checked-in visit", async () => {
     mocked.fetchStaffVisits.mockResolvedValue([
       staffVisit({
-        status: "checked_in",
+        status: "in_progress",
         reason: "Đau ngực khi gắng sức",
         patient: {
           full_name: "Trần Thị Lan",

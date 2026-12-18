@@ -58,7 +58,11 @@ async def me_read(session: SessionDependency, user: User) -> MeRead:
         found = await clinic.get_doctor(linked.id) if linked is not None else None
         if found is not None:
             doctor = AccountDoctor(
-                id=found[0].id, full_name=found[0].full_name, specialty_name=found[1].name
+                id=found[0].id,
+                full_name=found[0].full_name,
+                specialty_name=found[1].name,
+                title=found[0].title,
+                room=found[0].room,
             )
     return MeRead(
         id=user.id,
@@ -127,9 +131,11 @@ async def update_me(payload: ProfileUpdate, user: AnyAccount, session: SessionDe
 async def change_password(
     payload: ChangePasswordRequest, user: AnyAccount, session: SessionDependency
 ) -> Response:
-    await account_service(session).change_password(
+    grant = await account_service(session).change_password(
         user,
         current_password=payload.current_password,
         new_password=payload.new_password,
     )
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _set_session_cookie(response, grant)
+    return response

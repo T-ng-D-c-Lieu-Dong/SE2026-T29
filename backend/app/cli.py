@@ -25,7 +25,7 @@ from app.domain import AccountError, BookingError
 from app.models import User, UserRole
 from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
 from app.services import AccountService, ClinicService
-from app.services.clinic import DoctorRetirement
+from app.services.clinic import DoctorRetirement, mark_overdue_appointments_no_show
 
 PASSWORD_ENV = "BOOKING_NEW_USER_PASSWORD"
 MIN_PASSWORD_LENGTH = 8
@@ -118,6 +118,13 @@ async def remove_demo_doctors(*, apply: bool) -> int:
     return 0
 
 
+async def mark_no_show_cli(*, grace_minutes: int) -> int:
+    async with SessionFactory() as session:
+        updated = await mark_overdue_appointments_no_show(session, grace_minutes=grace_minutes)
+    print(f"Marked {updated} overdue booked appointments as no_show")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -133,9 +140,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--apply", action="store_true", help="make the changes; without it nothing is changed"
     )
 
+    noshow = commands.add_parser(
+        "mark-no-show", help="mark overdue booked appointments as no_show"
+    )
+    noshow.add_argument("--grace-minutes", type=int, default=30)
+
     args = parser.parse_args(argv)
     if args.command == "create-staff":
         return asyncio.run(create_admin(args.email, args.full_name))
+    if args.command == "mark-no-show":
+        return asyncio.run(mark_no_show_cli(grace_minutes=args.grace_minutes))
     return asyncio.run(remove_demo_doctors(apply=args.apply))
 
 
