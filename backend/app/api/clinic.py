@@ -10,13 +10,17 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import SessionDependency, clinic_service
 from app.schemas.clinic import (
+    AvailabilityDoctor,
+    AvailabilityRoom,
+    DoctorDayRead,
     DoctorRead,
+    FreeDayRead,
     SpecialtyBrief,
     SpecialtyRead,
     VisitSlotRead,
     WorkingHoursBlock,
 )
-from app.services import DoctorProfile
+from app.services import DoctorDay, DoctorProfile
 
 router = APIRouter(prefix="/api", tags=["clinic"])
 
@@ -64,3 +68,50 @@ async def list_doctor_slots(
 ) -> list[VisitSlotRead]:
     slots = await clinic_service(session).available_slots(doctor_id, day)
     return [VisitSlotRead(starts_at=slot.starts_at, ends_at=slot.ends_at) for slot in slots]
+
+
+def doctor_day_read(entry: DoctorDay) -> DoctorDayRead:
+    doctor, specialty, room = entry.profile.doctor, entry.profile.specialty, entry.room
+    return DoctorDayRead(
+        doctor=AvailabilityDoctor(
+            id=doctor.id,
+            full_name=doctor.full_name,
+            title=doctor.title,
+            specialty_id=specialty.id,
+            specialty_name=specialty.name,
+            slot_minutes=doctor.slot_minutes,
+        ),
+        # The code doctors carry is what patients see, even before a room row exists for it.
+        room=(
+            AvailabilityRoom(code=room.code, name=room.name, floor=room.floor)
+            if room is not None
+            else AvailabilityRoom(code=doctor.room)
+            if doctor.room
+            else None
+        ),
+        slots=[
+            VisitSlotRead(starts_at=slot.starts_at, ends_at=slot.ends_at) for slot in entry.slots
+        ],
+    )
+
+
+@router.get("/availability/days", response_model=list[FreeDayRead])
+async def availability_days(
+    session: SessionDependency,
+    days: Annotated[int, Query(ge=1, le=31)] = 14,
+    specialty_id: Annotated[UUID | None, Query()] = None,
+) -> list[FreeDayRead]:
+    """How many slots are free on each of the next days, from today in the clinic's time."""
+    found = await clinic_service(session).availability_days(days, specialty_id)
+    return [FreeDayRead(date=entry.day, free_slots=entry.free_slots) for entry in found]
+
+
+@router.get("/availability", response_model=list[DoctorDayRead])
+async def availability(
+    session: SessionDependency,
+    day: Annotated[date, Query(alias="date")],
+    specialty_id: Annotated[UUID | None, Query()] = None,
+) -> list[DoctorDayRead]:
+    """The doctors who work on the day, by room, with their free slots."""
+    found = await clinic_service(session).availability(day, specialty_id)
+    return [doctor_day_read(entry) for entry in found]

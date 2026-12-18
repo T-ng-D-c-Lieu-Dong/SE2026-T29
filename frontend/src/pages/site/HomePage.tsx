@@ -5,39 +5,25 @@ import { describeError } from "../../api/client";
 import { ErrorBanner } from "../../components/Banners";
 import {
   ArrowRightIcon,
-  ClipboardListIcon,
   ClockIcon,
   MapPinIcon,
   PhoneIcon,
   StethoscopeIcon,
-  UserIcon,
 } from "../../components/Icons";
 import { SpecialtyIcon } from "../../components/SpecialtyIcon";
 import { CLINIC_INFO, hotlineHref } from "../../clinicInfo";
 import { doctorLabel } from "../../labels";
-import type { Account, Doctor } from "../../types";
-import { siteHref } from "./routes";
+import type { Account, Doctor, Specialty } from "../../types";
+import { bookingHref, siteHref } from "./routes";
 import { SiteFrame } from "./SiteFrame";
 
-const BOOKING_STEPS = [
-  {
-    title: "Chọn chuyên khoa và bác sĩ",
-    detail: "Xem phòng khám và thời gian mỗi lượt khám của từng bác sĩ.",
-  },
-  {
-    title: "Chọn ngày và giờ còn trống",
-    detail: "Chỉ hiện những giờ bác sĩ còn nhận, theo giờ Việt Nam.",
-  },
-  {
-    title: "Nhận mã lịch khám",
-    detail: "Đọc mã cho lễ tân khi đến. Không đến được thì huỷ lịch trên trang, càng sớm càng tốt.",
-  },
-];
+const BOOKING_STEPS = ["Chọn ngày", "Chọn bác sĩ và giờ", "Nhận mã lịch khám"];
 
-/** The first page anyone sees: the clinic, its specialties and doctors, and how to book. */
+/** The first page anyone sees: the clinic, its specialties with their doctors, and how to book. */
 export function HomePage({ account }: { account?: Account }): ReactNode {
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
   const doctorsQuery = useQuery({ queryKey: ["doctors", "all"], queryFn: () => fetchDoctors() });
+  const error = specialtiesQuery.error ?? doctorsQuery.error;
 
   return (
     <SiteFrame
@@ -46,10 +32,22 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
       title={CLINIC_INFO.headline}
       subtitle={CLINIC_INFO.intro}
       heroActions={
-        <a className="button button--light" href={siteHref("booking")}>
-          Đặt lịch khám
-          <ArrowRightIcon className="button__icon" />
-        </a>
+        <>
+          <a className="button button--light" href={siteHref("booking")}>
+            Đặt lịch khám
+            <ArrowRightIcon className="button__icon" />
+          </a>
+          <ol className="hero-steps" aria-label="Đặt lịch trong 3 bước">
+            {BOOKING_STEPS.map((step, index) => (
+              <li key={step} className="hero-steps__item">
+                <span className="hero-steps__number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                {step}
+              </li>
+            ))}
+          </ol>
+        </>
       }
     >
       <main className="container home">
@@ -85,143 +83,84 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
                   {entry.days}: <strong>{entry.hours}</strong>
                 </p>
               ))}
-              <p className="info-card__note">{CLINIC_INFO.hoursNote}</p>
             </div>
           </li>
         </ul>
 
-        <div className="home__columns">
-          <section className="panel" aria-labelledby="specialties-heading">
-            <div className="panel__header">
-              <div className="panel__title">
-                <span className="panel__icon" aria-hidden="true">
-                  <StethoscopeIcon />
-                </span>
-                <div>
-                  <h2 id="specialties-heading">Chuyên khoa</h2>
-                  <p className="panel__subtitle">Các chuyên khoa đang nhận lịch khám</p>
-                </div>
-              </div>
-            </div>
-            {specialtiesQuery.isPending ? (
-              <p className="loading" role="status">
-                Đang tải chuyên khoa…
-              </p>
-            ) : specialtiesQuery.error ? (
-              <ErrorBanner
-                message={describeError(specialtiesQuery.error).message}
-                onRetry={() => {
-                  void specialtiesQuery.refetch();
-                }}
-              />
-            ) : (
-              <ul className="specialty-grid" aria-labelledby="specialties-heading">
-                {specialtiesQuery.data.map((specialty) => (
-                  <li key={specialty.id} className="specialty-tile">
-                    <span className="specialty-tile__icon" aria-hidden="true">
-                      <SpecialtyIcon code={specialty.code} />
-                    </span>
-                    <span>{specialty.name}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="panel booking-intro" aria-labelledby="steps-heading">
-            <div className="panel__header">
-              <div className="panel__title">
-                <span className="panel__icon" aria-hidden="true">
-                  <ClipboardListIcon />
-                </span>
-                <div>
-                  <h2 id="steps-heading">Đặt lịch khám trong 3 bước</h2>
-                  <p className="panel__subtitle">Đăng nhập hoặc tạo tài khoản để đặt lịch</p>
-                </div>
-              </div>
-            </div>
-            <ol className="steps">
-              {BOOKING_STEPS.map((step, index) => (
-                <li key={step.title} className="steps__item">
-                  <span className="steps__number" aria-hidden="true">
-                    {index + 1}
-                  </span>
-                  <div>
-                    <p className="steps__title">{step.title}</p>
-                    <p className="steps__detail">{step.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <a className="button button--primary" href={siteHref("booking")}>
-              Đặt lịch khám
-              <ArrowRightIcon className="button__icon" />
-            </a>
-          </section>
-        </div>
-
-        <section className="panel" aria-labelledby="doctors-heading">
+        <section className="panel" aria-labelledby="teams-heading">
           <div className="panel__header">
             <div className="panel__title">
               <span className="panel__icon" aria-hidden="true">
-                <UserIcon />
+                <StethoscopeIcon />
               </span>
               <div>
-                <h2 id="doctors-heading">Đội ngũ bác sĩ</h2>
-                <p className="panel__subtitle">Bác sĩ đang nhận lịch khám và phòng khám của họ</p>
+                <h2 id="teams-heading">Chuyên khoa và bác sĩ</h2>
+                <p className="panel__subtitle">Chọn một chuyên khoa để xem giờ còn trống</p>
               </div>
             </div>
           </div>
-          <DoctorRoster
-            doctors={doctorsQuery.data}
-            isLoading={doctorsQuery.isPending}
-            error={doctorsQuery.error}
-            onRetry={() => {
-              void doctorsQuery.refetch();
-            }}
-          />
+          {error ? (
+            <ErrorBanner
+              message={describeError(error).message}
+              onRetry={() => {
+                if (specialtiesQuery.error) void specialtiesQuery.refetch();
+                if (doctorsQuery.error) void doctorsQuery.refetch();
+              }}
+            />
+          ) : specialtiesQuery.data && doctorsQuery.data ? (
+            <SpecialtyTeams specialties={specialtiesQuery.data} doctors={doctorsQuery.data} />
+          ) : (
+            <p className="loading" role="status">
+              Đang tải chuyên khoa và bác sĩ…
+            </p>
+          )}
         </section>
       </main>
     </SiteFrame>
   );
 }
 
-interface DoctorRosterProps {
-  doctors: Doctor[] | undefined;
-  isLoading: boolean;
-  error: Error | null;
-  onRetry: () => void;
-}
+/** One card per specialty with its doctors, each opening the booking page on that specialty.
+ * Specialties with doctors come first; the others say they have none yet. */
+function SpecialtyTeams({
+  specialties,
+  doctors,
+}: {
+  specialties: Specialty[];
+  doctors: Doctor[];
+}): ReactNode {
+  if (specialties.length === 0) {
+    return <p className="empty__hint">Phòng khám chưa mở chuyên khoa nào.</p>;
+  }
+  const teams = specialties
+    .map((specialty) => ({
+      specialty,
+      doctors: doctors.filter((doctor) => doctor.specialty.id === specialty.id),
+    }))
+    .sort((a, b) => Number(b.doctors.length > 0) - Number(a.doctors.length > 0));
 
-function DoctorRoster({ doctors, isLoading, error, onRetry }: DoctorRosterProps): ReactNode {
-  if (isLoading) {
-    return (
-      <p className="loading" role="status">
-        Đang tải danh sách bác sĩ…
-      </p>
-    );
-  }
-  if (error) {
-    return <ErrorBanner message={describeError(error).message} onRetry={onRetry} />;
-  }
-  if (!doctors || doctors.length === 0) {
-    return <p className="empty__hint">Chưa có bác sĩ nhận lịch khám.</p>;
-  }
   return (
-    <ul className="doctor-grid" aria-labelledby="doctors-heading">
-      {doctors.map((doctor) => (
-        <li key={doctor.id} className="doctor-tile">
-          <span className="doctor-tile__avatar" aria-hidden="true">
-            <StethoscopeIcon />
-          </span>
-          <div>
-            <p className="doctor-tile__name">{doctorLabel(doctor)}</p>
-            <p className="doctor-tile__meta">{doctor.specialty.name}</p>
-            <p className="doctor-tile__meta">
-              {doctor.room ? `${doctor.room} · ` : ""}
-              {doctor.slot_minutes} phút mỗi lượt
-            </p>
-          </div>
+    <ul className="specialty-cards" aria-labelledby="teams-heading">
+      {teams.map(({ specialty, doctors: team }) => (
+        <li
+          key={specialty.id}
+          className={team.length > 0 ? "specialty-card" : "specialty-card specialty-card--empty"}
+        >
+          <a className="specialty-card__link" href={bookingHref(specialty.id)}>
+            <span className="specialty-tile__icon" aria-hidden="true">
+              <SpecialtyIcon code={specialty.code} />
+            </span>
+            {specialty.name}
+          </a>
+          {team.length > 0 ? (
+            <ul className="specialty-card__doctors" aria-label={`Bác sĩ ${specialty.name}`}>
+              {team.map((doctor) => (
+                <li key={doctor.id}>{doctorLabel(doctor)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="specialty-card__none">Chưa có bác sĩ</p>
+          )}
         </li>
       ))}
     </ul>

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -151,6 +153,24 @@ class ClinicRepository:
         )
         return list(rows)
 
+    async def time_off_of_doctors(
+        self, doctor_ids: Collection[UUID], start: datetime, end: datetime
+    ) -> dict[UUID, list[tuple[datetime, datetime]]]:
+        """Each doctor's time off that overlaps [start, end); a doctor with none has no entry."""
+        if not doctor_ids:
+            return {}
+        rows = await self.session.execute(
+            select(DoctorTimeOff.doctor_id, DoctorTimeOff.starts_at, DoctorTimeOff.ends_at).where(
+                DoctorTimeOff.doctor_id.in_(doctor_ids),
+                DoctorTimeOff.starts_at < end,
+                DoctorTimeOff.ends_at > start,
+            )
+        )
+        found: defaultdict[UUID, list[tuple[datetime, datetime]]] = defaultdict(list)
+        for doctor_id, starts_at, ends_at in rows:
+            found[doctor_id].append((starts_at, ends_at))
+        return dict(found)
+
     async def time_off_after(self, doctor_id: UUID, after: datetime) -> list[DoctorTimeOff]:
         rows = await self.session.scalars(
             select(DoctorTimeOff)
@@ -191,6 +211,12 @@ class ClinicRepository:
             query = query.where(Room.id == room_id)
         rows = await self.session.execute(query)
         return [RoomSummary(row[0], row[1], row[2]) for row in rows]
+
+    async def rooms_by_id(self, room_ids: Collection[UUID]) -> dict[UUID, Room]:
+        if not room_ids:
+            return {}
+        rows = await self.session.scalars(select(Room).where(Room.id.in_(room_ids)))
+        return {room.id: room for room in rows}
 
     async def get_room(self, room_id: UUID, for_update: bool = False) -> Room | None:
         query = select(Room).where(Room.id == room_id)

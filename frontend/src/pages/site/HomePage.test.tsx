@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 describe("HomePage", () => {
-  it("shows the clinic's address, hotline and hours, its specialties and its doctors", async () => {
+  it("shows the clinic's address, hotline and hours, and each specialty with its doctors", async () => {
     renderWithClient(<HomePage />);
 
     const info = screen.getByRole("list", { name: "Thông tin phòng khám" });
@@ -43,28 +43,49 @@ describe("HomePage", () => {
       expect(info).toHaveTextContent(`${entry.days}: ${entry.hours}`);
     }
 
-    const specialties = await screen.findByRole("list", { name: "Chuyên khoa" });
+    const teams = await screen.findByRole("list", { name: "Chuyên khoa và bác sĩ" });
+    const cards = within(teams)
+      .getAllByRole("listitem")
+      .filter((item) => item.parentElement === teams);
+    // Specialties with doctors come first; one without says so.
+    expect(cards.map((card) => within(card).getAllByRole("link")[0].textContent)).toEqual([
+      "Tim mạch",
+      "Nhi khoa",
+    ]);
+    const cardiology = within(teams).getByRole("list", { name: "Bác sĩ Tim mạch" });
     expect(
-      within(specialties)
+      within(cardiology)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Tim mạch", "Nhi khoa"]);
-    const doctors = await screen.findByRole("list", { name: "Đội ngũ bác sĩ" });
-    const [first, second] = within(doctors).getAllByRole("listitem");
-    expect(first).toHaveTextContent("ThS.BS Nguyễn Văn An");
-    expect(first).toHaveTextContent("Tim mạch");
-    expect(first).toHaveTextContent("P.201 · 20 phút mỗi lượt");
-    expect(second).toHaveTextContent("Lê Thu Hà");
-    expect(second).not.toHaveTextContent("P.201");
+    ).toEqual(["ThS.BS Nguyễn Văn An", "Lê Thu Hà"]);
+    expect(cards[1]).toHaveTextContent("Chưa có bác sĩ");
+    // A specialty opens the booking page on its own free slots.
+    expect(within(teams).getByRole("link", { name: "Nhi khoa" })).toHaveAttribute(
+      "href",
+      "#/dat-lich/s-2",
+    );
     expect(mocked.fetchDoctors).toHaveBeenCalledWith();
+  });
+
+  it("tells how booking goes in three steps, under the one button to book", () => {
+    renderWithClient(<HomePage />);
+
+    const steps = screen.getByRole("list", { name: "Đặt lịch trong 3 bước" });
+    expect(
+      within(steps)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["1Chọn ngày", "2Chọn bác sĩ và giờ", "3Nhận mã lịch khám"]);
+    expect(screen.queryByText(/Giờ khám của từng bác sĩ/)).toBeNull();
   });
 
   it("leads a visitor to booking and to signing in", () => {
     renderWithClient(<HomePage />);
 
-    for (const link of screen.getAllByRole("link", { name: /Đặt lịch khám/ })) {
-      expect(link).toHaveAttribute("href", "#/dat-lich");
-    }
+    expect(screen.getByRole("link", { name: "Đặt lịch khám" })).toHaveAttribute(
+      "href",
+      "#/dat-lich",
+    );
     expect(screen.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "#/dang-nhap");
     const nav = screen.getByRole("navigation", { name: "Trang" });
     expect(within(nav).getByRole("link", { name: "Trang chủ" })).toHaveAttribute(
@@ -95,7 +116,7 @@ describe("HomePage", () => {
 
     await user.click(await screen.findByRole("button", { name: /Thử lại/ }));
 
-    expect(await screen.findByRole("list", { name: "Đội ngũ bác sĩ" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Bác sĩ Tim mạch" })).toBeVisible();
     expect(mocked.fetchDoctors).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -207,6 +207,36 @@ class WorkingHoursUpdate(BaseModel):
 class VisitSlotRead(BaseModel):
     starts_at: datetime
     ends_at: datetime
+
+
+class FreeDayRead(BaseModel):
+    """A day of the clinic's calendar and how many slots are still free on it."""
+
+    date: date
+    free_slots: int
+
+
+class AvailabilityDoctor(BaseModel):
+    id: UUID
+    full_name: str
+    title: str | None = None
+    specialty_id: UUID
+    specialty_name: str
+    slot_minutes: int
+
+
+class AvailabilityRoom(BaseModel):
+    code: str
+    name: str | None = None
+    floor: int | None = None
+
+
+class DoctorDayRead(BaseModel):
+    """A doctor who works on the day, where, and the slots still free: none when fully booked."""
+
+    doctor: AvailabilityDoctor
+    room: AvailabilityRoom | None = None
+    slots: list[VisitSlotRead]
 
 
 class TimeOffCreate(BaseModel):

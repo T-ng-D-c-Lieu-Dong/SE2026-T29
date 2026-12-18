@@ -218,6 +218,14 @@ export function ChevronLeftIcon(props: IconProps): ReactNode {
   );
 }
 
+export function ChevronDownIcon(props: IconProps): ReactNode {
+  return (
+    <Icon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps): ReactNode {
   return (
     <Icon {...props}>

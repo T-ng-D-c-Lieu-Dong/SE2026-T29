@@ -1,3 +1,4 @@
+import { addDays, weekdayOf } from "./time";
 import type { Gender, PrescriptionStatus, Role } from "./types";
 
 export function doctorLabel(doctor: { title: string | null; full_name: string }): string {
@@ -55,3 +56,16 @@ export const PRESCRIPTION_STATUS_LABELS: Record<PrescriptionStatus, string> = {
   pending: "Chờ phát thuốc",
   dispensed: "Đã phát thuốc",
 };
+
+/** "Hôm nay", "Ngày mai", or the weekday and date, with the year only when it is not this one. */
+export function dayLabel(date: string, today: string): string {
+  if (date === today) {
+    return "Hôm nay";
+  }
+  if (date === addDays(today, 1)) {
+    return "Ngày mai";
+  }
+  const [year, month, day] = date.split("-");
+  const sameYear = year === today.slice(0, 4);
+  return `${WEEKDAY_LABELS[weekdayOf(date)]} ${day}/${month}${sameYear ? "" : `/${year}`}`;
+}

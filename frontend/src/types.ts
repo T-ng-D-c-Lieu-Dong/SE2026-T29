@@ -190,6 +190,26 @@ export interface VisitDay {
   visits: number;
 }
 
+/** A day of the clinic's calendar and how many slots are still free on it. */
+export interface FreeDay {
+  date: string;
+  free_slots: number;
+}
+
+/** A doctor who works on a day, where, and the slots still free: none when fully booked. */
+export interface DoctorDay {
+  doctor: {
+    id: string;
+    full_name: string;
+    title: string | null;
+    specialty_id: string;
+    specialty_name: string;
+    slot_minutes: number;
+  };
+  room: { code: string; name: string | null; floor: number | null } | null;
+  slots: Slot[];
+}
+
 export interface StaffMember {
   id: string;
   email: string;

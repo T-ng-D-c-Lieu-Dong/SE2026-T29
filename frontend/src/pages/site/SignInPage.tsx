@@ -4,8 +4,10 @@ import { login, register } from "../../api/auth";
 import { describeError } from "../../api/client";
 import { ErrorBanner } from "../../components/Banners";
 import { UserIcon } from "../../components/Icons";
+import { readHold } from "../../bookingHold";
 import { goTo } from "../../hashRoute";
 import { useSignedIn } from "../../session";
+import { formatDate, formatTime } from "../../time";
 import type { Account, Gender } from "../../types";
 import { hashAfterSignIn, type SitePage } from "./routes";
 import { SiteFrame } from "./SiteFrame";
@@ -24,10 +26,11 @@ interface SignInPageProps {
 export function SignInPage({ page, reason }: SignInPageProps): ReactNode {
   const [mode, setMode] = useState<Mode>("login");
   const signedIn = useSignedIn();
+  const held = readHold();
 
   function onSignedIn(account: Account): void {
     // The hash first: the next render, for the account, already reads the page to open.
-    goTo(hashAfterSignIn(account, page));
+    goTo(hashAfterSignIn(account, page, readHold()?.returnHash ?? null));
     signedIn(account);
   }
 
@@ -38,7 +41,9 @@ export function SignInPage({ page, reason }: SignInPageProps): ReactNode {
       title="Đăng nhập hoặc tạo tài khoản"
       subtitle={
         reason ??
-        "Bệnh nhân đăng nhập để đặt và xem lịch khám. Nhân viên dùng tài khoản do quản trị viên cấp."
+        (held
+          ? `Đăng nhập, hoặc tạo tài khoản nếu bạn chưa có, để đặt giờ khám đã chọn: ${formatTime(held.startsAt)} · ${formatDate(held.startsAt)}.`
+          : "Bệnh nhân đăng nhập để đặt và xem lịch khám. Nhân viên dùng tài khoản do quản trị viên cấp.")
       }
     >
       <main className="container layout layout--single layout--narrow">
