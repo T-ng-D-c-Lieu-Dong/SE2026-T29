@@ -50,9 +50,9 @@ describe("MyVisitsPage", () => {
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows[0]).toHaveTextContent("K7Q2M9XA");
     expect(rows[0]).toHaveTextContent("Đã đặt");
-    expect(rows[0]).toHaveTextContent("Huỷ được đến 14/12/2026 07:20");
+    expect(rows[0]).toHaveTextContent("Huỷ/đổi đến 14/12/2026 07:20");
     expect(rows[1]).toHaveTextContent("Đã khám");
-    expect(within(rows[1]).queryByRole("button")).toBeNull();
+    expect(within(rows[1]).queryByRole("button", { name: /Huỷ lịch/ })).toBeNull();
     expect(rows[1]).not.toHaveTextContent("quá hạn huỷ");
 
     await user.click(within(rows[0]).getByRole("button", { name: /Huỷ lịch khám lúc/ }));
@@ -72,8 +72,9 @@ describe("MyVisitsPage", () => {
     renderWithClient(<MyVisitsPage account={patientAccount} />);
 
     const row = (await screen.findAllByRole("row"))[1];
-    expect(row).toHaveTextContent("Đã quá hạn huỷ. Gọi phòng khám nếu không đến được.");
-    expect(within(row).queryByRole("button")).toBeNull();
+    expect(row).toHaveTextContent("Đã quá hạn huỷ/đổi. Gọi phòng khám nếu không đến được.");
+    expect(within(row).queryByRole("button", { name: /Huỷ lịch/ })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Đổi lịch" })).toBeNull();
   });
 
   it("explains a cancellation the clinic made", async () => {

@@ -67,11 +67,14 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
   }, [account, draft]);
 
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
-  const hasDoctorFilter =
-    specialtyId !== "" || doctorSearch.trim() !== "" || pendingDoctorId !== "";
+  const searchTerm = doctorSearch.trim();
+  const hasDoctorFilter = specialtyId !== "" || searchTerm !== "" || pendingDoctorId !== "";
   const doctorsQuery = useQuery({
-    queryKey: ["doctors", specialtyId, doctorSearch.trim()],
-    queryFn: () => fetchDoctors(specialtyId || undefined, doctorSearch.trim() || undefined),
+    queryKey: ["doctors", specialtyId, searchTerm],
+    queryFn: () =>
+      searchTerm
+        ? fetchDoctors(specialtyId || undefined, searchTerm)
+        : fetchDoctors(specialtyId || undefined),
     enabled: hasDoctorFilter,
   });
 
