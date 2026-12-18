@@ -67,7 +67,8 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
   }, [account, draft]);
 
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
-  const hasDoctorFilter = specialtyId !== "" || doctorSearch.trim() !== "" || pendingDoctorId !== "";
+  const hasDoctorFilter =
+    specialtyId !== "" || doctorSearch.trim() !== "" || pendingDoctorId !== "";
   const doctorsQuery = useQuery({
     queryKey: ["doctors", specialtyId, doctorSearch.trim()],
     queryFn: () => fetchDoctors(specialtyId || undefined, doctorSearch.trim() || undefined),
