@@ -112,9 +112,7 @@ async def me(user: AnyAccount, session: SessionDependency) -> MeRead:
 
 
 @router.patch("/me", response_model=MeRead)
-async def update_me(
-    payload: ProfileUpdate, user: AnyAccount, session: SessionDependency
-) -> MeRead:
+async def update_me(payload: ProfileUpdate, user: AnyAccount, session: SessionDependency) -> MeRead:
     updated = await account_service(session).update_profile(
         user,
         full_name=payload.full_name,

@@ -331,9 +331,7 @@ async def test_patient_can_update_reason_reschedule_and_filter_visits(
     doctor = await add_doctor(test_session_factory, specialty, full_name="BS. Minh")
     client, _, _ = await patient_client(make_client, test_session_factory)
 
-    created = (
-        await client.post("/api/visits", json=visit(doctor, at(9), "Đau đầu"))
-    ).json()
+    created = (await client.post("/api/visits", json=visit(doctor, at(9), "Đau đầu"))).json()
     visit_id = created["id"]
 
     # Update reason and reschedule
@@ -375,9 +373,7 @@ async def test_doctor_search_and_available_days(make_client, test_session_factor
     start_day = at(9).date()
     end_day = start_day + timedelta(days=2)
     days = (
-        await client.get(
-            f"/api/doctors/{doctor.id}/available-days?from={start_day}&to={end_day}"
-        )
+        await client.get(f"/api/doctors/{doctor.id}/available-days?from={start_day}&to={end_day}")
     ).json()
     assert len(days) == 3
     assert all(item["available_slots"] >= 0 for item in days)
