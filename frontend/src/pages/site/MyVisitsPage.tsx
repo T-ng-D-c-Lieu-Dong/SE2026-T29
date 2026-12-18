@@ -32,11 +32,13 @@ const VISIT_TABS: { id: VisitTab; label: string }[] = [
   { id: "cancelled", label: "Đã huỷ" },
 ];
 
-function tabFilters(tab: VisitTab, search: string): {
+interface VisitFilters {
   status?: VisitStatus;
   upcoming?: boolean;
   q?: string;
-} {
+}
+
+function tabFilters(tab: VisitTab, search: string): VisitFilters {
   const q = search.trim() || undefined;
   switch (tab) {
     case "upcoming":
