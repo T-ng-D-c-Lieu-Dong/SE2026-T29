@@ -19,6 +19,16 @@ on:
       dataset:
         description: "Initial dataset and test conditions"
         required: true
+      scenario:
+        description: "k6 script to run"
+        type: choice
+        options: [booking.js, clinic.js]
+        default: booking.js
+      target_port:
+        description: "Target port on demo host (80 via Nginx, 8000 direct API)"
+        type: choice
+        options: ["80", "8000"]
+        default: "80"
 
 permissions:
   contents: read
@@ -43,6 +53,8 @@ jobs:
       TARGET_RPS: ${{ inputs.target_rps }}
       TARGET_DATE: ${{ inputs.target_date }}
       DATASET: ${{ inputs.dataset }}
+      SCENARIO: ${{ inputs.scenario }}
+      TARGET_PORT: ${{ inputs.target_port }}
     steps:
       - name: Prepare evidence directory
         run: |
@@ -73,19 +85,24 @@ jobs:
             fi
           done
 
-      - name: Run k6 through the web proxy
+      - name: Run k6 against demo host
         run: |
           release=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["release"])' "$EVIDENCE_DIR/version.json")
           commit=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit_sha"])' "$EVIDENCE_DIR/version.json")
+          base_url="http://localhost"
+          if [[ "$TARGET_PORT" != "80" ]]; then
+            base_url="http://localhost:${TARGET_PORT}"
+          fi
           docker run --rm --network host --user "$(id -u):$(id -g)" \
             -v "$GITHUB_WORKSPACE/loadtest:/scripts:ro" \
             -v "$EVIDENCE_DIR:/results" -w /scripts \
             grafana/k6:2.3.0 run \
-            -e BASE_URL=http://localhost -e "DURATION=$DURATION" \
+            -e "BASE_URL=$base_url" -e "DURATION=$DURATION" \
             -e "TARGET_RPS=$TARGET_RPS" -e "TARGET_DATE=$TARGET_DATE" \
             -e "BOOKING_RELEASE=$release" -e "BOOKING_COMMIT_SHA=$commit" \
             -e "DATASET=$DATASET" -e "TEST_ENVIRONMENT=$(cat "$EVIDENCE_DIR/environment.txt")" \
-            -e SUMMARY_PATH=/results/summary.json booking.js \
+            -e SUMMARY_PATH=/results/summary.json -e SUMMARY_OUT=/results/summary.json \
+            "$SCENARIO" \
             2>&1 | tee "$EVIDENCE_DIR/k6.log"
 
       - name: Upload load test evidence even on threshold failure
