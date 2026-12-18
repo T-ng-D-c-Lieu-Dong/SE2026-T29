@@ -73,6 +73,7 @@ class SmokeTestRunner:
         body: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: float = 5.0,
+        use_cookies: bool = False,
     ) -> tuple[int, dict[str, Any] | str]:
         url = f"{self.base_url}{path}"
         req_headers = {"Accept": "application/json"}
@@ -91,8 +92,9 @@ class SmokeTestRunner:
             req_headers["Content-Type"] = "application/json"
 
         request = urllib.request.Request(url, data=data, headers=req_headers, method=method)  # noqa: S310
+        open_fn = self._opener.open if use_cookies else urllib.request.urlopen
         try:
-            with self._opener.open(request, timeout=timeout) as response:
+            with open_fn(request, timeout=timeout) as response:
                 status_code = response.status
                 raw = response.read().decode("utf-8")
                 if not raw:
@@ -374,7 +376,9 @@ class SmokeTestRunner:
                 "email": self.patient_email,
                 "password": self.patient_password,
             }
-            status, login_resp = self._http_request("POST", "/api/auth/login", body=login_payload)
+            status, login_resp = self._http_request(
+                "POST", "/api/auth/login", body=login_payload, use_cookies=True
+            )
             if status != 200 or not isinstance(login_resp, dict):
                 return SmokeTestResult(
                     success=False,
@@ -384,7 +388,7 @@ class SmokeTestRunner:
                     details={"status": status, "response": login_resp},
                 )
 
-            status, visits_resp = self._http_request("GET", "/api/visits")
+            status, visits_resp = self._http_request("GET", "/api/visits", use_cookies=True)
             if status != 200 or not isinstance(visits_resp, (list, dict)):
                 return SmokeTestResult(
                     success=False,
@@ -394,7 +398,7 @@ class SmokeTestRunner:
                     details={"status": status, "response": visits_resp},
                 )
 
-            self._http_request("POST", "/api/auth/logout")
+            self._http_request("POST", "/api/auth/logout", use_cookies=True)
             return SmokeTestResult(
                 success=True,
                 step="clinic_visits_flow",

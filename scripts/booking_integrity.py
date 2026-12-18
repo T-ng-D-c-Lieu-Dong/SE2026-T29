@@ -154,9 +154,7 @@ def _parse_booking_records(items: list[Any]) -> list[BookingRecord]:
     for item in items:
         if isinstance(item, dict) and "id" in item:
             doctor = item.get("doctor")
-            raw_doctor_id = (
-                doctor.get("id") if isinstance(doctor, dict) else item.get("doctor_id")
-            )
+            raw_doctor_id = doctor.get("id") if isinstance(doctor, dict) else item.get("doctor_id")
             records.append(
                 BookingRecord(
                     id=str(item["id"]),
