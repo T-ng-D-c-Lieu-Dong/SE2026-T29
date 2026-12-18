@@ -39,6 +39,7 @@ from app.domain import (
     SpecialtyNotFound,
     StockShort,
     TimeOffNotFound,
+    WrongPassword,
 )
 from app.services import InjectedBookingFault
 
@@ -56,6 +57,8 @@ DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     MedicineNotFound: 404,
     PrescriptionNotFound: 404,
     InvalidCredentials: 401,
+    # Not 401: the session is fine, and the page would take a 401 as signed out.
+    WrongPassword: 400,
     AccessDeniedError: 403,
     SlotAlreadyBooked: 409,
     BookingLimitReached: 409,
@@ -98,6 +101,7 @@ DOMAIN_ERROR_CODE: dict[type[Exception], str] = {
     PrescriptionNotAllowed: "visit_not_completed",
     PrescriptionDispensed: "prescription_dispensed",
     StockShort: "stock_short",
+    WrongPassword: "wrong_password",
 }
 # Losing PostgreSQL surfaces as an OSError (refused, DNS, timeout) before a connection exists,
 # OperationalError or InterfaceError once one drops, or a pool timeout. Other database errors,

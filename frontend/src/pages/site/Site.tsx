@@ -4,6 +4,7 @@ import type { Account } from "../../types";
 import { BookingPage } from "./BookingPage";
 import { HomePage } from "./HomePage";
 import { MyVisitsPage } from "./MyVisitsPage";
+import { ProfilePage } from "./ProfilePage";
 import { sitePageFromHash } from "./routes";
 import { SignInPage } from "./SignInPage";
 
@@ -20,10 +21,12 @@ export function PublicSite(): ReactNode {
       return <BookingPage />;
     case "visits":
       return <SignInPage page={page} reason="Đăng nhập để xem lịch khám của bạn." />;
+    case "profile":
+      return <SignInPage page={page} reason="Đăng nhập để xem và sửa hồ sơ của bạn." />;
   }
 }
 
-/** The site for a signed-in patient: the home page, booking, and their visits. */
+/** The site for a signed-in patient: the home page, booking, their visits and their profile. */
 export function PatientSite({ account }: { account: Account }): ReactNode {
   const page = sitePageFromHash(useHash());
   switch (page) {
@@ -35,5 +38,7 @@ export function PatientSite({ account }: { account: Account }): ReactNode {
     case "sign-in":
     case "visits":
       return <MyVisitsPage account={account} />;
+    case "profile":
+      return <ProfilePage account={account} />;
   }
 }

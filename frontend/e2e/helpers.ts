@@ -43,7 +43,7 @@ export interface Patient {
 }
 
 /** The site's pages, as the header menu names them. */
-export type SitePage = "Trang chủ" | "Đặt lịch" | "Lịch của tôi";
+export type SitePage = "Trang chủ" | "Đặt lịch" | "Lịch của tôi" | "Hồ sơ";
 
 /** Opens a page of the site from the header menu, as a visitor or a patient would. */
 export async function openSitePage(page: Page, name: SitePage): Promise<void> {

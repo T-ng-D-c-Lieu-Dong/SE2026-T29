@@ -1,4 +1,10 @@
-import type { Account, LoginInput, RegisterInput } from "../types";
+import type {
+  Account,
+  LoginInput,
+  PasswordChangeInput,
+  ProfileInput,
+  RegisterInput,
+} from "../types";
 import { apiFetch, UnauthorizedError } from "./client";
 
 /** The signed-in account, or null when nobody is signed in. */
@@ -23,4 +29,14 @@ export function register(input: RegisterInput): Promise<Account> {
 
 export function logout(): Promise<void> {
   return apiFetch<void>("/api/auth/logout", { method: "POST" });
+}
+
+/** Change the signed-in patient's own details; answers with the account as it now is. */
+export function updateProfile(input: ProfileInput): Promise<Account> {
+  return apiFetch<Account>("/api/me/profile", { method: "PATCH", body: JSON.stringify(input) });
+}
+
+/** Change the account's password. The account's other sessions end; this one stays. */
+export function changePassword(input: PasswordChangeInput): Promise<void> {
+  return apiFetch<void>("/api/me/password", { method: "POST", body: JSON.stringify(input) });
 }
