@@ -6,7 +6,7 @@ import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { DateAvailabilityStrip } from "../../components/DateAvailabilityStrip";
 import { CalendarCheckIcon, ClockIcon, UserIcon } from "../../components/Icons";
 import { SlotList } from "../../components/SlotList";
-import { downloadVisitIcs } from "../../components/VisitDetailDialog";
+import { downloadVisitIcs } from "../../ics";
 import { goTo, useHash } from "../../hashRoute";
 import { doctorLabel } from "../../labels";
 import { formatDate, formatTime, todayInBookingZone } from "../../time";
@@ -47,7 +47,7 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
   const [pendingDoctorId, setPendingDoctorId] = useState(
     () => queryDoctor || draft?.doctorId || "",
   );
-  const [doctor, setDoctor] = useState<Doctor | null>(null);
+  const [chosenDoctor, setDoctor] = useState<Doctor | null>(null);
   const [date, setDate] = useState(() => draft?.date || todayInBookingZone());
   const [slot, setSlot] = useState<string | null>(() => draft?.slot ?? null);
   const [reason, setReason] = useState(() => draft?.reason ?? "");
@@ -74,19 +74,12 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
     enabled: hasDoctorFilter,
   });
 
-  useEffect(() => {
-    if (!pendingDoctorId || !doctorsQuery.data) {
-      return;
-    }
-    const matched = doctorsQuery.data.find((item) => item.id === pendingDoctorId);
-    if (matched) {
-      setDoctor(matched);
-      if (!specialtyId) {
-        setSpecialtyId(matched.specialty.id);
-      }
-      setPendingDoctorId("");
-    }
-  }, [pendingDoctorId, doctorsQuery.data, specialtyId]);
+  const doctor =
+    chosenDoctor ??
+    (pendingDoctorId
+      ? (doctorsQuery.data?.find((item) => item.id === pendingDoctorId) ?? null)
+      : null);
+  const effectiveSpecialtyId = specialtyId || doctor?.specialty.id || "";
 
   const slotsQuery = useQuery({
     queryKey: ["doctor-slots", doctor?.id, date],
@@ -159,7 +152,7 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
               <span>Chuyên khoa</span>
               <select
                 name="specialty"
-                value={specialtyId}
+                value={effectiveSpecialtyId}
                 onChange={(event) => {
                   setSpecialtyId(event.target.value);
                   setPendingDoctorId("");

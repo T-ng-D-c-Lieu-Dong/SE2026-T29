@@ -405,7 +405,7 @@ async def test_patient_can_update_profile_and_change_password(
 
     changed = await client.post(
         "/api/auth/change-password",
-        json={"current_password": "password123", "new_password": "new-password-123"},
+        json={"current_password": "correct-horse-1", "new_password": "new-password-123"},
     )
     assert changed.status_code == 204
     relogin = await make_client().post(

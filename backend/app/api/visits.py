@@ -176,7 +176,9 @@ async def list_visits(
     )
     return VisitList(
         items=[
-            visit_read(appointment, *doctors[appointment.doctor_id], statuses_map.get(appointment.id))
+            visit_read(
+                appointment, *doctors[appointment.doctor_id], statuses_map.get(appointment.id)
+            )
             for appointment in appointments
         ],
         total=total,
