@@ -2552,7 +2552,9 @@ a.button {
 .specialty-tile--link {
   text-decoration: none;
   color: inherit;
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .specialty-tile--link:hover {

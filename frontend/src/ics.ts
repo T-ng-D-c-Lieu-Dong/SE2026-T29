@@ -2,7 +2,10 @@ import { doctorLabel } from "./labels";
 import type { Visit } from "./types";
 
 function toIcsTimestamp(iso: string): string {
-  return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  return new Date(iso)
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
 }
 
 export function downloadVisitIcs(visit: Visit): void {
