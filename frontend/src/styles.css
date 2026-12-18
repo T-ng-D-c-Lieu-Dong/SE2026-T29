@@ -122,9 +122,9 @@ svg {
   overflow: hidden;
   color: #ffffff;
   background:
-    radial-gradient(circle at 88% -12%, rgba(94, 234, 212, 0.34), transparent 42%),
-    radial-gradient(circle at -4% 118%, rgba(3, 22, 24, 0.55), transparent 48%),
-    linear-gradient(120deg, #0a3633 0%, #0d524d 42%, #0f6f67 78%, #10837a 100%);
+    radial-gradient(circle at 86% -10%, rgba(125, 211, 252, 0.3), transparent 45%),
+    radial-gradient(circle at -4% 118%, rgba(2, 30, 46, 0.5), transparent 50%),
+    linear-gradient(118deg, #0b3a57 0%, #0c5670 38%, #0f736d 72%, #129886 100%);
 }
 
 /* Dot grid that fades out towards the cards. */
@@ -139,20 +139,51 @@ svg {
   mask-image: linear-gradient(to bottom, #000 0%, transparent 80%);
 }
 
-/* Soft concentric rings in the top-right corner. */
+/* A large, faint medical cross in the top-right corner. */
 .hero::after {
   content: "";
   position: absolute;
-  top: -300px;
-  right: -160px;
+  top: -36px;
+  right: max(4%, calc((100% - var(--container)) / 2));
   z-index: -1;
-  width: 560px;
-  height: 560px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 70px rgba(255, 255, 255, 0.025),
-    0 0 0 140px rgba(255, 255, 255, 0.02);
+  width: 240px;
+  height: 240px;
+  background: rgba(255, 255, 255, 0.07);
+  clip-path: polygon(
+    34% 0,
+    66% 0,
+    66% 34%,
+    100% 34%,
+    100% 66%,
+    66% 66%,
+    66% 100%,
+    34% 100%,
+    34% 66%,
+    0 66%,
+    0 34%,
+    34% 34%
+  );
+}
+
+/* A heartbeat line along the bottom of the header, fading out behind the text. */
+.hero__pulse {
+  position: absolute;
+  left: 0;
+  bottom: clamp(72px, 8.6vw, 98px);
+  z-index: -1;
+  width: 100%;
+  height: 72px;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 60%, #000 88%, transparent);
+  mask-image: linear-gradient(to right, transparent 42%, #000 60%, #000 88%, transparent);
+}
+
+.hero__pulse path {
+  vector-effect: non-scaling-stroke;
 }
 
 .hero__inner {
@@ -177,20 +208,29 @@ svg {
 .brand__mark {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
-  font-size: 19px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(2, 30, 46, 0.5);
+  color: var(--brand-700);
+  font-size: 22px;
 }
 
-.eyebrow {
-  font-size: 12.5px;
+.brand__mark svg {
+  fill: rgba(20, 163, 143, 0.16);
+}
+
+.brand__name {
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.01em;
+  color: #ffffff;
+}
+
+.brand__tagline {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.76);
 }
 
 .hero__intro {
@@ -210,38 +250,6 @@ h1 {
   margin-top: 12px;
   color: rgba(255, 255, 255, 0.84);
   font-size: clamp(15px, 1.6vw, 17px);
-}
-
-.env-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 14px 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
-  background: rgba(4, 30, 28, 0.32);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-
-.env-badge::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #fbbf24;
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.25);
-}
-
-.env-badge[data-env="production"]::before,
-.env-badge[data-env="prod"]::before {
-  background: #4ade80;
-  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25);
 }
 
 /* ---------- Layout ---------- */
@@ -313,6 +321,326 @@ h2 {
   margin-top: 2px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.panel__step {
+  margin-bottom: 2px;
+  color: var(--brand-700);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Sign-in page: how booking goes ---------- */
+
+.booking-intro {
+  gap: 26px;
+}
+
+.steps {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps__item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+/* The line that joins one step's number to the next. */
+.steps__item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: -14px;
+  left: 16px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--brand-100);
+}
+
+.steps__number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--brand-500), var(--brand-700));
+  box-shadow: 0 4px 10px -4px rgba(15, 118, 110, 0.6);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.steps__title {
+  padding-top: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.steps__detail {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.booking-intro__heading {
+  margin-bottom: 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.specialty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.specialty-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.specialty-tile__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-700);
+  font-size: 19px;
+}
+
+/* ---------- Public site: header menu and home page ---------- */
+
+/* The site's pages, in the header between the clinic's name and the account. */
+.site-nav {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.site-nav__list {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(4, 30, 28, 0.24);
+  list-style: none;
+}
+
+.site-nav__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.site-nav__link:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.site-nav__link:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.site-nav__link[aria-current="page"] {
+  background: #ffffff;
+  color: var(--brand-800);
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+a.button {
+  text-decoration: none;
+}
+
+/* A call to act on the dark header. */
+.button--light {
+  min-height: 50px;
+  padding: 0 22px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px -12px rgba(2, 30, 46, 0.7);
+  color: var(--brand-800);
+  font-size: 15.5px;
+}
+
+.button--light:hover {
+  background: var(--brand-50);
+  transform: translateY(-1px);
+}
+
+.button--light:hover .button__icon {
+  transform: translateX(3px);
+}
+
+.home {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: clamp(16px, 2vw, 24px);
+  margin-top: calc(-1 * clamp(68px, 8vw, 92px));
+}
+
+.info-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 1.6vw, 18px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.info-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid rgba(15, 27, 36, 0.06);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.info-card__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-700);
+  font-size: 20px;
+}
+
+.info-card__label {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.info-card__value {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.info-card__value a {
+  color: var(--brand-700);
+  font-size: 18px;
+  text-decoration: none;
+}
+
+.info-card__value a:hover {
+  text-decoration: underline;
+}
+
+.info-card__note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(16px, 2vw, 24px);
+  align-items: start;
+}
+
+.home .booking-intro .button {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.doctor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doctor-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.doctor-tile__avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--brand-100), var(--brand-50));
+  color: var(--brand-700);
+  font-size: 19px;
+}
+
+.doctor-tile__name {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.doctor-tile__meta {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* One narrow column, for a page that is a single form. */
+.layout--narrow {
+  max-width: 560px;
 }
 
 /* ---------- Form fields ---------- */
@@ -672,6 +1000,11 @@ h2 {
   transform: translateY(-1px);
 }
 
+.button--primary.button--sm {
+  min-height: 36px;
+  font-size: 13px;
+}
+
 .button--primary:active:not(:disabled) {
   transform: translateY(0);
 }
@@ -819,6 +1152,20 @@ h2 {
 
 .banner--success .banner__icon {
   color: var(--success-700);
+}
+
+.banner--warning {
+  background: #fff7e6;
+  border-color: #fde3a7;
+  color: #6b4100;
+}
+
+.banner--warning .banner__icon {
+  color: #b86e00;
+}
+
+.banner--warning .banner__message strong {
+  font-weight: 700;
 }
 
 .loading {
@@ -1303,11 +1650,6 @@ h2 {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.layout--narrow {
-  grid-template-columns: minmax(0, 520px);
-  justify-content: center;
-}
-
 .layout--single {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1333,6 +1675,21 @@ h2 {
 .field-row .field,
 .field-row input {
   min-width: 0;
+}
+
+/* A medicine's unit: the list, and under it the unit typed when "Khác…" is chosen. */
+.unit-field {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+
+/* A line of help in a form, such as the hours a new doctor gets. */
+.form-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .field select {
@@ -1497,21 +1854,476 @@ h2 {
 
 .doctor-roster li {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 
-.doctor-roster li.is-inactive {
+.doctor-roster__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.doctor-roster li > .button {
+  flex-shrink: 0;
+}
+
+/* A doctor who stopped taking bookings is faded; their remove button stays readable. */
+.doctor-roster li.is-inactive .doctor-roster__info {
   opacity: 0.6;
+}
+
+.doctor-roster__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+/* ---------- Administration: sidebar and sections ---------- */
+
+.hero--compact .hero__inner {
+  padding-bottom: clamp(84px, 9vw, 100px);
+}
+
+.hero--compact .hero__intro {
+  margin-top: clamp(16px, 3vw, 26px);
+}
+
+.hero--compact h1 {
+  font-size: clamp(26px, 3.4vw, 34px);
+}
+
+/* A section's parts one above the other: tabs, filters, panels. */
+.admin-stack {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.tabs--section {
+  display: inline-flex;
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tabs--section .tabs__tab {
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+/* Filters above a list: fields side by side, wrapping on a narrow screen. */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.filter-bar .field {
+  min-width: 150px;
+}
+
+.filter-bar__grow {
+  flex: 1 1 220px;
+}
+
+.admin-columns.admin-columns--even {
+  grid-template-columns: 1fr 1fr;
+}
+
+.week-hours {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-hours__day {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.week-hours__label {
+  padding-top: 8px;
+  font-weight: 700;
+  color: var(--brand-800);
+}
+
+.week-hours__blocks {
+  display: grid;
+  gap: 6px;
+}
+
+.week-hours__block {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-hours__block input {
+  width: 110px;
+}
+
+.week-hours__off {
+  padding-top: 8px;
+  color: var(--muted);
+}
+
+.time-off-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.time-off-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.time-off-list li > div {
+  display: grid;
+}
+
+.cell-link {
+  display: block;
+  color: var(--brand-800);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cell-link:hover,
+.cell-link:focus-visible {
+  text-decoration: underline;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  color: var(--brand-800);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link:hover,
+.back-link:focus-visible {
+  text-decoration: underline;
+}
+
+.back-link svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Label and value pairs, such as a patient's profile. */
+.detail-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 16px;
+}
+
+.detail-list dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.detail-list dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* Wider than the other pages: a sidebar and a form beside a list. */
+.container.admin-layout {
+  max-width: 1400px;
+}
+
+.admin-layout {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 24px);
+  align-items: start;
+  margin-top: calc(-1 * clamp(56px, 6vw, 68px));
+}
+
+.admin-nav {
+  position: sticky;
+  top: 16px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid rgba(15, 27, 36, 0.06);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.admin-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-nav__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.admin-nav__link:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.admin-nav__link[aria-current="page"] {
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-800);
+}
+
+.admin-nav__icon {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.admin-nav__link[aria-current="page"] .admin-nav__icon {
+  color: var(--brand-700);
+}
+
+/* A count next to a section, such as prescriptions waiting to be dispensed. */
+.admin-nav__badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-main {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2vw, 24px);
+  min-width: 0;
+}
+
+/* A section with a form beside its list. */
+.admin-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(16px, 2vw, 24px);
+  align-items: start;
+}
+
+/* Search and filters above a list. */
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.list-toolbar .field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.dialog--form {
+  width: min(100%, 560px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.dialog__form {
+  margin-top: 18px;
+}
+
+.dialog__form .dialog__actions {
+  margin-top: 6px;
+}
+
+@media (max-width: 1180px) {
+  .admin-columns.admin-columns--even {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a narrow screen the sidebar becomes a row of sections above the content. */
+@media (max-width: 980px) {
+  .admin-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-nav {
+    position: static;
+    overflow-x: auto;
+  }
+
+  .admin-nav__list {
+    flex-direction: row;
+  }
 }
 
 /* ---------- Responsive ---------- */
 
+/* ---------- Days with visits ---------- */
+
+.day-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-strip__label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.day-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-strip__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.day-strip__more {
+  height: 100%;
+}
+
+.day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 96px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.day-chip:hover {
+  border-color: var(--brand-400);
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+
+.day-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.day-chip[aria-pressed="true"],
+.day-chip[aria-pressed="true"]:hover {
+  border-color: var(--brand-700);
+  background: var(--brand-700);
+  color: #ffffff;
+}
+
+.day-chip__day {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.day-chip__count {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
 @media (max-width: 980px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home__columns,
+  .info-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The menu takes its own row under the clinic's name and the account. */
+  .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .hero::after {
+    width: 150px;
+    height: 150px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero__pulse {
+    display: none;
   }
 }
 
@@ -1524,8 +2336,13 @@ h2 {
     padding-bottom: 92px;
   }
 
-  .layout {
+  .layout,
+  .home {
     margin-top: -64px;
+  }
+
+  .site-nav__link {
+    padding: 0 12px;
   }
 
   .panel__header .field--inline {
@@ -1554,5 +2371,142 @@ h2 {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+/* Pharmacy: stock states and the tables of medicines and movements. */
+.badge--low {
+  background: #fff7e6;
+  box-shadow: inset 0 0 0 1px #fde3a7;
+  color: #8a5300;
+}
+
+.badge--out {
+  background: var(--danger-50);
+  box-shadow: inset 0 0 0 1px var(--danger-200);
+  color: var(--danger-800);
+}
+
+.badge--inactive {
+  background: #f1f4f6;
+  box-shadow: inset 0 0 0 1px #e3e8ec;
+  color: #52616d;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table .cell-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.stock-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quantity--in {
+  color: var(--success-800);
+}
+
+.quantity--out {
+  color: var(--danger-800);
+}
+
+.medicine-row--inactive td:not(.table__actions) {
+  color: var(--muted);
+}
+
+.check-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check-field input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand-700);
+}
+
+/* Prescriptions: the wide dialog, each medicine's line of fields, and reading one. */
+.dialog--wide {
+  width: min(100%, 780px);
+}
+
+.dialog__body {
+  margin-top: 18px;
+}
+
+.prescription {
+  display: grid;
+  gap: 16px;
+}
+
+.prescription__total {
+  margin: 0;
+  text-align: right;
+}
+
+.prescription__advice {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.prescription-lines {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.prescription-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 110px;
+  gap: 10px 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.prescription-line legend {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.prescription-line__usage {
+  grid-column: 1 / 3;
+}
+
+.prescription-line__remove {
+  align-self: end;
+}
+
+@media (max-width: 640px) {
+  .prescription-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .prescription-line > :first-of-type,
+  .prescription-line__usage {
+    grid-column: 1 / -1;
   }
 }

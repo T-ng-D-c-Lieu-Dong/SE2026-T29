@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertCircleIcon, CheckCircleIcon, RefreshIcon } from "./Icons";
+import { AlertCircleIcon, AlertTriangleIcon, CheckCircleIcon, RefreshIcon } from "./Icons";
 
 interface ErrorBannerProps {
   message: string;
@@ -44,6 +44,18 @@ export function StatusBanner({ message }: StatusBannerProps): ReactNode {
         <CheckCircleIcon />
       </span>
       <p className="banner__message">{message}</p>
+    </div>
+  );
+}
+
+/** Something to act on soon, that is not an error: medicines running low. */
+export function WarningBanner({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <div className="banner banner--warning">
+      <span className="banner__icon" aria-hidden="true">
+        <AlertTriangleIcon />
+      </span>
+      <div className="banner__body">{children}</div>
     </div>
   );
 }

@@ -17,7 +17,7 @@ async function expectOk(response: { ok(): boolean; status(): number; text(): Pro
 }
 
 /**
- * Creates this run's doctor, open around the clock so the tests never depend on the hour they
+ * Creates this run's doctor, in a room of the run, open around the clock so the tests never depend on the hour they
  * run at, and the doctor's account; no receptionist, the doctor checks patients in. Names carry
  * the run id, so runs never share data on a database that is kept between runs.
  */
@@ -34,37 +34,36 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     await expectOk(specialty);
     const specialtyBody = (await specialty.json()) as { id: string; name: string };
 
+    // A room for this run's doctor, as the Phòng khám section adds one.
+    const room = await admin.post("/api/admin/rooms", {
+      data: { code: `P.E2E-${runId}`.slice(0, 40), name: "E2E", floor: 1 },
+    });
+    await expectOk(room);
+    const roomBody = (await room.json()) as { id: string; code: string };
+
+    // The doctor comes with the account they sign in with, as on the administration page.
+    const doctorUser = {
+      email: `e2e-doctor-${runId}@example.test`,
+      password: randomBytes(12).toString("base64url"),
+    };
     const doctor = await admin.post("/api/admin/doctors", {
       data: {
         specialty_id: specialtyBody.id,
         full_name: `Bác sĩ E2E ${runId}`,
         title: "BS",
-        room: "P.E2E",
+        room_id: roomBody.id,
         slot_minutes: 30,
         working_hours: AROUND_THE_CLOCK,
+        account: doctorUser,
       },
     });
     await expectOk(doctor);
     const doctorBody = (await doctor.json()) as { id: string; full_name: string };
 
-    const doctorUser = {
-      email: `e2e-doctor-${runId}@example.test`,
-      password: randomBytes(12).toString("base64url"),
-    };
-    await expectOk(
-      await admin.post("/api/admin/staff", {
-        data: {
-          ...doctorUser,
-          full_name: doctorBody.full_name,
-          role: "doctor",
-          doctor_id: doctorBody.id,
-        },
-      }),
-    );
-
     const state: ClinicState = {
       runId,
       specialty: { id: specialtyBody.id, name: specialtyBody.name },
+      room: { id: roomBody.id, code: roomBody.code },
       doctor: { id: doctorBody.id, label: `BS ${doctorBody.full_name}` },
       doctorUser,
     };

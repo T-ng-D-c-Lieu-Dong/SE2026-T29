@@ -82,6 +82,54 @@ class CatalogConflict(BookingError):
     """A specialty code or a doctor's account link is already taken."""
 
 
+class RoomNotFound(BookingError):
+    """The room does not exist."""
+
+
+class RoomConflict(BookingError):
+    """Another room already uses this code."""
+
+
+class RoomInUse(BookingError):
+    """Doctors see patients in this room, so it can only be closed, not deleted."""
+
+
+class RoomClosed(BookingError):
+    """The room is closed and takes no new doctors."""
+
+
+class MedicineNotFound(BookingError):
+    """The medicine does not exist."""
+
+
+class MedicineConflict(BookingError):
+    """Another medicine already has this name and strength."""
+
+
+class MedicineUnavailable(BookingError):
+    """The clinic no longer keeps this medicine, so it cannot be prescribed."""
+
+
+class PrescriptionNotFound(BookingError):
+    """The visit has no prescription, or the prescription does not exist."""
+
+
+class PrescriptionNotAllowed(BookingError):
+    """Only a finished visit gets a prescription."""
+
+
+class PrescriptionDispensed(BookingError):
+    """The prescription was handed out, so it no longer changes."""
+
+
+class StockShort(BookingError):
+    """The pharmacy lacks some of the medicines; ``lacking`` says which and how many."""
+
+    def __init__(self, message: str, lacking: list[dict[str, object]]) -> None:
+        super().__init__(message)
+        self.lacking = lacking
+
+
 class AccountError(Exception):
     """Base class for expected account errors."""
 
@@ -92,3 +140,7 @@ class EmailAlreadyRegistered(AccountError):
 
 class InvalidCredentials(AccountError):
     """The email address and password do not match an active account."""
+
+
+class PatientNotFound(AccountError):
+    """The patient does not exist."""

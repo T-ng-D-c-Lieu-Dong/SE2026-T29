@@ -1,30 +1,42 @@
-"""Administration: specialties, doctors, working hours, time off and staff accounts."""
+"""Administration: specialties, doctors with their accounts, working hours, time off and the
+clinic's visits, which the administrator may cancel for the clinic.
+
+The only accounts made here are doctors', with the doctor, and removing a doctor deletes
+their account with them. Administrators are made from a shell
+(``python -m app.cli create-staff``), and no new reception accounts are made at all.
+"""
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.appointments import TelemetryDependency
 from app.api.clinic import doctor_read
 from app.api.deps import AdminAccount, SessionDependency, account_service, clinic_service
+from app.api.staff import staff_visit_read
 from app.models import UserRole
 from app.repositories import AccountRepository
 from app.schemas.clinic import (
     DoctorCreate,
+    DoctorCreated,
     DoctorRead,
+    DoctorRemoved,
     DoctorUpdate,
     SpecialtyCreate,
     SpecialtyRead,
     SpecialtyUpdate,
-    StaffCreate,
     StaffRead,
     TimeOffCreate,
     TimeOffCreated,
     TimeOffRead,
     WorkingHoursUpdate,
 )
+from app.schemas.visits import AdminVisitList, ClinicCancellation, StaffVisitRead, VisitStatus
+from app.services.scheduling import DEFAULT_WORKING_HOURS
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -61,19 +73,35 @@ async def list_doctors(_: AdminAccount, session: SessionDependency) -> list[Doct
     return [doctor_read(profile) for profile in profiles]
 
 
-@router.post("/doctors", response_model=DoctorRead, status_code=status.HTTP_201_CREATED)
+@router.post("/doctors", response_model=DoctorCreated, status_code=status.HTTP_201_CREATED)
 async def create_doctor(
     payload: DoctorCreate, _: AdminAccount, session: SessionDependency
-) -> DoctorRead:
+) -> DoctorCreated:
+    """Add a doctor together with the account they sign in with to receive their visits.
+
+    Both are written in one transaction: when the doctor cannot be added (unknown specialty,
+    invalid hours) the session ends without a commit, so the account is not kept either.
+    """
+    account = await account_service(session).add_doctor_account(
+        email=payload.account.email,
+        password=payload.account.password,
+        full_name=payload.full_name,
+    )
+    hours = (
+        list(DEFAULT_WORKING_HOURS)
+        if payload.working_hours is None
+        else [block.to_hours() for block in payload.working_hours]
+    )
     profile = await clinic_service(session).add_doctor(
         specialty_id=payload.specialty_id,
         full_name=payload.full_name,
         title=payload.title,
-        room=payload.room,
+        room_id=payload.room_id,
         slot_minutes=payload.slot_minutes,
-        hours=[block.to_hours() for block in payload.working_hours],
+        hours=hours,
+        user_id=account.id,
     )
-    return doctor_read(profile)
+    return DoctorCreated(**doctor_read(profile).model_dump(), account_email=account.email)
 
 
 @router.patch("/doctors/{doctor_id}", response_model=DoctorRead)
@@ -84,6 +112,29 @@ async def update_doctor(
         doctor_id, payload.model_dump(exclude_unset=True)
     )
     return doctor_read(profile)
+
+
+@router.delete("/doctors/{doctor_id}", response_model=DoctorRemoved)
+async def remove_doctor(
+    doctor_id: UUID, _: AdminAccount, session: SessionDependency
+) -> DoctorRemoved:
+    """Take a doctor out of the clinic, and delete their account, in one transaction.
+
+    The doctor leaves every list at once, and their booked visits from now on are cancelled
+    for the clinic. One who had visits stays in the database for them, so patients still see
+    who saw them; one who never had a visit is deleted. A doctor already removed, and the
+    hidden doctor of the old booking API, are not found.
+    """
+    retired = await clinic_service(session).retire_doctor(doctor_id)
+    if retired.user_id is not None:
+        await account_service(session).delete_account(retired.user_id)
+    removed = DoctorRemoved(
+        id=retired.doctor.id,
+        full_name=retired.doctor.full_name,
+        cancelled_visits=len(retired.cancelled),
+    )
+    await session.commit()
+    return removed
 
 
 @router.put("/doctors/{doctor_id}/working-hours", response_model=DoctorRead)
@@ -136,6 +187,7 @@ async def delete_time_off(
 
 @router.get("/staff", response_model=list[StaffRead])
 async def list_staff(_: AdminAccount, session: SessionDependency) -> list[StaffRead]:
+    """Staff accounts, so the doctor list can show the email each doctor signs in with."""
     rows = await AccountRepository(session).list_staff()
     return [
         StaffRead(
@@ -150,22 +202,49 @@ async def list_staff(_: AdminAccount, session: SessionDependency) -> list[StaffR
     ]
 
 
-@router.post("/staff", response_model=StaffRead, status_code=status.HTTP_201_CREATED)
-async def create_staff(
-    payload: StaffCreate, _: AdminAccount, session: SessionDependency
-) -> StaffRead:
-    user = await account_service(session).create_staff(
-        email=payload.email,
-        password=payload.password,
-        full_name=payload.full_name,
-        role=UserRole(payload.role),
-        doctor_id=payload.doctor_id,
+@router.get("/visits", response_model=AdminVisitList)
+async def list_visits(
+    _: AdminAccount,
+    session: SessionDependency,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    doctor_id: UUID | None = None,
+    visit_status: Annotated[VisitStatus | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> AdminVisitList:
+    """Every doctor's visits, filtered; days are clinic-calendar days, both ends included.
+
+    ``q`` finds a patient by name or phone, or a visit by its booking code. Cancelled visits
+    (``status=cancelled``) come newest cancellation first, the others by start.
+    """
+    visits, total = await clinic_service(session).admin_visits(
+        date_from=date_from,
+        date_to=date_to,
+        doctor_id=doctor_id,
+        status=visit_status,
+        search=(q or "").strip() or None,
+        limit=limit,
+        offset=offset,
     )
-    return StaffRead(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        is_active=user.is_active,
-        doctor_id=payload.doctor_id,
+    return AdminVisitList(
+        items=[staff_visit_read(visit, UserRole.ADMIN) for visit in visits],
+        total=total,
+        limit=limit,
+        offset=offset,
     )
+
+
+@router.post("/visits/{visit_id}/cancel", response_model=StaffVisitRead)
+async def cancel_visit(
+    visit_id: UUID,
+    payload: ClinicCancellation,
+    _: AdminAccount,
+    session: SessionDependency,
+    telemetry: TelemetryDependency,
+) -> StaffVisitRead:
+    """Cancel a booked visit for the clinic; the patient sees it cancelled by the clinic, with
+    the reason when one is given. Any other visit is 409 ``invalid_status``."""
+    visit = await clinic_service(session, telemetry).cancel_for_clinic(visit_id, payload.reason)
+    return staff_visit_read(visit, UserRole.ADMIN)

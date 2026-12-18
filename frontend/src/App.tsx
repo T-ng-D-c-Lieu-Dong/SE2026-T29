@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { describeError } from "./api/client";
 import { ErrorBanner } from "./components/Banners";
 import { AdminPage } from "./pages/AdminPage";
-import { AuthPage } from "./pages/AuthPage";
-import { PatientPage } from "./pages/PatientPage";
+import { PatientSite, PublicSite } from "./pages/site/Site";
 import { StaffDayPage } from "./pages/StaffDayPage";
 import { createQueryClient } from "./queryClient";
 import { useMe } from "./session";
@@ -35,11 +34,11 @@ export function Shell(): ReactNode {
   }
   const account = me.data;
   if (!account) {
-    return <AuthPage />;
+    return <PublicSite />;
   }
   switch (account.role) {
     case "patient":
-      return <PatientPage account={account} />;
+      return <PatientSite account={account} />;
     case "admin":
       return <AdminPage account={account} />;
     case "receptionist":

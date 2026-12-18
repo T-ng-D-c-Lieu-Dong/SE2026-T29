@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Date, cast, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from app.models import (
     Patient,
     Specialty,
 )
+from app.repositories.search import LIKE_ESCAPE, contains_pattern
 
 ACTIVE_SLOT_CONSTRAINT = "uq_appointments_active_starts_at"
 BOOKING_CODE_CONSTRAINT = "uq_appointments_booking_code"
@@ -223,6 +224,13 @@ class AppointmentRepository:
         )
         return int(count or 0)
 
+    async def count_for_doctor(self, doctor_id: UUID) -> int:
+        """Every visit the doctor ever had, whatever its status, deleted ones included."""
+        count = await self.session.scalar(
+            select(func.count()).select_from(Appointment).where(Appointment.doctor_id == doctor_id)
+        )
+        return int(count or 0)
+
     async def lock_doctor(self, doctor_id: UUID) -> None:
         """Serialize bookings with one doctor until the transaction ends."""
         await self.session.execute(
@@ -355,7 +363,12 @@ class AppointmentRepository:
         return bool(await self.session.scalar(query))
 
     async def cancel_booked_between(
-        self, doctor_id: UUID, start: datetime, end: datetime, cancelled_at: datetime
+        self,
+        doctor_id: UUID,
+        start: datetime,
+        end: datetime,
+        cancelled_at: datetime,
+        reason: str | None = None,
     ) -> list[Appointment]:
         """Cancel, for the clinic, the doctor's booked visits that overlap [start, end)."""
         rows = await self.session.scalars(
@@ -371,6 +384,7 @@ class AppointmentRepository:
                 status=AppointmentStatus.CANCELLED.value,
                 cancelled_at=cancelled_at,
                 cancelled_by=CancelledBy.CLINIC.value,
+                cancel_reason=reason,
             )
             .returning(Appointment)
         )
@@ -400,6 +414,106 @@ class AppointmentRepository:
             query = query.where(Appointment.doctor_id == doctor_id)
         rows = await self.session.execute(query)
         return [StaffVisit(*row) for row in rows]
+
+    async def admin_visits(
+        self,
+        *,
+        start: datetime | None,
+        end: datetime | None,
+        doctor_id: UUID | None,
+        status: str | None,
+        search: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[StaffVisit], int]:
+        """Visits with a doctor for the administration page, and how many match in all.
+
+        Starting in [start, end) when given. ``search`` matches the patient's name or phone, or
+        the booking code. Cancelled visits come newest cancellation first, others by start.
+        """
+        conditions: list[Any] = [
+            Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+            Appointment.is_deleted.is_(False),
+        ]
+        if start is not None:
+            conditions.append(Appointment.starts_at >= start)
+        if end is not None:
+            conditions.append(Appointment.starts_at < end)
+        if doctor_id is not None:
+            conditions.append(Appointment.doctor_id == doctor_id)
+        if status is not None:
+            conditions.append(Appointment.status == status)
+        if search:
+            pattern = contains_pattern(search)
+            conditions.append(
+                Patient.full_name.ilike(pattern, escape=LIKE_ESCAPE)
+                | Patient.phone.ilike(pattern, escape=LIKE_ESCAPE)
+                | Appointment.booking_code.ilike(pattern, escape=LIKE_ESCAPE)
+            )
+        order = (
+            (Appointment.cancelled_at.desc().nulls_last(), Appointment.starts_at)
+            if status == AppointmentStatus.CANCELLED.value
+            else (Appointment.starts_at, Doctor.full_name, Appointment.created_at)
+        )
+        rows = await self.session.execute(
+            select(Appointment, Doctor, Specialty, Patient)
+            .join(Doctor, Doctor.id == Appointment.doctor_id)
+            .join(Specialty, Specialty.id == Doctor.specialty_id)
+            .outerjoin(Patient, Patient.id == Appointment.patient_id)
+            .where(*conditions)
+            .order_by(*order)
+            .limit(limit)
+            .offset(offset)
+        )
+        total = await self.session.scalar(
+            select(func.count())
+            .select_from(Appointment)
+            .outerjoin(Patient, Patient.id == Appointment.patient_id)
+            .where(*conditions)
+        )
+        return [StaffVisit(*row) for row in rows], int(total or 0)
+
+    async def patient_visits(self, patient_id: UUID, limit: int = 200) -> list[StaffVisit]:
+        """A patient's visits with a doctor, newest first, removed doctors included."""
+        rows = await self.session.execute(
+            select(Appointment, Doctor, Specialty, Patient)
+            .join(Doctor, Doctor.id == Appointment.doctor_id)
+            .join(Specialty, Specialty.id == Doctor.specialty_id)
+            .join(Patient, Patient.id == Appointment.patient_id)
+            .where(
+                Appointment.patient_id == patient_id,
+                Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+                Appointment.is_deleted.is_(False),
+            )
+            .order_by(Appointment.starts_at.desc(), Appointment.created_at.desc())
+            .limit(limit)
+        )
+        return [StaffVisit(*row) for row in rows]
+
+    async def visit_days(
+        self, start: datetime, zone: str, doctor_id: UUID | None = None
+    ) -> list[tuple[date, int]]:
+        """Days with visits from ``start`` on, as dates in ``zone``, with how many each has.
+
+        Counted as on the clinic's day list, without cancelled visits: deleted visits and
+        bookings without a doctor do not count.
+        """
+        day = cast(func.timezone(zone, Appointment.starts_at), Date).label("day")
+        query = (
+            select(day, func.count())
+            .where(
+                Appointment.doctor_id != DEFAULT_DOCTOR_ID,
+                Appointment.is_deleted.is_(False),
+                OCCUPYING,
+                Appointment.starts_at >= start,
+            )
+            .group_by(day)
+            .order_by(day)
+        )
+        if doctor_id is not None:
+            query = query.where(Appointment.doctor_id == doctor_id)
+        rows = await self.session.execute(query)
+        return [(row[0], row[1]) for row in rows]
 
     async def staff_visit(self, appointment_id: UUID) -> StaffVisit | None:
         row = (

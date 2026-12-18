@@ -1,25 +1,48 @@
 import { useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { login, register } from "../api/auth";
-import { describeError } from "../api/client";
-import { ErrorBanner } from "../components/Banners";
-import { UserIcon } from "../components/Icons";
-import { PageFrame } from "../components/PageFrame";
-import { useSignedIn } from "../session";
-import type { Gender } from "../types";
+import { login, register } from "../../api/auth";
+import { describeError } from "../../api/client";
+import { ErrorBanner } from "../../components/Banners";
+import { UserIcon } from "../../components/Icons";
+import { goTo } from "../../hashRoute";
+import { useSignedIn } from "../../session";
+import type { Account, Gender } from "../../types";
+import { hashAfterSignIn, type SitePage } from "./routes";
+import { SiteFrame } from "./SiteFrame";
 
 type Mode = "login" | "register";
 
-export function AuthPage(): ReactNode {
+interface SignInPageProps {
+  /** The page the visitor opened: the sign-in page itself, or a patient page that needs it. */
+  page: SitePage;
+  /** Why this page asks to sign in, when the visitor opened another page. */
+  reason?: string;
+}
+
+/** Signing in, or a new patient making an account. Once signed in, a patient goes on to the page
+ * they wanted (or their visits) and staff to their own page. */
+export function SignInPage({ page, reason }: SignInPageProps): ReactNode {
   const [mode, setMode] = useState<Mode>("login");
+  const signedIn = useSignedIn();
+
+  function onSignedIn(account: Account): void {
+    // The hash first: the next render, for the account, already reads the page to open.
+    goTo(hashAfterSignIn(account, page));
+    signedIn(account);
+  }
 
   return (
-    <PageFrame
-      title="Đặt lịch khám bệnh"
-      subtitle="Chọn chuyên khoa, bác sĩ và giờ khám phù hợp. Đăng nhập để đặt và theo dõi lịch của bạn."
+    <SiteFrame
+      page={page}
+      signingIn
+      title="Đăng nhập hoặc tạo tài khoản"
+      subtitle={
+        reason ??
+        "Bệnh nhân đăng nhập để đặt và xem lịch khám. Nhân viên dùng tài khoản do quản trị viên cấp."
+      }
     >
-      <main className="container layout layout--narrow">
-        <section className="panel" aria-labelledby="auth-heading">
+      <main className="container layout layout--single layout--narrow">
+        <section className="panel auth-panel" aria-labelledby="auth-heading">
           <div className="panel__header">
             <div className="panel__title">
               <span className="panel__icon" aria-hidden="true">
@@ -30,7 +53,9 @@ export function AuthPage(): ReactNode {
                   {mode === "login" ? "Đăng nhập" : "Tạo tài khoản bệnh nhân"}
                 </h2>
                 <p className="panel__subtitle">
-                  Nhân viên phòng khám dùng tài khoản do quản trị viên cấp.
+                  {mode === "login"
+                    ? "Chưa có tài khoản? Chọn Đăng ký để tạo trong một phút."
+                    : "Tạo tài khoản để đặt và theo dõi lịch khám của bạn."}
                 </p>
               </div>
             </div>
@@ -61,18 +86,21 @@ export function AuthPage(): ReactNode {
             </button>
           </div>
 
-          {mode === "login" ? <LoginForm /> : <RegisterForm />}
+          {mode === "login" ? (
+            <LoginForm onSignedIn={onSignedIn} />
+          ) : (
+            <RegisterForm onSignedIn={onSignedIn} />
+          )}
         </section>
       </main>
-    </PageFrame>
+    </SiteFrame>
   );
 }
 
-function LoginForm(): ReactNode {
-  const signedIn = useSignedIn();
+function LoginForm({ onSignedIn }: { onSignedIn: (account: Account) => void }): ReactNode {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const mutation = useMutation({ mutationFn: login, onSuccess: signedIn });
+  const mutation = useMutation({ mutationFn: login, onSuccess: onSignedIn });
   const error = mutation.error ? describeError(mutation.error) : null;
 
   return (
@@ -117,15 +145,14 @@ function LoginForm(): ReactNode {
   );
 }
 
-function RegisterForm(): ReactNode {
-  const signedIn = useSignedIn();
+function RegisterForm({ onSignedIn }: { onSignedIn: (account: Account) => void }): ReactNode {
   const [fullName, setFullName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<Gender>("female");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const mutation = useMutation({ mutationFn: register, onSuccess: signedIn });
+  const mutation = useMutation({ mutationFn: register, onSuccess: onSignedIn });
   const error = mutation.error ? describeError(mutation.error) : null;
 
   return (

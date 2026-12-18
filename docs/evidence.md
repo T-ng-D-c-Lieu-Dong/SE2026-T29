@@ -17,6 +17,15 @@ xem [kiểm chứng](evidence/2026-12-10-booking-limit.md).
 Bổ sung frontend ngày 09/12/2026: Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` và
 `Permissions-Policy` trên mọi location, kể cả response lỗi; E2E đạt **12 passed**. Xem
 [kết quả và lệnh tái lập](evidence/frontend/2026-12-09-security-headers.md).
+
+**Đối chiếu ngày 12/12/2026 — E11 chưa khớp với rule hiện tại.** Báo cáo diễn tập 23/11 ghi
+alert `BookingHighHttpErrorRate` firing sau 78 giây. Repo chưa từng có rule tên này; rule
+tương ứng là `HighErrorRate` trong `deploy/observability/prometheus/rules/booking-alerts.yml`,
+có `for: 2m` từ 21/10/2026, nên không thể firing trước 120 giây. Vì vậy E11 bên dưới ghi
+"cần đối chiếu lại" và [TASK-006](tasks/TASK-006-observability.md) giữ `In Progress` cho tới
+khi có lần chạy mới với rule hiện tại, hoặc artifact gốc (ảnh Alertmanager, tin Discord có
+timestamp) giải thích được con số 78 giây. Manifest `v0.2.0-drill` mà báo cáo dùng ghi commit
+SHA không có trong git; xem [khả năng truy vết của manifest](releases/README.md#khả-năng-truy-vết-của-manifest).
 Ngày 10/12/2026, Nginx giới hạn tần suất request `/api/` theo địa chỉ client và trả `429` dạng
 JSON; E2E đạt **13 passed** ba lần liền nhau. Xem
 [kết quả và lệnh tái lập](evidence/frontend/2026-12-10-rate-limit.md).
@@ -28,12 +37,12 @@ JSON; E2E đạt **13 passed** ba lần liền nhau. Xem
 | Frontend | `frontend/src/pages/BookingPage.tsx`, `frontend/src/components/`, `frontend/src/api/appointments.ts` | UI và HTTP client trong module view |
 | Bootstrap/API | `backend/app/main.py`, `config.py`, `api/appointments.py`, `api/health.py`, `api/version.py`, `api/slots.py`, `schemas/appointment.py` — đã có | Hợp đồng API và wiring |
 | Business/data | `backend/app/services/booking.py`, `repositories/appointments.py`, `models/appointment.py`, `db.py`, `domain/errors.py` — đã có | Hướng API → service → repository → DB |
-| Migrations | `backend/alembic/versions/` — đã có migration đầu tiên | Transaction/schema, uniqueness của active booking |
-| Telemetry | `backend/app/telemetry/`, `deploy/compose.observability.yaml`, `deploy/observability/` — đã có code, stack và evidence local; còn drill máy demo | HTTP metrics, spans, log correlation và reliability drill |
+| Migrations | `backend/alembic/versions/` — đã có bốn migration, `0001` đến `0004` | Transaction/schema, uniqueness của active booking |
+| Telemetry | `backend/app/telemetry/`, `deploy/compose.observability.yaml`, `deploy/observability/` — đã có code, stack, evidence local, lần chạy trên máy demo ngày 15/11 và diễn tập ngày 23/11; E11 còn phải đối chiếu lại | HTTP metrics, spans, log correlation và reliability drill |
 | Tests | `backend/tests/unit/`, `backend/tests/integration/`, `frontend/src/**/*.test.*`, `frontend/e2e/`, `loadtest/` — đã có; E15 đã nghiệm thu 10 phút | Kiểm chứng quy tắc và hệ thống |
 | Container/deploy | `backend/Dockerfile`, `deploy/compose.yaml`, `deploy/compose.production.yaml` — đã có | ADR-001 và runtime services |
 | CI/CD | `.github/workflows/ci.yml`, `release.yml`, `rollback.yml`, `scripts/deploy.sh`, `scripts/rollback.sh`, `scripts/deploy.py`, `scripts/rollback.py` — đã có | Gates, release manifest và recovery |
-| Tài liệu vận hành | `docs/runbooks/observability-alerts.md`, `docs/devops/observability-local.md`, `docs/releases/` — đã có; `docs/incidents/` tạo khi chạy drill chung | Quy trình drill, dữ liệu sự cố và định danh release |
+| Tài liệu vận hành | `docs/runbooks/observability-alerts.md`, `docs/devops/observability-local.md`, `docs/releases/`, `docs/incidents/` — đã có, gồm báo cáo diễn tập ngày 23/11 | Quy trình drill, dữ liệu sự cố và định danh release |
 
 Các đường dẫn backend viết ngắn ở cùng hàng được hiểu là nằm dưới `backend/app/`; workflow nằm dưới `.github/workflows/`. Repository thực tế có thể khác nếu team cập nhật module view và bảng đối chiếu cùng lúc.
 
@@ -51,7 +60,7 @@ Các đường dẫn backend viết ngắn ở cùng hàng được hiểu là n
 | E08 | Định danh release truy vết được | Manifest + `/api/version` | So tag/SHA/digest với deployment | Version API khớp manifest và images đang chạy | [Đạt trên máy demo qua pipeline với `v0.2.1`](evidence/2026-10-28-e08-demo-deploy.md); trước đó [đạt cục bộ](evidence/2026-10-14-release-deploy.md) |
 | E09 | Telemetry chỉ ra request lỗi | Instrumentation + collector pipelines | Request fault rồi query backend telemetry | Có metrics, trace, log cùng trace ID và release | [Đạt trên máy demo qua diễn tập chính thức](incidents/2026-11-23-official-drill-report.md#52-tương-quan-giám-sát-đa-tầng-logs-metrics-traces-correlation--e09); trước đó [đạt cục bộ](evidence/observability/2026-10-22-local-e09.md) |
 | E10 | Telemetry lỗi không chặn booking | SDK timeout/batch | `test_collector_outage_does_not_block_booking_path` hoặc drill | Booking vẫn thành công; không chờ export vô hạn | [Đạt cục bộ với Collector dừng thật](evidence/observability/2026-10-22-local-e10.md) |
-| E11 | Alert hoạt động dưới tải | Prometheus rules + Alertmanager | Fault injection có timestamp | Firing trong mục tiêu 3 phút; resolved sau phục hồi/cửa sổ đánh giá | [Đạt trên máy demo qua diễn tập chính thức: firing 78s < 3m, webhook Discord, resolved tự động](incidents/2026-11-23-official-drill-report.md#51-cơ-chế-cảnh-báo-alert-rules--notifications); đợt diễn tập 1 [đạt 75s](evidence/observability/2026-11-06-rehearsal-e11-alert-timing.md) |
+| E11 | Alert hoạt động dưới tải | Prometheus rules + Alertmanager | Fault injection có timestamp | Firing trong mục tiêu 3 phút; resolved sau phục hồi/cửa sổ đánh giá | **Cần đối chiếu lại** (xem ghi chú 12/12 ở đầu file). Báo cáo ghi: [firing 78s < 3m, webhook Discord, resolved tự động](incidents/2026-11-23-official-drill-report.md#51-cơ-chế-cảnh-báo-alert-rules--notifications); đợt diễn tập 1 [đạt 75s](evidence/observability/2026-11-06-rehearsal-e11-alert-timing.md) |
 | E12 | Deploy lỗi rollback được | Deploy/rollback scripts + smoke tests | Release drill lỗi rồi khôi phục | ≤5 phút; version cũ; smoke test pass; booking cũ còn | [Đạt trên máy demo qua diễn tập chính thức: 39,2s ≤ 5 phút, smoke pass, booking bảo toàn 100%](incidents/2026-11-23-official-drill-report.md#7-khôi-phục--đối-soát-tính-toàn-vẹn-recovery--integrity--e12-e14); đợt trước [đạt 38,45s](evidence/2026-11-04-e12-rollback-demo-host.md) |
 | E13 | Dữ liệu tồn tại qua recreate | PostgreSQL volume | Tạo booking, recreate API rồi đọc lại | Row không mất | [Đạt trên CI](evidence/2026-10-21-container-ci.md) |
 | E14 | Release tương thích schema cũ | Alembic + migration review | Chạy code bản rollback với schema sau migration | Tạo/xem/hủy đều pass | [Đạt qua diễn tập và migration review: code rollback chạy tương thích 100% với schema](incidents/2026-11-23-official-drill-report.md#7-khôi-phục--đối-soát-tính-toàn-vẹn-recovery--integrity--e12-e14); xem thêm [review kiến trúc](evidence/2026-10-25-architecture-review.md) |

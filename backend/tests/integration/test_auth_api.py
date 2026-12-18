@@ -9,6 +9,7 @@ import pytest
 from clinic_support import (
     PASSWORD,
     add_doctor,
+    add_doctor_account,
     add_patient,
     add_specialty,
     add_staff,
@@ -217,66 +218,30 @@ async def test_each_role_reaches_only_its_own_endpoints(make_client, test_sessio
     assert (await anonymous.get("/api/specialties")).status_code == 200
 
 
-async def test_an_administrator_creates_staff_accounts(make_client, test_session_factory) -> None:
+async def test_the_administration_api_makes_no_reception_or_administrator_accounts(
+    make_client, test_session_factory
+) -> None:
     admin_user = await add_staff(test_session_factory, UserRole.ADMIN)
     doctor = await add_doctor(test_session_factory, await add_specialty(test_session_factory))
+    doctor_user = await add_doctor_account(test_session_factory, doctor)
     admin = await sign_in(make_client(), admin_user.email)
-    doctor_email = unique_email("doctor")
 
-    reception = await admin.post(
-        "/api/admin/staff",
-        json={
-            "email": unique_email("reception"),
-            "password": PASSWORD,
-            "full_name": "Lễ tân Mai",
-            "role": "receptionist",
-        },
-    )
-    doctor_account = await admin.post(
-        "/api/admin/staff",
-        json={
-            "email": doctor_email,
-            "password": PASSWORD,
-            "full_name": "BS. An",
-            "role": "doctor",
-            "doctor_id": str(doctor.id),
-        },
-    )
-    second_link = await admin.post(
-        "/api/admin/staff",
-        json={
-            "email": unique_email("doctor"),
-            "password": PASSWORD,
-            "full_name": "BS. An 2",
-            "role": "doctor",
-            "doctor_id": str(doctor.id),
-        },
-    )
-    unlinked = await admin.post(
-        "/api/admin/staff",
-        json={
-            "email": unique_email("doctor"),
-            "password": PASSWORD,
-            "full_name": "BS. Không liên kết",
-            "role": "doctor",
-        },
-    )
+    # Doctors' accounts come with the doctor (POST /api/admin/doctors); administrators come from
+    # the shell (python -m app.cli create-staff); reception accounts are not made any more.
+    for role in ("receptionist", "admin"):
+        refused = await admin.post(
+            "/api/admin/staff",
+            json={
+                "email": unique_email(role),
+                "password": PASSWORD,
+                "full_name": "Nhân viên",
+                "role": role,
+            },
+        )
+        assert refused.status_code == 405, refused.text
 
-    assert reception.status_code == 201, reception.text
-    assert reception.json()["role"] == "receptionist"
-    assert doctor_account.status_code == 201, doctor_account.text
-    assert doctor_account.json()["doctor_id"] == str(doctor.id)
-    assert second_link.status_code == 409
-    assert second_link.json()["code"] == "catalog_conflict"
-    assert unlinked.status_code == 422
-
-    signed_in_doctor = await sign_in(make_client(), doctor_email)
-    me = (await signed_in_doctor.get("/api/auth/me")).json()
-    assert me["role"] == "doctor"
-    assert me["doctor"] == {
-        "id": str(doctor.id),
-        "full_name": doctor.full_name,
-        "specialty_name": "Tim mạch",
+    staff_list = (await admin.get("/api/admin/staff")).json()
+    assert {(member["email"], member["role"], member["doctor_id"]) for member in staff_list} == {
+        (admin_user.email, "admin", None),
+        (doctor_user.email, "doctor", str(doctor.id)),
     }
-    staff = (await admin.get("/api/admin/staff")).json()
-    assert {member["role"] for member in staff} == {"admin", "receptionist", "doctor"}

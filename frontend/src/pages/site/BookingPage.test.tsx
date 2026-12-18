@@ -1,20 +1,18 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, ConflictError } from "../api/client";
-import * as clinic from "../api/clinic";
-import { bookedVisit, cardiologist, patientAccount, SLOT } from "../test/fixtures";
-import { renderWithClient } from "../test/render";
-import { PatientPage } from "./PatientPage";
+import { ApiError, ConflictError } from "../../api/client";
+import * as clinic from "../../api/clinic";
+import { bookedVisit, cardiologist, patientAccount, SLOT } from "../../test/fixtures";
+import { renderWithClient } from "../../test/render";
+import { BookingPage } from "./BookingPage";
 
-vi.mock("../api/clinic", () => ({
+vi.mock("../../api/clinic", () => ({
   fetchVersion: vi.fn(),
   fetchSpecialties: vi.fn(),
   fetchDoctors: vi.fn(),
   fetchDoctorSlots: vi.fn(),
-  listVisits: vi.fn(),
   bookVisit: vi.fn(),
-  cancelVisit: vi.fn(),
 }));
 
 const mocked = vi.mocked(clinic);
@@ -29,8 +27,6 @@ beforeEach(() => {
   mocked.fetchDoctorSlots.mockResolvedValue([
     { starts_at: SLOT, ends_at: "2026-12-14T09:40:00+07:00" },
   ]);
-  mocked.listVisits.mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 });
-  mocked.cancelVisit.mockResolvedValue(undefined);
 });
 
 async function chooseSlot(user: ReturnType<typeof userEvent.setup>): Promise<void> {
@@ -39,12 +35,11 @@ async function chooseSlot(user: ReturnType<typeof userEvent.setup>): Promise<voi
   await user.click(await screen.findByRole("button", { name: /ThS\.BS Nguyễn Văn An/ }));
   await user.click(await screen.findByRole("button", { name: "09:20" }));
 }
-
-describe("PatientPage", () => {
+describe("BookingPage", () => {
   it("books the chosen doctor and slot with the reason, then shows the booking code", async () => {
     mocked.bookVisit.mockResolvedValue(bookedVisit);
     const user = userEvent.setup();
-    renderWithClient(<PatientPage account={patientAccount} />);
+    renderWithClient(<BookingPage account={patientAccount} />);
 
     await chooseSlot(user);
     expect(screen.getByText(/ThS\.BS Nguyễn Văn An · P\.201/)).toBeVisible();
@@ -58,12 +53,16 @@ describe("PatientPage", () => {
       reason: "Đau ngực",
     });
     expect(mocked.fetchDoctors).toHaveBeenCalledWith("s-1");
+    expect(screen.getByRole("link", { name: "Xem lịch của tôi" })).toHaveAttribute(
+      "href",
+      "#/lich-cua-toi",
+    );
   });
 
   it("drops a slot someone else took and reloads the free slots", async () => {
     mocked.bookVisit.mockRejectedValue(new ConflictError());
     const user = userEvent.setup();
-    renderWithClient(<PatientPage account={patientAccount} />);
+    renderWithClient(<BookingPage account={patientAccount} />);
 
     await chooseSlot(user);
     await user.click(screen.getByRole("button", { name: "Đặt lịch khám" }));
@@ -81,73 +80,12 @@ describe("PatientPage", () => {
       }),
     );
     const user = userEvent.setup();
-    renderWithClient(<PatientPage account={patientAccount} />);
+    renderWithClient(<BookingPage account={patientAccount} />);
 
     await chooseSlot(user);
     await user.click(screen.getByRole("button", { name: "Đặt lịch khám" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("một lịch cho mỗi chuyên khoa");
     expect(screen.getByRole("button", { name: "09:20" })).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("lists the patient's visits and cancels one after confirming", async () => {
-    const past = {
-      ...bookedVisit,
-      id: "v-2",
-      booking_code: "PASTCODE",
-      status: "completed" as const,
-      cancellable_until: null,
-    };
-    mocked.listVisits.mockResolvedValue({
-      items: [bookedVisit, past],
-      total: 2,
-      limit: 10,
-      offset: 0,
-    });
-    const user = userEvent.setup();
-    renderWithClient(<PatientPage account={patientAccount} />);
-
-    const table = await screen.findByRole("table", { name: "Lịch khám của tôi" });
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows[0]).toHaveTextContent("K7Q2M9XA");
-    expect(rows[0]).toHaveTextContent("Đã đặt");
-    expect(rows[0]).toHaveTextContent("Huỷ được đến 14/12/2026 07:20");
-    expect(rows[1]).toHaveTextContent("Đã khám");
-    expect(within(rows[1]).queryByRole("button")).toBeNull();
-    expect(rows[1]).not.toHaveTextContent("quá hạn huỷ");
-
-    await user.click(within(rows[0]).getByRole("button", { name: /Huỷ lịch khám lúc/ }));
-    await user.click(screen.getByRole("button", { name: "Xác nhận huỷ" }));
-
-    expect(await screen.findByRole("status")).toHaveTextContent("Đã huỷ lịch khám.");
-    expect(mocked.cancelVisit.mock.calls[0]?.[0]).toBe("v-1");
-  });
-
-  it("says why a booked visit has no cancel button once the deadline passed", async () => {
-    mocked.listVisits.mockResolvedValue({
-      items: [{ ...bookedVisit, cancellable_until: null }],
-      total: 1,
-      limit: 10,
-      offset: 0,
-    });
-    renderWithClient(<PatientPage account={patientAccount} />);
-
-    const row = (await screen.findAllByRole("row"))[1];
-    expect(row).toHaveTextContent("Đã quá hạn huỷ. Gọi phòng khám nếu không đến được.");
-    expect(within(row).queryByRole("button")).toBeNull();
-  });
-
-  it("explains a cancellation the clinic made", async () => {
-    mocked.listVisits.mockResolvedValue({
-      items: [
-        { ...bookedVisit, status: "cancelled", cancelled_by: "clinic", cancellable_until: null },
-      ],
-      total: 1,
-      limit: 10,
-      offset: 0,
-    });
-    renderWithClient(<PatientPage account={patientAccount} />);
-
-    expect(await screen.findByText("Phòng khám huỷ")).toBeVisible();
   });
 });

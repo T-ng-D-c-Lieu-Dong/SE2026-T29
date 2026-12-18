@@ -39,7 +39,9 @@ export interface Doctor {
   id: string;
   full_name: string;
   title: string | null;
+  /** The room's code, as patients see it. */
   room: string | null;
+  room_id: string | null;
   slot_minutes: number;
   is_active: boolean;
   has_account: boolean;
@@ -74,6 +76,10 @@ export interface Visit {
   completed_at: string | null;
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
+  /** Why the clinic cancelled, when it said. */
+  cancel_reason: string | null;
+  /** The visit's prescription: waiting to be handed out, handed out, or none. */
+  prescription_status: PrescriptionStatus | null;
   /** Until when the patient may still cancel; null once that is no longer possible. */
   cancellable_until: string | null;
 }
@@ -105,6 +111,83 @@ export interface StaffVisit {
   completed_at: string | null;
   cancelled_at: string | null;
   cancelled_by: "patient" | "clinic" | null;
+  cancel_reason: string | null;
+  /** The visit's prescription: waiting to be handed out, handed out, or none. */
+  prescription_status: PrescriptionStatus | null;
+}
+
+/** One page of the administration page's visits, and how many match in all. */
+export interface AdminVisitList {
+  items: StaffVisit[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Filters for the administration page's visits; days are YYYY-MM-DD, both ends included. */
+export interface AdminVisitQuery {
+  dateFrom?: string;
+  dateTo?: string;
+  doctorId?: string;
+  status?: VisitStatus;
+  /** A patient's name or phone, or a booking code. */
+  search?: string;
+  limit: number;
+  offset: number;
+}
+
+/** A doctor's time off; booked visits in it are cancelled for the clinic. */
+export interface TimeOff {
+  id: string;
+  doctor_id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+}
+
+export interface TimeOffCreated extends TimeOff {
+  cancelled_visits: number;
+}
+
+export interface TimeOffInput {
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+}
+
+/** A patient on the administration page, with their account and visits. */
+export interface AdminPatient {
+  id: string;
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  phone: string;
+  email: string;
+  /** False while the account is locked. */
+  is_active: boolean;
+  created_at: string;
+  /** Visits with a doctor, booked or had, cancelled ones included. */
+  visits: number;
+  /** When the last visit the patient was seen at started. */
+  last_visit_at: string | null;
+}
+
+export interface AdminPatientList {
+  items: AdminPatient[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminPatientDetail extends AdminPatient {
+  /** Newest first. */
+  history: StaffVisit[];
+}
+
+/** A day from today on that has visits (cancelled ones aside), as YYYY-MM-DD in clinic time. */
+export interface VisitDay {
+  date: string;
+  visits: number;
 }
 
 export interface StaffMember {
@@ -114,15 +197,6 @@ export interface StaffMember {
   role: StaffRole;
   is_active: boolean;
   doctor_id: string | null;
-}
-
-export interface TimeOffCreated {
-  id: string;
-  doctor_id: string;
-  starts_at: string;
-  ends_at: string;
-  reason: string | null;
-  cancelled_visits: number;
 }
 
 export interface VersionInfo {
@@ -150,16 +224,202 @@ export interface BookVisitInput {
   reason: string | null;
 }
 
-export interface StaffInput {
-  email: string;
-  password: string;
+/** A new doctor and the account they sign in with; they get the clinic's default hours. */
+export interface DoctorInput {
+  specialty_id: string;
   full_name: string;
-  role: StaffRole;
-  doctor_id: string | null;
+  title: string | null;
+  /** One of the open rooms, or none yet. */
+  room_id: string | null;
+  slot_minutes: number;
+  account: { email: string; password: string };
 }
 
-export interface TimeOffInput {
+/** Changes to a doctor; a field left out stays as it is. */
+export interface DoctorUpdate {
+  specialty_id?: string;
+  full_name?: string;
+  title?: string | null;
+  /** Another open room, or null for none. */
+  room_id?: string | null;
+  slot_minutes?: number;
+}
+
+/** A room in the clinic; a closed one takes no new doctors. */
+export interface Room {
+  id: string;
+  code: string;
+  name: string | null;
+  floor: number | null;
+  specialty: { id: string; name: string } | null;
+  is_active: boolean;
+  /** Doctors who see patients in it. */
+  doctors: number;
+}
+
+export interface RoomInput {
+  code: string;
+  name: string | null;
+  floor: number | null;
+  specialty_id: string | null;
+}
+
+export type RoomUpdate = Partial<RoomInput> & { is_active?: boolean };
+
+export interface DoctorCreated extends Doctor {
+  account_email: string;
+}
+
+/** A doctor removed with their account: gone from every list. Their visits stay for the
+ * patients' history, and the booked ones from now on were cancelled for the clinic. */
+export interface DoctorRemoved {
+  id: string;
+  full_name: string;
+  cancelled_visits: number;
+}
+
+/** A medicine the pharmacy keeps; its stock only moves by receiving, counting or dispensing. */
+export interface Medicine {
+  id: string;
+  name: string;
+  /** Such as "500 mg". */
+  strength: string | null;
+  /** What is counted: viên, chai, gói. */
+  unit: string;
+  /** For one unit, in đồng. */
+  price: number;
+  stock: number;
+  low_stock_at: number;
+  /** At or below its threshold, out of stock included. */
+  is_low: boolean;
+  /** False once the clinic stops keeping it. */
+  is_active: boolean;
+}
+
+export interface MedicineInput {
+  name: string;
+  strength: string | null;
+  unit: string;
+  price: number;
+  low_stock_at: number;
+}
+
+export type MedicineUpdate = Partial<MedicineInput> & { is_active?: boolean };
+
+export type StockMovementKind = "import" | "dispense" | "adjust";
+
+export interface StockMovement {
+  id: string;
+  medicine: { id: string; name: string; strength: string | null; unit: string };
+  kind: StockMovementKind;
+  /** Units in (positive) or out (negative). */
+  quantity: number;
+  stock_after: number;
+  note: string | null;
+  /** Who made it; null once that account is deleted. */
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface StockMovementList {
+  items: StockMovement[];
+  total: number;
+}
+
+export interface StockMovementQuery {
+  medicineId: string;
+  kind: StockMovementKind | "";
+  limit: number;
+  offset: number;
+}
+
+export type PrescriptionStatus = "pending" | "dispensed";
+
+/** One medicine on a prescription, as it was when prescribed. */
+export interface PrescriptionItem {
+  medicine_id: string;
+  name: string;
+  strength: string | null;
+  unit: string;
+  unit_price: number;
+  quantity: number;
+  /** How to take it. */
+  usage: string | null;
+  days: number | null;
+  amount: number;
+}
+
+export interface Prescription {
+  id: string;
+  visit_id: string;
+  status: PrescriptionStatus;
+  diagnosis: string;
+  advice: string | null;
+  doctor: VisitDoctor;
+  items: PrescriptionItem[];
+  /** What the medicines cost, in đồng. */
+  total: number;
+  created_at: string;
+  updated_at: string;
+  dispensed_at: string | null;
+}
+
+export interface PrescriptionVisit {
+  id: string;
+  booking_code: string | null;
   starts_at: string;
-  ends_at: string;
-  reason: string | null;
+}
+
+export interface AdminPrescriptionItem extends PrescriptionItem {
+  /** Units the pharmacy has now. */
+  in_stock: number;
+}
+
+export interface AdminPrescription extends Omit<Prescription, "items"> {
+  items: AdminPrescriptionItem[];
+  visit: PrescriptionVisit;
+  patient_name: string;
+}
+
+export interface AdminPrescriptionSummary {
+  id: string;
+  status: PrescriptionStatus;
+  visit: PrescriptionVisit;
+  patient_name: string;
+  doctor: VisitDoctor;
+  /** How many medicines it has. */
+  items: number;
+  total: number;
+  created_at: string;
+  dispensed_at: string | null;
+}
+
+export interface AdminPrescriptionList {
+  items: AdminPrescriptionSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PrescriptionLineInput {
+  medicine_id: string;
+  quantity: number;
+  usage: string | null;
+  days: number | null;
+}
+
+export interface PrescriptionInput {
+  diagnosis: string;
+  advice: string | null;
+  items: PrescriptionLineInput[];
+}
+
+/** A medicine a doctor can prescribe, with how many units the pharmacy has. */
+export interface StaffMedicine {
+  id: string;
+  name: string;
+  strength: string | null;
+  unit: string;
+  price: number;
+  stock: number;
 }

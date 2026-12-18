@@ -25,7 +25,7 @@ test("sai mật khẩu thì ở lại trang đăng nhập; đăng xuất thì ph
   page,
 }) => {
   const clinic = readClinic();
-  await page.goto("/");
+  await page.goto("/#/dang-nhap");
   await page.getByLabel("Email").fill(clinic.doctorUser.email);
   await page.getByLabel("Mật khẩu").fill("not-the-password");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
@@ -37,6 +37,8 @@ test("sai mật khẩu thì ở lại trang đăng nhập; đăng xuất thì ph
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
 
   await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await expect(page.getByRole("tab", { name: "Đăng nhập" })).toBeVisible();
+  // Signed out, everyone lands on the home page.
+  await expect(page.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
 });

@@ -17,20 +17,26 @@ from app.domain import (
     InvalidSchedule,
     InvalidTransition,
     NoShowTooEarly,
+    RoomClosed,
+    RoomInUse,
+    RoomNotFound,
     SpecialtyNotFound,
     TimeOffNotFound,
 )
 from app.models import (
     Appointment,
     AppointmentStatus,
+    CancelledBy,
     Doctor,
     DoctorSchedule,
     DoctorTimeOff,
+    Room,
     Specialty,
     is_clinic_visit,
 )
-from app.repositories import AppointmentRepository, ClinicRepository, StaffVisit
+from app.repositories import AppointmentRepository, ClinicRepository, RoomSummary, StaffVisit
 from app.services.scheduling import (
+    BOOKING_TIMEZONE,
     WorkingHours,
     local_day_bounds,
     overlaps,
@@ -72,6 +78,22 @@ class VisitSlot:
 class TimeOffOutcome:
     time_off: DoctorTimeOff
     cancelled: list[Appointment]
+
+
+@dataclass(frozen=True, slots=True)
+class DoctorRetirement:
+    """What retiring a doctor did: deleted them, or removed them and kept their visits."""
+
+    doctor: Doctor
+    specialty: Specialty
+    deleted: bool
+    visits: int
+    cancelled: list[Appointment]
+    user_id: UUID | None
+
+
+# Later than any visit: retiring a doctor cancels every booked visit from now on.
+END_OF_TIME = datetime(9999, 1, 1, tzinfo=UTC)
 
 
 class ClinicService:
@@ -173,26 +195,92 @@ class ClinicService:
         await self.clinic.commit()
         return specialty
 
+    # Rooms -----------------------------------------------------------------------------------
+
+    async def rooms(self) -> list[RoomSummary]:
+        return await self.clinic.room_summaries()
+
+    async def room(self, room_id: UUID) -> RoomSummary:
+        found = await self.clinic.room_summaries(room_id)
+        if not found:
+            raise RoomNotFound("Room was not found")
+        return found[0]
+
+    async def _check_specialty(self, specialty_id: UUID | None) -> None:
+        if specialty_id is not None and await self.clinic.get_specialty(specialty_id) is None:
+            raise SpecialtyNotFound("Specialty was not found")
+
+    async def add_room(
+        self, *, code: str, name: str | None, floor: int | None, specialty_id: UUID | None
+    ) -> RoomSummary:
+        await self._check_specialty(specialty_id)
+        room = await self.clinic.add_room(
+            Room(code=code, name=name, floor=floor, specialty_id=specialty_id)
+        )
+        await self.clinic.commit()
+        return await self.room(room.id)
+
+    async def update_room(self, room_id: UUID, changes: Mapping[str, Any]) -> RoomSummary:
+        """Change a room. A new code reaches its doctors' room text too; closing it keeps its
+        doctors where they are."""
+        room = await self.clinic.get_room(room_id, for_update=True)
+        if room is None:
+            raise RoomNotFound("Room was not found")
+        await self._check_specialty(changes.get("specialty_id"))
+        for field, value in changes.items():
+            setattr(room, field, value)
+        await self.clinic.flush()
+        if "code" in changes:
+            await self.clinic.rename_room_on_doctors(room.id, room.code)
+        await self.clinic.commit()
+        return await self.room(room_id)
+
+    async def delete_room(self, room_id: UUID) -> None:
+        """Delete a room no doctor sees patients in; one that has doctors can only be closed."""
+        room = await self.clinic.get_room(room_id, for_update=True)
+        if room is None:
+            raise RoomNotFound("Room was not found")
+        if await self.clinic.current_doctors_in_room(room.id) > 0:
+            raise RoomInUse("Doctors see patients in this room; close it instead")
+        await self.clinic.delete_room(room)
+        await self.clinic.commit()
+
+    async def _room_for_doctor(self, room_id: UUID, current: UUID | None = None) -> Room:
+        """The room a doctor is given: an open one, or the doctor's own room even if closed."""
+        room = await self.clinic.get_room(room_id)
+        if room is None:
+            raise RoomNotFound("Room was not found")
+        if not room.is_active and room.id != current:
+            raise RoomClosed("This room is closed")
+        return room
+
+    # Doctors -----------------------------------------------------------------------------------
+
     async def add_doctor(
         self,
         *,
         specialty_id: UUID,
         full_name: str,
         title: str | None,
-        room: str | None,
+        room_id: UUID | None,
         slot_minutes: int,
         hours: Iterable[WorkingHours],
+        user_id: UUID | None = None,
     ) -> DoctorProfile:
+        """Add a doctor, signing in with ``user_id`` when given, and commit."""
         specialty = await self.clinic.get_specialty(specialty_id)
         if specialty is None:
             raise SpecialtyNotFound("Specialty was not found")
         validated = validate_working_hours(hours)
+        room = await self._room_for_doctor(room_id) if room_id is not None else None
         doctor = await self.clinic.add_doctor(
             Doctor(
                 specialty_id=specialty.id,
+                user_id=user_id,
                 full_name=full_name,
                 title=title,
-                room=room,
+                room=room.code if room is not None else None,
+                room_id=room.id if room is not None else None,
                 slot_minutes=slot_minutes,
             )
         )
@@ -207,9 +295,17 @@ class ClinicService:
         if found is None:
             raise DoctorNotFound("Doctor was not found")
         doctor = found[0]
-        specialty_id = changes.get("specialty_id")
-        if specialty_id is not None and await self.clinic.get_specialty(specialty_id) is None:
-            raise SpecialtyNotFound("Specialty was not found")
+        await self._check_specialty(changes.get("specialty_id"))
+        changes = dict(changes)
+        if "room_id" in changes:
+            room_id = changes.pop("room_id")
+            room = (
+                await self._room_for_doctor(room_id, current=doctor.room_id)
+                if room_id is not None
+                else None
+            )
+            doctor.room_id = room.id if room is not None else None
+            doctor.room = room.code if room is not None else None
         for field, value in changes.items():
             setattr(doctor, field, value)
         await self.clinic.flush()
@@ -228,6 +324,47 @@ class ClinicService:
         )
         await self.clinic.commit()
         return await self.doctor(doctor_id, include_inactive=True)
+
+    async def retire_doctor(self, doctor_id: UUID) -> DoctorRetirement:
+        """Take a doctor out of the clinic, without committing.
+
+        A doctor who never had a visit is deleted, hours and time off included. One who had
+        visits is kept for them, removed from every list (``removed_at``), and the clinic
+        cancels their booked visits from now on. Either way the doctor no longer points at
+        their account, which is the caller's to delete (``user_id``).
+        """
+        found = await self.clinic.get_doctor(doctor_id, for_update=True)
+        if found is None:
+            raise DoctorNotFound("Doctor was not found")
+        doctor, specialty = found
+        user_id = doctor.user_id
+        # Bookings take this lock first, so none can be added between the count and the end.
+        await self.appointments.lock_doctor(doctor.id)
+        visits = await self.appointments.count_for_doctor(doctor.id)
+        if visits == 0:
+            await self.clinic.delete_doctor(doctor)
+            return DoctorRetirement(
+                doctor=doctor,
+                specialty=specialty,
+                deleted=True,
+                visits=0,
+                cancelled=[],
+                user_id=user_id,
+            )
+        now = self._now()
+        doctor.is_active = False
+        doctor.removed_at = now
+        doctor.user_id = None
+        cancelled = await self.appointments.cancel_booked_between(doctor.id, now, END_OF_TIME, now)
+        await self.clinic.flush()
+        return DoctorRetirement(
+            doctor=doctor,
+            specialty=specialty,
+            deleted=False,
+            visits=visits,
+            cancelled=cancelled,
+            user_id=user_id,
+        )
 
     @staticmethod
     def _schedule_rows(doctor_id: UUID, hours: list[WorkingHours]) -> list[DoctorSchedule]:
@@ -265,7 +402,7 @@ class ClinicService:
                 DoctorTimeOff(doctor_id=doctor_id, starts_at=start, ends_at=end, reason=reason)
             )
             cancelled = await self.appointments.cancel_booked_between(
-                doctor_id, max(start, now), end, now
+                doctor_id, max(start, now), end, now, reason
             )
             await self.clinic.commit()
             return TimeOffOutcome(time_off, cancelled)
@@ -288,6 +425,57 @@ class ClinicService:
     async def day_visits(self, day: date, doctor_id: UUID | None = None) -> list[StaffVisit]:
         start, end = local_day_bounds(day)
         return await self.appointments.staff_visits_between(start, end, doctor_id)
+
+    async def visit_days(self, doctor_id: UUID | None = None) -> list[tuple[date, int]]:
+        """Clinic-calendar days from today on that have visits, with how many each has.
+
+        A day counts what its day list shows, cancelled visits aside.
+        """
+        today = self._now().astimezone(BOOKING_TIMEZONE).date()
+        start, _ = local_day_bounds(today)
+        return await self.appointments.visit_days(start, BOOKING_TIMEZONE.key, doctor_id)
+
+    async def admin_visits(
+        self,
+        *,
+        date_from: date | None,
+        date_to: date | None,
+        doctor_id: UUID | None,
+        status: str | None,
+        search: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[StaffVisit], int]:
+        """Visits for the administration page, starting on clinic-calendar days in
+        [date_from, date_to] when given; see AppointmentRepository.admin_visits."""
+        if date_from is not None and date_to is not None and date_to < date_from:
+            raise InvalidSchedule("date_to must not be before date_from")
+        start = local_day_bounds(date_from)[0] if date_from is not None else None
+        end = local_day_bounds(date_to)[1] if date_to is not None else None
+        return await self.appointments.admin_visits(
+            start=start,
+            end=end,
+            doctor_id=doctor_id,
+            status=status,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def cancel_for_clinic(self, appointment_id: UUID, reason: str | None) -> StaffVisit:
+        """Cancel a booked visit for the clinic, as the administrator, with their reason."""
+        with self._span("cancel"):
+            appointment = await self._visit_for_update(appointment_id)
+            if appointment.status != AppointmentStatus.BOOKED.value:
+                raise InvalidTransition(
+                    f"Only a booked visit can be cancelled; this one is {appointment.status}"
+                )
+            appointment.status = AppointmentStatus.CANCELLED.value
+            appointment.cancelled_at = self._now()
+            appointment.cancelled_by = CancelledBy.CLINIC.value
+            appointment.cancel_reason = reason
+            await self.appointments.commit()
+        return await self._reload(appointment_id)
 
     async def _visit_for_update(
         self, appointment_id: UUID, doctor_id: UUID | None = None

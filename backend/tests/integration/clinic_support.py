@@ -61,6 +61,8 @@ async def add_doctor(
     specialty: Specialty,
     *,
     full_name: str = "BS. Nguyễn Văn An",
+    title: str | None = None,
+    room: str | None = None,
     slot_minutes: int = 30,
     hours: list[WorkingHours] = ALL_DAY,
     active: bool = True,
@@ -69,6 +71,8 @@ async def add_doctor(
         doctor = Doctor(
             specialty_id=specialty.id,
             full_name=full_name,
+            title=title,
+            room=room,
             slot_minutes=slot_minutes,
             is_active=active,
         )
@@ -110,12 +114,9 @@ async def add_patient(
 
 
 async def add_staff(
-    factory: async_sessionmaker,
-    role: UserRole,
-    *,
-    email: str | None = None,
-    doctor: Doctor | None = None,
+    factory: async_sessionmaker, role: UserRole, *, email: str | None = None
 ) -> User:
+    """A reception or administrator account; doctors get theirs from add_doctor_account."""
     async with factory() as session:
         service = AccountService(AccountRepository(session), ClinicRepository(session))
         return await service.create_staff(
@@ -123,8 +124,23 @@ async def add_staff(
             password=PASSWORD,
             full_name=f"{role.value.title()} Test",
             role=role,
-            doctor_id=doctor.id if doctor is not None else None,
         )
+
+
+async def add_doctor_account(
+    factory: async_sessionmaker, doctor: Doctor, *, email: str | None = None
+) -> User:
+    """The account a doctor signs in with, linked to them as POST /api/admin/doctors does."""
+    async with factory() as session:
+        service = AccountService(AccountRepository(session), ClinicRepository(session))
+        user = await service.add_doctor_account(
+            email=email or unique_email("doctor"), password=PASSWORD, full_name=doctor.full_name
+        )
+        linked = await session.get(Doctor, doctor.id)
+        assert linked is not None
+        linked.user_id = user.id
+        await session.commit()
+        return user
 
 
 async def insert_visit(

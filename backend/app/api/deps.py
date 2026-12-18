@@ -13,8 +13,12 @@ from app.config import get_settings
 from app.db import get_session
 from app.models import User, UserRole
 from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
+from app.repositories.pharmacy import PharmacyRepository
+from app.repositories.prescriptions import PrescriptionRepository
 from app.security import SESSION_COOKIE_NAME
 from app.services import AccountService, ClinicService
+from app.services.pharmacy import PharmacyService
+from app.services.prescriptions import PrescriptionService
 from app.telemetry import TelemetryRuntime
 
 SessionDependency = Annotated[AsyncSession, Depends(get_session)]
@@ -41,6 +45,14 @@ def clinic_service(
         late_arrival=timedelta(minutes=settings.late_arrival_minutes),
         telemetry=telemetry,
     )
+
+
+def pharmacy_service(session: AsyncSession) -> PharmacyService:
+    return PharmacyService(PharmacyRepository(session))
+
+
+def prescription_service(session: AsyncSession) -> PrescriptionService:
+    return PrescriptionService(PrescriptionRepository(session))
 
 
 async def signed_in_user(request: Request, session: SessionDependency) -> User | None:

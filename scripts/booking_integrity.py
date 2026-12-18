@@ -222,7 +222,8 @@ def fetch_visits(
                     time.sleep(retry_delay)
                 else:
                     raise RuntimeError(
-                        f"Failed to fetch visits from {visits_url} after {max_retries} attempts: {exc}"
+                        f"Failed to fetch visits from {visits_url} "
+                        f"after {max_retries} attempts: {exc}"
                     ) from exc
         else:
             if last_err:

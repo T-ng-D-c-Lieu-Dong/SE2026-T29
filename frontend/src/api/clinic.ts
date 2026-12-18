@@ -1,16 +1,30 @@
 import type {
+  AdminPatient,
+  AdminPatientDetail,
+  AdminPatientList,
+  AdminVisitList,
+  AdminVisitQuery,
   BookVisitInput,
   Doctor,
+  DoctorCreated,
+  DoctorInput,
+  DoctorRemoved,
+  DoctorUpdate,
+  Room,
+  RoomInput,
+  RoomUpdate,
   Slot,
   Specialty,
-  StaffInput,
   StaffMember,
   StaffVisit,
+  TimeOff,
   TimeOffCreated,
   TimeOffInput,
   VersionInfo,
   Visit,
+  VisitDay,
   VisitList,
+  WorkingHoursBlock,
 } from "../types";
 import { apiFetch } from "./client";
 
@@ -62,6 +76,13 @@ export function fetchStaffVisits(date: string, doctorId?: string): Promise<Staff
   );
 }
 
+/** Days from today (clinic time) that have visits, with how many each has; a doctor gets
+ * only their own. */
+export function fetchVisitDays(doctorId?: string): Promise<VisitDay[]> {
+  const doctor = doctorId ? `?doctor_id=${encodeURIComponent(doctorId)}` : "";
+  return apiFetch<VisitDay[]>(`/api/staff/appointments/days${doctor}`);
+}
+
 export type VisitStep = "check-in" | "no-show" | "complete";
 
 export function advanceVisit(id: string, step: VisitStep): Promise<StaffVisit> {
@@ -70,20 +91,122 @@ export function advanceVisit(id: string, step: VisitStep): Promise<StaffVisit> {
 
 // Administration.
 
+/** Every specialty, hidden ones included. */
+export function fetchAdminSpecialties(): Promise<Specialty[]> {
+  return apiFetch<Specialty[]>("/api/admin/specialties");
+}
+
 export function fetchAllDoctors(): Promise<Doctor[]> {
   return apiFetch<Doctor[]>("/api/admin/doctors");
 }
 
-export function fetchStaff(): Promise<StaffMember[]> {
-  return apiFetch<StaffMember[]>("/api/admin/staff");
+/** A doctor together with the account they sign in with to receive their visits. */
+export function createDoctor(input: DoctorInput): Promise<DoctorCreated> {
+  return post<DoctorCreated>("/api/admin/doctors", input);
 }
 
-export function createStaff(input: StaffInput): Promise<StaffMember> {
-  return post<StaffMember>("/api/admin/staff", input);
+export function updateDoctor(id: string, changes: DoctorUpdate): Promise<Doctor> {
+  return apiFetch<Doctor>(`/api/admin/doctors/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+/** Remove a doctor and their account; see DoctorRemoved. */
+export function removeDoctor(id: string): Promise<DoctorRemoved> {
+  return apiFetch<DoctorRemoved>(`/api/admin/doctors/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+/** Every doctor's visits, filtered and a page at a time. */
+export function fetchAdminVisits(query: AdminVisitQuery): Promise<AdminVisitList> {
+  const params = new URLSearchParams({ limit: String(query.limit), offset: String(query.offset) });
+  if (query.dateFrom) params.set("date_from", query.dateFrom);
+  if (query.dateTo) params.set("date_to", query.dateTo);
+  if (query.doctorId) params.set("doctor_id", query.doctorId);
+  if (query.status) params.set("status", query.status);
+  const search = query.search?.trim();
+  if (search) params.set("q", search);
+  return apiFetch<AdminVisitList>(`/api/admin/visits?${params.toString()}`);
+}
+
+/** Cancel a booked visit for the clinic; the patient sees the reason. */
+export function cancelVisitForClinic(id: string, reason: string | null): Promise<StaffVisit> {
+  return post<StaffVisit>(`/api/admin/visits/${encodeURIComponent(id)}/cancel`, { reason });
+}
+
+/** Replace a doctor's weekly hours. */
+export function saveWorkingHours(doctorId: string, hours: WorkingHoursBlock[]): Promise<Doctor> {
+  return apiFetch<Doctor>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/working-hours`, {
+    method: "PUT",
+    body: JSON.stringify({ working_hours: hours }),
+  });
+}
+
+/** A doctor's time off that has not ended yet. */
+export function fetchTimeOff(doctorId: string): Promise<TimeOff[]> {
+  return apiFetch<TimeOff[]>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/time-off`);
 }
 
 export function addTimeOff(doctorId: string, input: TimeOffInput): Promise<TimeOffCreated> {
   return post<TimeOffCreated>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/time-off`, input);
+}
+
+export function removeTimeOff(id: string): Promise<void> {
+  return apiFetch<void>(`/api/admin/time-off/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Patients, newest account first; ``search`` matches the name, the phone or the email. */
+export function fetchAdminPatients(
+  search: string,
+  limit: number,
+  offset: number,
+): Promise<AdminPatientList> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const text = search.trim();
+  if (text) params.set("q", text);
+  return apiFetch<AdminPatientList>(`/api/admin/patients?${params.toString()}`);
+}
+
+export function fetchAdminPatient(id: string): Promise<AdminPatientDetail> {
+  return apiFetch<AdminPatientDetail>(`/api/admin/patients/${encodeURIComponent(id)}`);
+}
+
+/** Lock the account: the patient is signed out at once and cannot sign in. */
+export function lockPatient(id: string): Promise<AdminPatient> {
+  return post<AdminPatient>(`/api/admin/patients/${encodeURIComponent(id)}/lock`);
+}
+
+export function unlockPatient(id: string): Promise<AdminPatient> {
+  return post<AdminPatient>(`/api/admin/patients/${encodeURIComponent(id)}/unlock`);
+}
+
+/** Every room, closed ones too, by floor and code. */
+export function fetchRooms(): Promise<Room[]> {
+  return apiFetch<Room[]>("/api/admin/rooms");
+}
+
+export function createRoom(input: RoomInput): Promise<Room> {
+  return post<Room>("/api/admin/rooms", input);
+}
+
+/** Change a room, or close (is_active false) and reopen it. */
+export function updateRoom(id: string, changes: RoomUpdate): Promise<Room> {
+  return apiFetch<Room>(`/api/admin/rooms/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+/** Delete a room no doctor is in; one with doctors can only be closed. */
+export function deleteRoom(id: string): Promise<void> {
+  return apiFetch<void>(`/api/admin/rooms/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Staff accounts; the admin page reads from it the email each doctor signs in with. */
+export function fetchStaff(): Promise<StaffMember[]> {
+  return apiFetch<StaffMember[]>("/api/admin/staff");
 }
 
 export function fetchVersion(): Promise<VersionInfo> {

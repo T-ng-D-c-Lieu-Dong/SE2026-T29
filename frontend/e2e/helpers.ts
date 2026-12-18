@@ -42,7 +42,18 @@ export interface Patient {
   password: string;
 }
 
-/** Signs a new patient up through the form; the page then shows the patient's own page. */
+/** The site's pages, as the header menu names them. */
+export type SitePage = "Trang chủ" | "Đặt lịch" | "Lịch của tôi";
+
+/** Opens a page of the site from the header menu, as a visitor or a patient would. */
+export async function openSitePage(page: Page, name: SitePage): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Trang" })
+    .getByRole("link", { name, exact: true })
+    .click();
+}
+
+/** Signs a new patient up through the form; the page then shows the patient's visits. */
 export async function registerPatient(page: Page, namePrefix = "E2E Bệnh nhân"): Promise<Patient> {
   const fullName = uniqueName(namePrefix);
   const runId = process.env.E2E_RUN_ID ?? "local";
@@ -51,7 +62,7 @@ export async function registerPatient(page: Page, namePrefix = "E2E Bệnh nhân
     email: `e2e-${runId}-${Math.random().toString(36).slice(2, 10)}@example.test`,
     password: "e2e-password-1",
   };
-  await page.goto("/");
+  await page.goto("/#/dang-nhap");
   await page.getByRole("tab", { name: "Đăng ký" }).click();
   await page.getByLabel("Họ và tên").fill(patient.fullName);
   await page.getByLabel("Ngày sinh").fill("1990-05-17");
@@ -67,7 +78,7 @@ export async function registerPatient(page: Page, namePrefix = "E2E Bệnh nhân
 }
 
 export async function signIn(page: Page, email: string, password: string): Promise<void> {
-  await page.goto("/");
+  await page.goto("/#/dang-nhap");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Mật khẩu").fill(password);
   await page.getByRole("button", { name: "Đăng nhập" }).click();
@@ -78,8 +89,9 @@ export function slotList(page: Page): Locator {
   return page.getByRole("list", { name: "Giờ khám trống" });
 }
 
-/** Picks this run's doctor and a day on the patient page and waits for the free slots. */
+/** Opens the booking page, picks this run's doctor and a day, and waits for the free slots. */
 export async function openDoctorDay(page: Page, clinic: ClinicState, date: string): Promise<void> {
+  await openSitePage(page, "Đặt lịch");
   await page.getByLabel("Chuyên khoa").selectOption({ label: clinic.specialty.name });
   await page.getByRole("button", { name: new RegExp(clinic.doctor.label) }).click();
   await page.getByLabel("Ngày khám").fill(date);

@@ -77,7 +77,14 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   no_show_too_early: "Bệnh nhân vẫn có thể đến, chưa đánh dấu vắng được.",
   invalid_status: "Trạng thái lịch đã thay đổi. Hãy tải lại danh sách.",
   email_taken: "Email này đã được đăng ký.",
-  catalog_conflict: "Mã chuyên khoa hoặc tài khoản của bác sĩ này đã tồn tại.",
+  catalog_conflict: "Mã chuyên khoa này đã có. Hãy chọn mã khác.",
+  room_taken: "Mã phòng này đã có. Hãy chọn mã khác.",
+  room_in_use: "Phòng đang có bác sĩ nên không xoá được. Hãy đóng phòng.",
+  room_closed: "Phòng này đã đóng. Hãy chọn phòng khác.",
+  medicine_taken: "Đã có thuốc cùng tên và hàm lượng này.",
+  medicine_inactive: "Có thuốc trong đơn phòng khám đã ngừng dùng. Hãy chọn thuốc khác.",
+  visit_not_completed: "Chỉ kê đơn cho lượt đã khám xong.",
+  prescription_dispensed: "Đơn thuốc đã phát nên không sửa hay phát lại được.",
 };
 
 export class NetworkError extends Error {
@@ -126,6 +133,25 @@ interface ErrorBody {
   code?: string;
   /** Fields a 422 rejected. */
   fields?: string[];
+  /** The medicines a prescription needs more of than the pharmacy has. */
+  lacking?: StockShortage[];
+}
+
+interface StockShortage {
+  name: string;
+  strength: string | null;
+  unit: string;
+  needed: number;
+  in_stock: number;
+}
+
+/** "Không đủ thuốc để phát: Amoxicillin 250 mg cần 20, còn 4 viên." */
+function stockShortMessage(lacking: StockShortage[]): string {
+  const lines = lacking.map((item) => {
+    const name = item.strength ? `${item.name} ${item.strength}` : item.name;
+    return `${name} cần ${item.needed}, còn ${item.in_stock} ${item.unit}`;
+  });
+  return `Không đủ thuốc để phát: ${lines.join("; ")}. Hãy nhập kho rồi phát lại.`;
 }
 
 function invalidFields(detail: unknown[]): string[] {
@@ -142,11 +168,16 @@ async function readErrorBody(response: Response): Promise<ErrorBody> {
     if (typeof body !== "object" || body === null) {
       return {};
     }
-    const { detail, code } = body as { detail?: unknown; code?: unknown };
+    const { detail, code, lacking } = body as {
+      detail?: unknown;
+      code?: unknown;
+      lacking?: unknown;
+    };
     return {
       ...(typeof detail === "string" ? { detail } : {}),
       ...(Array.isArray(detail) ? { fields: invalidFields(detail) } : {}),
       ...(typeof code === "string" ? { code } : {}),
+      ...(Array.isArray(lacking) ? { lacking: lacking as StockShortage[] } : {}),
     };
   } catch {
     return {};
@@ -202,7 +233,7 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
     }
 
     if (!response.ok) {
-      const { detail, code, fields } = await readErrorBody(response);
+      const { detail, code, fields, lacking } = await readErrorBody(response);
       const traceId = traceIdFrom(response);
       if (response.status === 401) {
         throw new UnauthorizedError(
@@ -219,7 +250,11 @@ async function performFetch<T>(path: string, init: RequestInit): Promise<T> {
         if (code === "booking_limit_reached") {
           throw new BookingLimitError(traceId);
         }
-        throw new ApiError(CONFLICT_MESSAGES[code] ?? detail ?? "Yêu cầu bị từ chối.", {
+        const message =
+          code === "stock_short" && lacking !== undefined && lacking.length > 0
+            ? stockShortMessage(lacking)
+            : (CONFLICT_MESSAGES[code] ?? detail ?? "Yêu cầu bị từ chối.");
+        throw new ApiError(message, {
           status: 409,
           code,
           ...(detail === undefined ? {} : { detail }),

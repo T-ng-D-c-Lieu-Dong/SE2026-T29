@@ -21,11 +21,23 @@ from app.domain import (
     InvalidSchedule,
     InvalidSlot,
     InvalidTransition,
+    MedicineConflict,
+    MedicineNotFound,
+    MedicineUnavailable,
     NoShowTooEarly,
+    PatientNotFound,
     PatientTimeConflict,
+    PrescriptionDispensed,
+    PrescriptionNotAllowed,
+    PrescriptionNotFound,
+    RoomClosed,
+    RoomConflict,
+    RoomInUse,
+    RoomNotFound,
     SlotAlreadyBooked,
     SpecialtyDailyLimitReached,
     SpecialtyNotFound,
+    StockShort,
     TimeOffNotFound,
 )
 from app.services import InjectedBookingFault
@@ -39,6 +51,10 @@ DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     DoctorNotFound: 404,
     SpecialtyNotFound: 404,
     TimeOffNotFound: 404,
+    PatientNotFound: 404,
+    RoomNotFound: 404,
+    MedicineNotFound: 404,
+    PrescriptionNotFound: 404,
     InvalidCredentials: 401,
     AccessDeniedError: 403,
     SlotAlreadyBooked: 409,
@@ -52,6 +68,14 @@ DOMAIN_ERROR_STATUS: dict[type[Exception], int] = {
     SpecialtyDailyLimitReached: 409,
     CatalogConflict: 409,
     EmailAlreadyRegistered: 409,
+    RoomConflict: 409,
+    RoomInUse: 409,
+    RoomClosed: 409,
+    MedicineConflict: 409,
+    MedicineUnavailable: 409,
+    PrescriptionNotAllowed: 409,
+    PrescriptionDispensed: 409,
+    StockShort: 409,
     InjectedBookingFault: 500,
 }
 # Clients tell these 409s apart from a slot conflict, which has no code, by the code.
@@ -66,6 +90,14 @@ DOMAIN_ERROR_CODE: dict[type[Exception], str] = {
     SpecialtyDailyLimitReached: "specialty_daily_limit",
     CatalogConflict: "catalog_conflict",
     EmailAlreadyRegistered: "email_taken",
+    RoomConflict: "room_taken",
+    RoomInUse: "room_in_use",
+    RoomClosed: "room_closed",
+    MedicineConflict: "medicine_taken",
+    MedicineUnavailable: "medicine_inactive",
+    PrescriptionNotAllowed: "visit_not_completed",
+    PrescriptionDispensed: "prescription_dispensed",
+    StockShort: "stock_short",
 }
 # Losing PostgreSQL surfaces as an OSError (refused, DNS, timeout) before a connection exists,
 # OperationalError or InterfaceError once one drops, or a pool timeout. Other database errors,
@@ -84,10 +116,13 @@ async def domain_error_response(request: Request, exc: Exception) -> JSONRespons
     status_code = next(
         code for error, code in DOMAIN_ERROR_STATUS.items() if isinstance(exc, error)
     )
-    content = {"detail": str(exc)}
+    content: dict[str, object] = {"detail": str(exc)}
     error_code = DOMAIN_ERROR_CODE.get(type(exc))
     if error_code is not None:
         content["code"] = error_code
+    if isinstance(exc, StockShort):
+        # Which medicines, how many the prescription needs and how many are left.
+        content["lacking"] = exc.lacking
     return JSONResponse(status_code=status_code, content=content)
 
 

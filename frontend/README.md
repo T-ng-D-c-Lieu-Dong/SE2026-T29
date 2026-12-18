@@ -179,8 +179,8 @@ lịch cho tới khi có xác thực thật (phương án C của ADR-002).
 - `e2e/rate-limit.spec.ts` gửi dồn 120 request `GET /api/version`, kiểm tra có `429` JSON mang đủ
   header bảo mật, rồi chờ request qua lại. E2E không dồn cạn `api_writes`: vùng này hồi chậm, một
   lượt mỗi 6 giây, nên lần chạy E2E kế tiếp sẽ fail. Kiểm tra thủ công nằm trong evidence.
-- Mỗi lần chạy E2E tạo 9 lượt ghi trong khoảng 2 giây, nên phần dồn 30 đủ cho ba lần chạy liền
-  nhau; chạy nhiều hơn, kể cả `--repeat-each`, thì chờ khoảng một phút.
+- Mỗi lần chạy E2E tạo 18 lượt ghi và 16 lượt đăng nhập/đăng ký (đo ngày 15/12/2026), vừa trong
+  phần dồn 30 của mỗi vùng. Chạy lần kế tiếp, kể cả `--repeat-each`, thì chờ khoảng một phút.
 
 ## Cấu trúc
 

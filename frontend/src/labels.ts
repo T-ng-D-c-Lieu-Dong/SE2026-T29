@@ -1,7 +1,39 @@
-import type { Gender, Role } from "./types";
+import type { Gender, PrescriptionStatus, Role } from "./types";
 
 export function doctorLabel(doctor: { title: string | null; full_name: string }): string {
   return doctor.title ? `${doctor.title} ${doctor.full_name}` : doctor.full_name;
+}
+
+/** Lower case without Vietnamese marks, so a search for "hoa" finds "Hoà" and "Hòa". */
+/** A room as a choice: its code, then its name and floor when it has them. */
+export function roomLabel(room: {
+  code: string;
+  name: string | null;
+  floor: number | null;
+}): string {
+  return [room.code, room.name, room.floor === null ? null : `Tầng ${room.floor}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A medicine by its name and strength: "Paracetamol 500 mg". */
+export function medicineLabel(medicine: { name: string; strength: string | null }): string {
+  return medicine.strength ? `${medicine.name} ${medicine.strength}` : medicine.name;
+}
+
+const MONEY = new Intl.NumberFormat("vi-VN");
+
+/** An amount in đồng: "1.500 đ". */
+export function formatMoney(amount: number): string {
+  return `${MONEY.format(amount)} đ`;
+}
+
+export function searchKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
 }
 
 export const GENDER_LABELS: Record<Gender, string> = {
@@ -17,4 +49,9 @@ export const ROLE_LABELS: Record<Role, string> = {
   receptionist: "Lễ tân",
   doctor: "Bác sĩ",
   admin: "Quản trị",
+};
+
+export const PRESCRIPTION_STATUS_LABELS: Record<PrescriptionStatus, string> = {
+  pending: "Chờ phát thuốc",
+  dispensed: "Đã phát thuốc",
 };

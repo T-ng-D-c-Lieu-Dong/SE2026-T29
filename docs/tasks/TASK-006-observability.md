@@ -64,3 +64,20 @@ Thu thập metrics, traces và logs để phát hiện, điều tra lỗi và li
 - Đã bổ sung và chạy đạt sáu scenario promtool cho alert (bao gồm burst ngắn, dưới
   ngưỡng và phục hồi E11); sáu tests công cụ snapshot đạt. Runtime snapshot xác nhận
   rule health và `for` hiện tại là 120/60/300 giây. Chi tiết ở evidence local 26/11.
+
+## Đối chiếu ngày 12/12/2026
+
+- Bảng trạng thái trong README từng ghi TASK-006 là `Done`, khác với file này và backlog; đã
+  sửa README về `In Progress`.
+- [Báo cáo diễn tập 23/11](../incidents/2026-11-23-official-drill-report.md) ghi alert
+  `BookingHighHttpErrorRate` firing sau 78 giây. Lịch sử git cho thấy repo chưa từng có rule
+  tên này. Rule tương ứng là `HighErrorRate`, có `for: 2m` từ commit `043a804` (21/10) và vẫn
+  như vậy ở `main` ngày 23/11, nên không thể firing trước 120 giây.
+- Manifest [`v0.2.0-drill`](../releases/v0.2.0-drill.json) dùng trong diễn tập ghi commit
+  `d2dffaf000…000`, không có trong git; remote cũng không có tag `v0.2.0-drill`.
+- Bản port lên EKS (Nguyễn Mai Hoàng Anh, 12/2026) dùng cùng alert rules và dashboard; xem
+  mục 5 của [README](../../README.md#5-môi-trường-aws-eks-gitops).
+- Việc còn lại để chuyển `Done`: chạy lại kịch bản E11 với rule hiện tại trên máy demo (hoặc
+  EKS) và lưu ảnh Alertmanager, tin Discord có timestamp, link workflow run; hoặc bổ sung
+  artifact gốc của ngày 23/11 nếu nó giải thích được con số 78 giây. Sau đó sửa báo cáo diễn
+  tập và dòng E11 trong [Evidence](../evidence.md).

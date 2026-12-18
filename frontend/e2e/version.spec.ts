@@ -6,7 +6,6 @@ test("footer hiển thị đúng release và commit đang chạy", async ({ page
   const version = (await response.json()) as {
     release: string;
     commit_sha: string;
-    environment?: string;
   };
 
   await page.goto("/");
@@ -15,10 +14,6 @@ test("footer hiển thị đúng release và commit đang chạy", async ({ page
   await expect(footer).toContainText(`Release ${version.release}`);
   await expect(footer).toContainText(`Commit ${version.commit_sha.slice(0, 7)}`);
 
-  const badge = page.locator(".env-badge");
-  if (version.environment) {
-    await expect(badge).toContainText(version.environment);
-  } else {
-    await expect(badge).toHaveCount(0);
-  }
+  // The deployment environment stays in /api/version; the page does not show it.
+  await expect(page.getByText(/Môi trường:/)).toHaveCount(0);
 });

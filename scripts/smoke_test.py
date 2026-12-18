@@ -310,8 +310,12 @@ class SmokeTestRunner:
 
             checked_doctor_id: str | None = None
             slots_count = 0
-            active_doctors = [d for d in doctors if isinstance(d, dict) and d.get("is_active", True)]
-            target_doctor = active_doctors[0] if active_doctors else (doctors[0] if doctors else None)
+            active_doctors = [
+                d for d in doctors if isinstance(d, dict) and d.get("is_active", True)
+            ]
+            target_doctor = (
+                active_doctors[0] if active_doctors else (doctors[0] if doctors else None)
+            )
             if isinstance(target_doctor, dict) and target_doctor.get("id"):
                 checked_doctor_id = str(target_doctor["id"])
                 target_date = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%d")
