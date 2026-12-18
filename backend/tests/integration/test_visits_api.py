@@ -322,3 +322,90 @@ async def test_a_slot_overlapping_a_visit_is_refused_after_the_length_changes(
     assert overlapping.status_code == 409
     assert at(9, 20).isoformat() not in [slot["starts_at"] for slot in slots]
     assert at(9, 40).isoformat() in [slot["starts_at"] for slot in slots]
+
+
+async def test_patient_can_update_reason_reschedule_and_filter_visits(
+    make_client, test_session_factory
+) -> None:
+    specialty = await add_specialty(test_session_factory, name="Nội tổng quát")
+    doctor = await add_doctor(test_session_factory, specialty, full_name="BS. Minh")
+    client, _, _ = await patient_client(make_client, test_session_factory)
+
+    created = (await client.post("/api/visits", json=visit(doctor, at(9), "Đau đầu"))).json()
+    visit_id = created["id"]
+
+    # Update reason and reschedule
+    updated = await client.patch(
+        f"/api/visits/{visit_id}",
+        json={"starts_at": at(10, 30).isoformat(), "reason": "Đau đầu và chóng mặt"},
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert datetime.fromisoformat(body["starts_at"]) == at(10, 30)
+    assert body["reason"] == "Đau đầu và chóng mặt"
+
+    # Old slot 09:00 is free again
+    slots = (await client.get(f"/api/doctors/{doctor.id}/slots?date={at(9).date()}")).json()
+    assert at(9).isoformat() in [slot["starts_at"] for slot in slots]
+
+    # Filter by upcoming and search query
+    upcoming = (await client.get("/api/visits?upcoming=true")).json()
+    assert [item["id"] for item in upcoming["items"]] == [visit_id]
+    searched = (await client.get(f"/api/visits?q={created['booking_code']}")).json()
+    assert len(searched["items"]) == 1
+
+    # Cancel with reason
+    cancelled = await client.delete(f"/api/visits/{visit_id}?reason=Bận%20việc%20gia%20đình")
+    assert cancelled.status_code == 204
+    history = (await client.get("/api/visits?upcoming=false")).json()
+    assert history["items"][0]["cancel_reason"] == "Bận việc gia đình"
+
+
+async def test_doctor_search_and_available_days(make_client, test_session_factory) -> None:
+    specialty = await add_specialty(test_session_factory, name="Da liễu")
+    doctor = await add_doctor(test_session_factory, specialty, full_name="BS. Lan Anh")
+    await add_doctor(test_session_factory, specialty, full_name="BS. Hùng")
+    client = make_client()
+
+    found = (await client.get("/api/doctors?q=Lan")).json()
+    assert [item["id"] for item in found] == [str(doctor.id)]
+
+    start_day = at(9).date()
+    end_day = start_day + timedelta(days=2)
+    days = (
+        await client.get(f"/api/doctors/{doctor.id}/available-days?from={start_day}&to={end_day}")
+    ).json()
+    assert len(days) == 3
+    assert all(item["available_slots"] >= 0 for item in days)
+
+
+async def test_patient_can_update_profile_and_change_password(
+    make_client, test_session_factory
+) -> None:
+    client, user, _ = await patient_client(make_client, test_session_factory)
+
+    updated = await client.patch(
+        "/api/auth/me",
+        json={"full_name": "Nguyễn Văn Mới", "phone": "0912345678", "gender": "female"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["full_name"] == "Nguyễn Văn Mới"
+    assert updated.json()["patient"]["phone"] == "0912345678"
+    assert updated.json()["patient"]["gender"] == "female"
+
+    wrong_pw = await client.post(
+        "/api/auth/change-password",
+        json={"current_password": "wrong-password", "new_password": "new-password-123"},
+    )
+    assert wrong_pw.status_code == 401
+
+    changed = await client.post(
+        "/api/auth/change-password",
+        json={"current_password": "correct-horse-1", "new_password": "new-password-123"},
+    )
+    assert changed.status_code == 204
+    relogin = await make_client().post(
+        "/api/auth/login",
+        json={"email": user.email, "password": "new-password-123"},
+    )
+    assert relogin.status_code == 200

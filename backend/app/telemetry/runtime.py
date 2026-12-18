@@ -39,6 +39,7 @@ INSTRUMENTATION_SCOPE = "booking-api"
 # Span names stay low-cardinality: booking.<operation>.
 BOOKING_OPERATIONS = (
     "create",
+    "update",
     "cancel",
     "soft_delete",
     "restore",

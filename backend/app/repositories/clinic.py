@@ -18,6 +18,7 @@ from app.models import (
     Room,
     Specialty,
 )
+from app.repositories.search import LIKE_ESCAPE, contains_pattern
 
 SPECIALTY_CODE_CONSTRAINT = "uq_specialties_code"
 DOCTOR_USER_CONSTRAINT = "uq_doctors_user_id"
@@ -62,7 +63,10 @@ class ClinicRepository:
         return specialty
 
     async def list_doctors(
-        self, specialty_id: UUID | None = None, include_inactive: bool = False
+        self,
+        specialty_id: UUID | None = None,
+        include_inactive: bool = False,
+        search: str | None = None,
     ) -> list[tuple[Doctor, Specialty]]:
         query = (
             select(Doctor, Specialty)
@@ -73,6 +77,12 @@ class ClinicRepository:
             query = query.where(Doctor.specialty_id == specialty_id)
         if not include_inactive:
             query = query.where(Doctor.is_active.is_(True), Specialty.is_active.is_(True))
+        if search and search.strip():
+            pattern = contains_pattern(search.strip())
+            query = query.where(
+                Doctor.full_name.ilike(pattern, escape=LIKE_ESCAPE)
+                | Specialty.name.ilike(pattern, escape=LIKE_ESCAPE)
+            )
         rows = await self.session.execute(query.order_by(Specialty.name, Doctor.full_name))
         return [(row[0], row[1]) for row in rows]
 

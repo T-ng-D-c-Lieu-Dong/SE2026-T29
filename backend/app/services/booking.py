@@ -408,7 +408,87 @@ class BookingService:
             await self.repository.refresh(appointment)
             return appointment
 
-    async def cancel(self, appointment_id: UUID, caller_id: str) -> None:
+    async def update_visit(
+        self,
+        appointment_id: UUID,
+        caller_id: str,
+        *,
+        doctor_id: UUID | None = None,
+        starts_at: datetime | None = None,
+        reason: str | None = None,
+        update_reason: bool = False,
+    ) -> Appointment:
+        """Update a booked visit's reason and/or reschedule its slot or doctor."""
+        with self._booking_span("update"):
+            appointment = await self.repository.get(appointment_id, for_update=True)
+            if appointment is None or appointment.is_deleted:
+                raise AppointmentNotFound("Appointment was not found")
+            _require_owner(appointment, caller_id, "update")
+            if appointment.status != AppointmentStatus.BOOKED.value:
+                raise InvalidTransition(
+                    f"A visit that is {appointment.status} can no longer be updated"
+                )
+
+            now = self.now_provider().astimezone(UTC)
+            rescheduling = starts_at is not None or (
+                doctor_id is not None and doctor_id != appointment.doctor_id
+            )
+            if rescheduling:
+                if self.doctors is None:
+                    raise RuntimeError("Rescheduling a visit needs the doctor catalog")
+                last_moment = cancellable_until(
+                    appointment.starts_at,
+                    appointment.created_at,
+                    self.cancel_deadline,
+                    self.cancel_grace,
+                )
+                if now > last_moment or now >= appointment.starts_at.astimezone(UTC):
+                    before = int(self.cancel_deadline.total_seconds() // 60)
+                    grace = int(self.cancel_grace.total_seconds() // 60)
+                    raise CancellationClosed(
+                        f"A visit can be rescheduled up to {before} minutes before it starts, "
+                        f"or within {grace} minutes of booking it"
+                    )
+                target_doctor_id = doctor_id or appointment.doctor_id
+                target_start = starts_at if starts_at is not None else appointment.starts_at
+                start = normalize_visit_start(target_start, now, self.max_days_ahead)
+                found = await self.doctors.get_doctor(target_doctor_id)
+                if found is None or not (found[0].is_active and found[1].is_active):
+                    raise DoctorNotFound("Doctor was not found")
+                doctor, specialty = found
+                schedule = (await self.doctors.working_hours([doctor.id]))[doctor.id]
+                hours = [
+                    WorkingHours(row.weekday, row.start_minute, row.end_minute) for row in schedule
+                ]
+                local_start = start.astimezone(BOOKING_TIMEZONE)
+                if local_start not in slot_starts(local_start.date(), hours, doctor.slot_minutes):
+                    raise InvalidSlot("starts_at is not one of this doctor's slots")
+                end = start + timedelta(minutes=doctor.slot_minutes)
+
+                await self.repository.lock_doctor(doctor.id)
+                if await self.doctors.time_off_between(doctor.id, start, end):
+                    raise DoctorUnavailable("The doctor is off at this time")
+                if await self.repository.doctor_busy(
+                    doctor.id, start, end, exclude_id=appointment.id
+                ):
+                    raise SlotAlreadyBooked("This slot already has an active booking")
+                await self._ensure_patient_free(
+                    caller_id, specialty.id, start, end, exclude_id=appointment.id
+                )
+                appointment.doctor_id = doctor.id
+                appointment.starts_at = start
+                appointment.ends_at = end
+
+            if update_reason:
+                appointment.reason = reason
+
+            await self.repository.commit()
+            await self.repository.refresh(appointment)
+            return appointment
+
+    async def cancel(
+        self, appointment_id: UUID, caller_id: str, *, reason: str | None = None
+    ) -> None:
         with self._booking_span("cancel"):
             appointment = await self.repository.get(
                 appointment_id, include_deleted=True, for_update=True
@@ -441,6 +521,8 @@ class BookingService:
             appointment.status = AppointmentStatus.CANCELLED.value
             appointment.cancelled_at = now
             appointment.cancelled_by = CancelledBy.PATIENT.value
+            if reason is not None and reason.strip():
+                appointment.cancel_reason = reason.strip()[:200]
             await self.repository.commit()
 
     async def available_slots(self, day: date) -> builtins.list[datetime]:

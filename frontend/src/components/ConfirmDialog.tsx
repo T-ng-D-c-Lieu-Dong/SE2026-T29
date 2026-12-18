@@ -5,6 +5,7 @@ interface ConfirmDialogProps {
   open: boolean;
   title: string;
   description: ReactNode;
+  children?: ReactNode;
   confirmLabel: string;
   pendingLabel: string;
   isPending: boolean;
@@ -16,6 +17,7 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  children,
   confirmLabel,
   pendingLabel,
   isPending,
@@ -55,6 +57,7 @@ export function ConfirmDialog({
         </span>
         <h2 id="confirm-dialog-title">{title}</h2>
         <p id="confirm-dialog-description">{description}</p>
+        {children}
         <div className="dialog__actions">
           <button type="button" className="button button--ghost" onClick={onCancel}>
             Không

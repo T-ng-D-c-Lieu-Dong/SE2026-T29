@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -207,6 +207,11 @@ class WorkingHoursUpdate(BaseModel):
 class VisitSlotRead(BaseModel):
     starts_at: datetime
     ends_at: datetime
+
+
+class AvailableDayRead(BaseModel):
+    date: date
+    available_slots: int
 
 
 class TimeOffCreate(BaseModel):

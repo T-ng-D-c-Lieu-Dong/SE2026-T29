@@ -6,7 +6,15 @@ from app.api.deps import AnyAccount, SessionDependency, account_service
 from app.config import get_settings
 from app.models import User, UserRole
 from app.repositories import AccountRepository, ClinicRepository
-from app.schemas.auth import AccountDoctor, LoginRequest, MeRead, PatientRead, RegisterRequest
+from app.schemas.auth import (
+    AccountDoctor,
+    ChangePasswordRequest,
+    LoginRequest,
+    MeRead,
+    PatientRead,
+    ProfileUpdate,
+    RegisterRequest,
+)
 from app.security import SESSION_COOKIE_NAME
 from app.services import SessionGrant
 
@@ -101,3 +109,27 @@ async def logout(request: Request, session: SessionDependency) -> Response:
 @router.get("/me", response_model=MeRead)
 async def me(user: AnyAccount, session: SessionDependency) -> MeRead:
     return await me_read(session, user)
+
+
+@router.patch("/me", response_model=MeRead)
+async def update_me(payload: ProfileUpdate, user: AnyAccount, session: SessionDependency) -> MeRead:
+    updated = await account_service(session).update_profile(
+        user,
+        full_name=payload.full_name,
+        phone=payload.phone,
+        date_of_birth=payload.date_of_birth,
+        gender=payload.gender,
+    )
+    return await me_read(session, updated)
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    payload: ChangePasswordRequest, user: AnyAccount, session: SessionDependency
+) -> Response:
+    await account_service(session).change_password(
+        user,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

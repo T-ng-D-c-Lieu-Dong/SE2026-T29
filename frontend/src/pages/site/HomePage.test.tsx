@@ -12,6 +12,7 @@ vi.mock("../../api/clinic", () => ({
   fetchVersion: vi.fn(),
   fetchSpecialties: vi.fn(),
   fetchDoctors: vi.fn(),
+  listVisits: vi.fn(),
 }));
 
 const mocked = vi.mocked(clinic);
@@ -19,6 +20,7 @@ const mocked = vi.mocked(clinic);
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.fetchVersion.mockResolvedValue({ release: "v2.0.0", commit_sha: "abcdef1234567" });
+  mocked.listVisits.mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 });
   mocked.fetchSpecialties.mockResolvedValue([
     { id: "s-1", code: "tim-mach", name: "Tim mạch", description: null, is_active: true },
     { id: "s-2", code: "nhi-khoa", name: "Nhi khoa", description: null, is_active: true },

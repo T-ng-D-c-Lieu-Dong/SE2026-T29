@@ -12,27 +12,64 @@ import {
   InboxIcon,
 } from "../../components/Icons";
 import { MyPrescriptionDialog } from "../../components/MyPrescriptionDialog";
+import { RescheduleDialog } from "../../components/RescheduleDialog";
 import { StatusBadge } from "../../components/StatusBadge";
+import { VisitDetailDialog } from "../../components/VisitDetailDialog";
 import { doctorLabel, PRESCRIPTION_STATUS_LABELS } from "../../labels";
 import { formatDate, formatDateTime, formatTime } from "../../time";
-import type { Account, Visit } from "../../types";
+import type { Account, Visit, VisitStatus } from "../../types";
 import { siteHref } from "./routes";
 import { SiteFrame } from "./SiteFrame";
 
 const PAGE_SIZE = 10;
 
-/** A patient's visits, newest first: cancelling one, and reading a visit's prescription. */
+type VisitTab = "all" | "upcoming" | "completed" | "cancelled";
+
+const VISIT_TABS: { id: VisitTab; label: string }[] = [
+  { id: "all", label: "Tất cả" },
+  { id: "upcoming", label: "Sắp tới" },
+  { id: "completed", label: "Đã khám" },
+  { id: "cancelled", label: "Đã huỷ" },
+];
+
+interface VisitFilters {
+  status?: VisitStatus;
+  upcoming?: boolean;
+  q?: string;
+}
+
+function tabFilters(tab: VisitTab, search: string): VisitFilters {
+  const q = search.trim() || undefined;
+  switch (tab) {
+    case "upcoming":
+      return { upcoming: true, q };
+    case "completed":
+      return { status: "completed", q };
+    case "cancelled":
+      return { status: "cancelled", q };
+    default:
+      return { q };
+  }
+}
+
+/** A patient's visits: filtering, details/notes, rescheduling, cancelling, and prescriptions. */
 export function MyVisitsPage({ account }: { account: Account }): ReactNode {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
+  const [tab, setTab] = useState<VisitTab>("all");
+  const [search, setSearch] = useState("");
   const [cancelTarget, setCancelTarget] = useState<Visit | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [rescheduleTarget, setRescheduleTarget] = useState<Visit | null>(null);
+  const [detailTarget, setDetailTarget] = useState<Visit | null>(null);
   const [prescriptionVisit, setPrescriptionVisit] = useState<Visit | null>(null);
   const [page, setPage] = useState(0);
 
+  const filters = tabFilters(tab, search);
   const visitsQuery = useQuery({
-    queryKey: ["visits", page],
-    queryFn: () => listVisits(PAGE_SIZE, page * PAGE_SIZE),
+    queryKey: ["visits", page, tab, search.trim()],
+    queryFn: () => listVisits(PAGE_SIZE, page * PAGE_SIZE, filters),
   });
 
   function clearFeedback(): void {
@@ -43,22 +80,25 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
   async function refresh(): Promise<void> {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["doctor-slots"] }),
+      queryClient.invalidateQueries({ queryKey: ["doctor-available-days"] }),
       queryClient.invalidateQueries({ queryKey: ["visits"] }),
     ]);
   }
 
   const cancelMutation = useMutation({
-    mutationFn: cancelVisit,
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => cancelVisit(id, reason),
     onSuccess: () => {
       setError(null);
       setNotice("Đã huỷ lịch khám.");
       setCancelTarget(null);
+      setCancelReason("");
       void refresh();
     },
     onError: (mutationError: unknown) => {
       setNotice(null);
       setError(describeError(mutationError));
       setCancelTarget(null);
+      setCancelReason("");
       void queryClient.invalidateQueries({ queryKey: ["visits"] });
     },
   });
@@ -68,7 +108,7 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
       account={account}
       page="visits"
       title={`Xin chào, ${account.full_name}`}
-      subtitle="Lịch khám của bạn, mới nhất ở trên cùng: mã lịch, huỷ lịch và đơn thuốc sau khi khám."
+      subtitle="Lịch khám của bạn: theo dõi, đổi lịch, sửa ghi chú, huỷ lịch và xem đơn thuốc."
     >
       <main className="container layout layout--single">
         <section className="panel panel--appointments" aria-labelledby="visits-heading">
@@ -87,6 +127,39 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
               <ArrowRightIcon className="button__icon" />
             </a>
           </div>
+
+          <div className="visits-toolbar">
+            <div className="filter-tabs" role="tablist" aria-label="Lọc theo trạng thái">
+              {VISIT_TABS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className={`filter-tab${tab === item.id ? " filter-tab--active" : ""}`}
+                  onClick={() => {
+                    setTab(item.id);
+                    setPage(0);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <label className="search-inline">
+              <span className="sr-only">Tìm mã lịch hoặc bác sĩ</span>
+              <input
+                type="search"
+                placeholder="Tìm mã lịch, bác sĩ…"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(0);
+                }}
+              />
+            </label>
+          </div>
+
           {notice || error ? (
             <div className="feedback">
               {notice ? <StatusBanner message={notice} /> : null}
@@ -98,10 +171,20 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
             total={visitsQuery.data?.total ?? 0}
             isLoading={visitsQuery.isPending}
             error={visitsQuery.error ? describeError(visitsQuery.error) : null}
+            hasFilter={tab !== "all" || search.trim() !== ""}
             page={page}
             onPageChange={setPage}
+            onViewDetail={(visit) => {
+              clearFeedback();
+              setDetailTarget(visit);
+            }}
+            onRequestReschedule={(visit) => {
+              clearFeedback();
+              setRescheduleTarget(visit);
+            }}
             onRequestCancel={(visit) => {
               clearFeedback();
+              setCancelReason("");
               setCancelTarget(visit);
             }}
             onViewPrescription={setPrescriptionVisit}
@@ -129,13 +212,56 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
         isPending={cancelMutation.isPending}
         onConfirm={() => {
           if (cancelTarget) {
-            cancelMutation.mutate(cancelTarget.id);
+            cancelMutation.mutate({ id: cancelTarget.id, reason: cancelReason });
           }
         }}
         onCancel={() => {
           setCancelTarget(null);
+          setCancelReason("");
         }}
-      />
+      >
+        <label className="field">
+          <span>Lý do huỷ (không bắt buộc)</span>
+          <input
+            type="text"
+            maxLength={200}
+            placeholder="Ví dụ: Bận đột xuất"
+            value={cancelReason}
+            onChange={(event) => {
+              setCancelReason(event.target.value);
+            }}
+          />
+        </label>
+      </ConfirmDialog>
+
+      {rescheduleTarget ? (
+        <RescheduleDialog
+          visit={rescheduleTarget}
+          onSuccess={(updated) => {
+            setRescheduleTarget(null);
+            setError(null);
+            setNotice(`Đã đổi lịch sang ${formatDateTime(updated.starts_at)}.`);
+          }}
+          onClose={() => {
+            setRescheduleTarget(null);
+          }}
+        />
+      ) : null}
+
+      {detailTarget ? (
+        <VisitDetailDialog
+          visit={detailTarget}
+          onUpdated={() => {
+            setDetailTarget(null);
+            setError(null);
+            setNotice("Đã cập nhật ghi chú lịch khám.");
+          }}
+          onClose={() => {
+            setDetailTarget(null);
+          }}
+        />
+      ) : null}
+
       {prescriptionVisit ? (
         <MyPrescriptionDialog
           visit={prescriptionVisit}
@@ -153,8 +279,11 @@ interface MyVisitsProps {
   total: number;
   isLoading: boolean;
   error: ErrorDescription | null;
+  hasFilter: boolean;
   page: number;
   onPageChange: (page: number) => void;
+  onViewDetail: (visit: Visit) => void;
+  onRequestReschedule: (visit: Visit) => void;
   onRequestCancel: (visit: Visit) => void;
   onViewPrescription: (visit: Visit) => void;
   onRetry: () => void;
@@ -165,8 +294,11 @@ function MyVisits({
   total,
   isLoading,
   error,
+  hasFilter,
   page,
   onPageChange,
+  onViewDetail,
+  onRequestReschedule,
   onRequestCancel,
   onViewPrescription,
   onRetry,
@@ -187,11 +319,19 @@ function MyVisits({
         <span className="empty__icon" aria-hidden="true">
           <InboxIcon />
         </span>
-        <p className="empty__title">Bạn chưa có lịch khám nào.</p>
-        <p className="empty__hint">Lịch bạn đặt sẽ hiện ở đây cùng mã lịch.</p>
-        <a className="button button--ghost" href={siteHref("booking")}>
-          Đặt lịch khám
-        </a>
+        <p className="empty__title">
+          {hasFilter ? "Không tìm thấy lịch khám phù hợp." : "Bạn chưa có lịch khám nào."}
+        </p>
+        <p className="empty__hint">
+          {hasFilter
+            ? "Thử đổi bộ lọc hoặc xoá từ khoá tìm kiếm."
+            : "Lịch bạn đặt sẽ hiện ở đây cùng mã lịch."}
+        </p>
+        {!hasFilter ? (
+          <a className="button button--ghost" href={siteHref("booking")}>
+            Đặt lịch khám
+          </a>
+        ) : null}
       </div>
     );
   }
@@ -229,6 +369,7 @@ function MyVisits({
                   {visit.doctor.specialty_name}
                   {visit.doctor.room ? ` · ${visit.doctor.room}` : ""}
                 </span>
+                {visit.reason ? <span className="cell-meta">Lý do: {visit.reason}</span> : null}
               </td>
               <td data-label="Trạng thái">
                 <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
@@ -242,22 +383,42 @@ function MyVisits({
                 ) : null}
               </td>
               <td className="table__actions">
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  onClick={() => {
+                    onViewDetail(visit);
+                  }}
+                >
+                  Chi tiết
+                </button>
                 {visit.cancellable_until ? (
-                  <div className="cancel-cell">
+                  <>
                     <button
                       type="button"
-                      className="button button--danger-ghost"
-                      aria-label={`Huỷ lịch khám lúc ${formatDateTime(visit.starts_at)}`}
+                      className="button button--ghost button--sm"
                       onClick={() => {
-                        onRequestCancel(visit);
+                        onRequestReschedule(visit);
                       }}
                     >
-                      Huỷ lịch
+                      Đổi lịch
                     </button>
-                    <span className="cell-meta">
-                      Huỷ được đến {formatDateTime(visit.cancellable_until)}
-                    </span>
-                  </div>
+                    <div className="cancel-cell">
+                      <button
+                        type="button"
+                        className="button button--danger-ghost"
+                        aria-label={`Huỷ lịch khám lúc ${formatDateTime(visit.starts_at)}`}
+                        onClick={() => {
+                          onRequestCancel(visit);
+                        }}
+                      >
+                        Huỷ lịch
+                      </button>
+                      <span className="cell-meta">
+                        Huỷ/đổi đến {formatDateTime(visit.cancellable_until)}
+                      </span>
+                    </div>
+                  </>
                 ) : null}
                 {visit.prescription_status ? (
                   <button
@@ -271,10 +432,20 @@ function MyVisits({
                     Xem đơn thuốc
                   </button>
                 ) : null}
+                {visit.status === "completed" || visit.status === "cancelled" ? (
+                  <a
+                    className="button button--ghost button--sm"
+                    href={siteHref("booking", {
+                      specialty: visit.doctor.specialty_id,
+                      doctor: visit.doctor.id,
+                    })}
+                  >
+                    Đặt lại
+                  </a>
+                ) : null}
                 {visit.status === "booked" && !visit.cancellable_until ? (
-                  // Say why there is no button: the patient would otherwise look for it.
                   <span className="cell-meta cancel-closed">
-                    Đã quá hạn huỷ. Gọi phòng khám nếu không đến được.
+                    Đã quá hạn huỷ/đổi. Gọi phòng khám nếu không đến được.
                   </span>
                 ) : null}
               </td>

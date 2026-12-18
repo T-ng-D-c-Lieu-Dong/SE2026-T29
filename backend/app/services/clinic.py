@@ -75,6 +75,12 @@ class VisitSlot:
 
 
 @dataclass(frozen=True, slots=True)
+class AvailableDay:
+    date: date
+    available_slots: int
+
+
+@dataclass(frozen=True, slots=True)
 class TimeOffOutcome:
     time_off: DoctorTimeOff
     cancelled: list[Appointment]
@@ -129,9 +135,14 @@ class ClinicService:
         return await self.clinic.list_specialties(include_inactive=include_inactive)
 
     async def doctors(
-        self, specialty_id: UUID | None = None, include_inactive: bool = False
+        self,
+        specialty_id: UUID | None = None,
+        include_inactive: bool = False,
+        search: str | None = None,
     ) -> list[DoctorProfile]:
-        rows = await self.clinic.list_doctors(specialty_id, include_inactive=include_inactive)
+        rows = await self.clinic.list_doctors(
+            specialty_id, include_inactive=include_inactive, search=search
+        )
         hours = await self.clinic.working_hours([doctor.id for doctor, _ in rows])
         return [
             DoctorProfile(doctor, specialty, working_hours_of(hours[doctor.id]))
@@ -175,6 +186,49 @@ class ClinicService:
                 continue
             slots.append(VisitSlot(local_start, local_start + length))
         return slots
+
+    async def available_days(
+        self, doctor_id: UUID, from_date: date, to_date: date
+    ) -> list[AvailableDay]:
+        if to_date < from_date:
+            raise InvalidSchedule("to date must be on or after from date")
+        if (to_date - from_date).days > 31:
+            raise InvalidSchedule("Date range must be at most 31 days")
+        profile = await self.doctor(doctor_id)
+        range_start, _ = local_day_bounds(from_date)
+        _, range_end = local_day_bounds(to_date)
+        now = self._now()
+        latest = now + timedelta(days=self.max_days_ahead)
+        if range_end <= now or range_start > latest:
+            return [
+                AvailableDay(from_date + timedelta(days=offset), 0)
+                for offset in range((to_date - from_date).days + 1)
+            ]
+
+        length = timedelta(minutes=profile.doctor.slot_minutes)
+        busy = await self.appointments.occupied_between(doctor_id, range_start, range_end)
+        time_off = [
+            (entry.starts_at, entry.ends_at)
+            for entry in await self.clinic.time_off_between(doctor_id, range_start, range_end)
+        ]
+        days: list[AvailableDay] = []
+        for offset in range((to_date - from_date).days + 1):
+            day = from_date + timedelta(days=offset)
+            day_start, day_end = local_day_bounds(day)
+            if day_end <= now or day_start > latest:
+                days.append(AvailableDay(day, 0))
+                continue
+            candidates = slot_starts(day, profile.hours, profile.doctor.slot_minutes)
+            count = 0
+            for local_start in candidates:
+                start = local_start.astimezone(UTC)
+                end = start + length
+                if now < start <= latest and not (
+                    overlaps(start, end, busy) or overlaps(start, end, time_off)
+                ):
+                    count += 1
+            days.append(AvailableDay(day, count))
+        return days
 
     # Administration ----------------------------------------------------------------------------
 

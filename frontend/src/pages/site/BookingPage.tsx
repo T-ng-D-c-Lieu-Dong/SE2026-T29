@@ -1,33 +1,90 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bookVisit, fetchDoctorSlots, fetchDoctors, fetchSpecialties } from "../../api/clinic";
 import { ConflictError, describeError, type ErrorDescription } from "../../api/client";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
+import { DateAvailabilityStrip } from "../../components/DateAvailabilityStrip";
 import { CalendarCheckIcon, ClockIcon, UserIcon } from "../../components/Icons";
 import { SlotList } from "../../components/SlotList";
+import { downloadVisitIcs } from "../../ics";
+import { goTo, useHash } from "../../hashRoute";
 import { doctorLabel } from "../../labels";
 import { formatDate, formatTime, todayInBookingZone } from "../../time";
-import type { Account, Doctor } from "../../types";
-import { siteHref } from "./routes";
+import type { Account, Doctor, Visit } from "../../types";
+import { siteHref, siteQueryFromHash } from "./routes";
 import { SiteFrame } from "./SiteFrame";
 
-/** Booking a visit: a specialty, one of its doctors, a day and a free slot, then confirming. */
-export function BookingPage({ account }: { account: Account }): ReactNode {
+const DRAFT_KEY = "clinic.booking.draft";
+
+interface BookingDraft {
+  specialtyId: string;
+  doctorId: string;
+  date: string;
+  slot: string | null;
+  reason: string;
+}
+
+function readDraft(): BookingDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as BookingDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Booking a visit: a specialty or doctor search, a day and free slot, then confirming. */
+export function BookingPage({ account }: { account?: Account }): ReactNode {
   const queryClient = useQueryClient();
-  const [specialtyId, setSpecialtyId] = useState("");
-  const [doctor, setDoctor] = useState<Doctor | null>(null);
-  const [date, setDate] = useState(() => todayInBookingZone());
-  const [slot, setSlot] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  const hash = useHash();
+  const query = siteQueryFromHash(hash);
+  const querySpecialty = query.get("specialty") ?? "";
+  const queryDoctor = query.get("doctor") ?? "";
+
+  const [draft] = useState<BookingDraft | null>(() => (account ? readDraft() : null));
+  const [specialtyId, setSpecialtyId] = useState(() => querySpecialty || draft?.specialtyId || "");
+  const [doctorSearch, setDoctorSearch] = useState("");
+  const [pendingDoctorId, setPendingDoctorId] = useState(
+    () => queryDoctor || draft?.doctorId || "",
+  );
+  const [chosenDoctor, setDoctor] = useState<Doctor | null>(null);
+  const [date, setDate] = useState(() => draft?.date || todayInBookingZone());
+  const [slot, setSlot] = useState<string | null>(() => draft?.slot ?? null);
+  const [reason, setReason] = useState(() => draft?.reason ?? "");
+  const [createdVisit, setCreatedVisit] = useState<Visit | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
 
+  useEffect(() => {
+    if (account && draft) {
+      try {
+        sessionStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+    }
+  }, [account, draft]);
+
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
+  const searchTerm = doctorSearch.trim();
+  const hasDoctorFilter = specialtyId !== "" || searchTerm !== "" || pendingDoctorId !== "";
   const doctorsQuery = useQuery({
-    queryKey: ["doctors", specialtyId],
-    queryFn: () => fetchDoctors(specialtyId),
-    enabled: specialtyId !== "",
+    queryKey: ["doctors", specialtyId, searchTerm],
+    queryFn: () =>
+      searchTerm
+        ? fetchDoctors(specialtyId || undefined, searchTerm)
+        : fetchDoctors(specialtyId || undefined),
+    enabled: hasDoctorFilter,
   });
+
+  const doctor =
+    chosenDoctor ??
+    (pendingDoctorId
+      ? (doctorsQuery.data?.find((item) => item.id === pendingDoctorId) ?? null)
+      : null);
+  const effectiveSpecialtyId = specialtyId || doctor?.specialty.id || "";
+
   const slotsQuery = useQuery({
     queryKey: ["doctor-slots", doctor?.id, date],
     queryFn: () => fetchDoctorSlots(doctor?.id ?? "", date),
@@ -37,12 +94,15 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
   function clearFeedback(): void {
     setNotice(null);
     setError(null);
+    setCreatedVisit(null);
+    setCopiedCode(false);
   }
 
   const bookMutation = useMutation({
     mutationFn: bookVisit,
     onSuccess: (visit) => {
       setError(null);
+      setCreatedVisit(visit);
       setNotice(
         `Đặt lịch thành công. Mã lịch của bạn: ${visit.booking_code ?? "—"}. ` +
           "Vui lòng đọc mã này cho lễ tân khi đến khám.",
@@ -51,16 +111,18 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
       setReason("");
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ["doctor-slots"] }),
+        queryClient.invalidateQueries({ queryKey: ["doctor-available-days"] }),
         queryClient.invalidateQueries({ queryKey: ["visits"] }),
       ]);
     },
     onError: (mutationError: unknown) => {
       setNotice(null);
+      setCreatedVisit(null);
       setError(describeError(mutationError));
-      // Only a taken slot is gone for good; for the other refusals the choice stays.
       if (mutationError instanceof ConflictError) {
         setSlot(null);
         void queryClient.invalidateQueries({ queryKey: ["doctor-slots"] });
+        void queryClient.invalidateQueries({ queryKey: ["doctor-available-days"] });
       }
     },
   });
@@ -89,26 +151,45 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
             </div>
           </div>
 
-          <label className="field">
-            <span>Chuyên khoa</span>
-            <select
-              name="specialty"
-              value={specialtyId}
-              onChange={(event) => {
-                setSpecialtyId(event.target.value);
-                setDoctor(null);
-                setSlot(null);
-                clearFeedback();
-              }}
-            >
-              <option value="">— Chọn chuyên khoa —</option>
-              {specialtiesQuery.data?.map((specialty) => (
-                <option key={specialty.id} value={specialty.id}>
-                  {specialty.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="field-row">
+            <label className="field">
+              <span>Chuyên khoa</span>
+              <select
+                name="specialty"
+                value={effectiveSpecialtyId}
+                onChange={(event) => {
+                  setSpecialtyId(event.target.value);
+                  setPendingDoctorId("");
+                  setDoctor(null);
+                  setSlot(null);
+                  clearFeedback();
+                }}
+              >
+                <option value="">— Chọn chuyên khoa —</option>
+                {specialtiesQuery.data?.map((specialty) => (
+                  <option key={specialty.id} value={specialty.id}>
+                    {specialty.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="field">
+              <span>Tìm nhanh bác sĩ</span>
+              <input
+                type="search"
+                name="doctor_search"
+                placeholder="Nhập tên bác sĩ…"
+                value={doctorSearch}
+                onChange={(event) => {
+                  setDoctorSearch(event.target.value);
+                  setPendingDoctorId("");
+                  clearFeedback();
+                }}
+              />
+            </label>
+          </div>
+
           {specialtiesQuery.error ? (
             <ErrorBanner
               message={describeError(specialtiesQuery.error).message}
@@ -118,13 +199,14 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
             />
           ) : null}
 
-          {specialtyId !== "" ? (
+          {hasDoctorFilter ? (
             <DoctorPicker
               doctors={doctorsQuery.data}
               isLoading={doctorsQuery.isPending}
               selectedId={doctor?.id ?? null}
               onSelect={(chosen) => {
                 setDoctor(chosen);
+                setPendingDoctorId("");
                 setSlot(null);
                 clearFeedback();
               }}
@@ -133,6 +215,16 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
 
           {doctor ? (
             <>
+              <DateAvailabilityStrip
+                doctorId={doctor.id}
+                selectedDate={date}
+                onSelectDate={(nextDate) => {
+                  setDate(nextDate);
+                  setSlot(null);
+                  clearFeedback();
+                }}
+              />
+
               <label className="field field--inline">
                 <span>Ngày khám</span>
                 <input
@@ -175,7 +267,9 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
                 <div>
                   <p className="panel__step">Bước 2</p>
                   <h2 id="confirm-heading">Xác nhận lịch khám</h2>
-                  <p className="panel__subtitle">Kiểm tra lại trước khi đặt</p>
+                  <p className="panel__subtitle">
+                    {account ? "Kiểm tra lại trước khi đặt" : "Đăng nhập ở bước cuối để hoàn tất"}
+                  </p>
                 </div>
               </div>
             </div>
@@ -185,6 +279,24 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!doctor || !slot) {
+                  return;
+                }
+                if (!account) {
+                  try {
+                    sessionStorage.setItem(
+                      DRAFT_KEY,
+                      JSON.stringify({
+                        specialtyId: specialtyId || doctor.specialty.id,
+                        doctorId: doctor.id,
+                        date,
+                        slot,
+                        reason,
+                      } satisfies BookingDraft),
+                    );
+                  } catch {
+                    // Ignore storage errors.
+                  }
+                  goTo(siteHref("sign-in"));
                   return;
                 }
                 clearFeedback();
@@ -235,16 +347,43 @@ export function BookingPage({ account }: { account: Account }): ReactNode {
                 className="button button--primary"
                 disabled={!doctor || !slot || bookMutation.isPending}
               >
-                {bookMutation.isPending ? "Đang đặt lịch…" : "Đặt lịch khám"}
+                {!account
+                  ? "Đăng nhập để đặt lịch"
+                  : bookMutation.isPending
+                    ? "Đang đặt lịch…"
+                    : "Đặt lịch khám"}
               </button>
             </form>
 
             <div className="feedback">
               {notice ? <StatusBanner message={notice} /> : null}
-              {notice ? (
-                <a className="button button--ghost" href={siteHref("visits")}>
-                  Xem lịch của tôi
-                </a>
+              {createdVisit ? (
+                <div className="booking-receipt">
+                  {createdVisit.booking_code ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--sm"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(createdVisit.booking_code ?? "");
+                        setCopiedCode(true);
+                      }}
+                    >
+                      {copiedCode ? "Đã sao chép mã" : `Sao chép mã ${createdVisit.booking_code}`}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    onClick={() => {
+                      downloadVisitIcs(createdVisit);
+                    }}
+                  >
+                    Thêm vào lịch (.ics)
+                  </button>
+                  <a className="button button--ghost button--sm" href={siteHref("visits")}>
+                    Xem lịch của tôi
+                  </a>
+                </div>
               ) : null}
               {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
             </div>
@@ -271,7 +410,7 @@ function DoctorPicker({ doctors, isLoading, selectedId, onSelect }: DoctorPicker
     );
   }
   if (!doctors || doctors.length === 0) {
-    return <p className="empty__hint">Chuyên khoa này chưa có bác sĩ nhận lịch.</p>;
+    return <p className="empty__hint">Không tìm thấy bác sĩ phù hợp đang nhận lịch.</p>;
   }
   return (
     <ul className="doctor-list" aria-label="Bác sĩ">
@@ -287,8 +426,8 @@ function DoctorPicker({ doctors, isLoading, selectedId, onSelect }: DoctorPicker
           >
             <span className="doctor-card__name">{doctorLabel(doctor)}</span>
             <span className="doctor-card__meta">
-              {doctor.room ? `${doctor.room} · ` : ""}
-              {doctor.slot_minutes} phút mỗi lượt
+              {doctor.specialty.name}
+              {doctor.room ? ` · ${doctor.room}` : ""} · {doctor.slot_minutes} phút mỗi lượt
             </span>
           </button>
         </li>

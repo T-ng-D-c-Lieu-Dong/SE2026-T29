@@ -31,6 +31,26 @@ class VisitCreate(BaseModel):
         return value.strip() or None
 
 
+class VisitUpdate(BaseModel):
+    doctor_id: UUID | None = None
+    starts_at: datetime | None = None
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("starts_at")
+    @classmethod
+    def _offset(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("starts_at must include a UTC offset")
+        return value
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
 class VisitDoctor(BaseModel):
     id: UUID
     full_name: str

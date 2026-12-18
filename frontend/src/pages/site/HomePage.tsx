@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchDoctors, fetchSpecialties } from "../../api/clinic";
+import { fetchDoctors, fetchSpecialties, listVisits } from "../../api/clinic";
 import { describeError } from "../../api/client";
 import { ErrorBanner } from "../../components/Banners";
 import {
   ArrowRightIcon,
+  CalendarCheckIcon,
   ClipboardListIcon,
   ClockIcon,
   MapPinIcon,
@@ -15,6 +16,7 @@ import {
 import { SpecialtyIcon } from "../../components/SpecialtyIcon";
 import { CLINIC_INFO, hotlineHref } from "../../clinicInfo";
 import { doctorLabel } from "../../labels";
+import { formatDateTime } from "../../time";
 import type { Account, Doctor } from "../../types";
 import { siteHref } from "./routes";
 import { SiteFrame } from "./SiteFrame";
@@ -36,8 +38,26 @@ const BOOKING_STEPS = [
 
 /** The first page anyone sees: the clinic, its specialties and doctors, and how to book. */
 export function HomePage({ account }: { account?: Account }): ReactNode {
+  const [doctorQuery, setDoctorQuery] = useState("");
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
   const doctorsQuery = useQuery({ queryKey: ["doctors", "all"], queryFn: () => fetchDoctors() });
+  const upcomingQuery = useQuery({
+    queryKey: ["visits", "home-upcoming"],
+    queryFn: () => listVisits(1, 0, { upcoming: true }),
+    enabled: Boolean(account),
+  });
+  const nextVisit = upcomingQuery.data?.items[0] ?? null;
+
+  const filteredDoctors = useMemo(() => {
+    const list = doctorsQuery.data ?? [];
+    const term = doctorQuery.trim().toLowerCase();
+    if (!term) return list;
+    return list.filter(
+      (doc) =>
+        doc.full_name.toLowerCase().includes(term) ||
+        doc.specialty.name.toLowerCase().includes(term),
+    );
+  }, [doctorsQuery.data, doctorQuery]);
 
   return (
     <SiteFrame
@@ -53,6 +73,31 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
       }
     >
       <main className="container home">
+        {nextVisit ? (
+          <section className="panel upcoming-highlight" aria-label="Lịch khám sắp tới">
+            <div className="upcoming-highlight__content">
+              <span className="panel__icon" aria-hidden="true">
+                <CalendarCheckIcon />
+              </span>
+              <div>
+                <p className="upcoming-highlight__label">Lịch khám sắp tới của bạn</p>
+                <p className="upcoming-highlight__title">
+                  {formatDateTime(nextVisit.starts_at)} · {doctorLabel(nextVisit.doctor)}
+                </p>
+                <p className="upcoming-highlight__meta">
+                  {nextVisit.doctor.specialty_name}
+                  {nextVisit.doctor.room ? ` · ${nextVisit.doctor.room}` : ""}
+                  {nextVisit.booking_code ? ` · Mã lịch: ${nextVisit.booking_code}` : ""}
+                </p>
+              </div>
+            </div>
+            <a className="button button--ghost button--sm" href={siteHref("visits")}>
+              Quản lý lịch
+              <ArrowRightIcon className="button__icon" />
+            </a>
+          </section>
+        ) : null}
+
         <ul className="info-cards" aria-label="Thông tin phòng khám">
           <li className="info-card">
             <span className="info-card__icon" aria-hidden="true">
@@ -117,11 +162,16 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
             ) : (
               <ul className="specialty-grid" aria-labelledby="specialties-heading">
                 {specialtiesQuery.data.map((specialty) => (
-                  <li key={specialty.id} className="specialty-tile">
-                    <span className="specialty-tile__icon" aria-hidden="true">
-                      <SpecialtyIcon code={specialty.code} />
-                    </span>
-                    <span>{specialty.name}</span>
+                  <li key={specialty.id}>
+                    <a
+                      className="specialty-tile specialty-tile--link"
+                      href={siteHref("booking", { specialty: specialty.id })}
+                    >
+                      <span className="specialty-tile__icon" aria-hidden="true">
+                        <SpecialtyIcon code={specialty.code} />
+                      </span>
+                      <span>{specialty.name}</span>
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -161,7 +211,7 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
         </div>
 
         <section className="panel" aria-labelledby="doctors-heading">
-          <div className="panel__header">
+          <div className="panel__header panel__header--wrap">
             <div className="panel__title">
               <span className="panel__icon" aria-hidden="true">
                 <UserIcon />
@@ -171,9 +221,20 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
                 <p className="panel__subtitle">Bác sĩ đang nhận lịch khám và phòng khám của họ</p>
               </div>
             </div>
+            <label className="search-inline">
+              <span className="sr-only">Tìm bác sĩ hoặc chuyên khoa</span>
+              <input
+                type="search"
+                placeholder="Tìm tên bác sĩ, chuyên khoa…"
+                value={doctorQuery}
+                onChange={(event) => {
+                  setDoctorQuery(event.target.value);
+                }}
+              />
+            </label>
           </div>
           <DoctorRoster
-            doctors={doctorsQuery.data}
+            doctors={filteredDoctors}
             isLoading={doctorsQuery.isPending}
             error={doctorsQuery.error}
             onRetry={() => {
@@ -214,7 +275,7 @@ function DoctorRoster({ doctors, isLoading, error, onRetry }: DoctorRosterProps)
           <span className="doctor-tile__avatar" aria-hidden="true">
             <StethoscopeIcon />
           </span>
-          <div>
+          <div className="doctor-tile__body">
             <p className="doctor-tile__name">{doctorLabel(doctor)}</p>
             <p className="doctor-tile__meta">{doctor.specialty.name}</p>
             <p className="doctor-tile__meta">
@@ -222,6 +283,12 @@ function DoctorRoster({ doctors, isLoading, error, onRetry }: DoctorRosterProps)
               {doctor.slot_minutes} phút mỗi lượt
             </p>
           </div>
+          <a
+            className="button button--ghost button--sm"
+            href={siteHref("booking", { specialty: doctor.specialty.id, doctor: doctor.id })}
+          >
+            Đặt lịch
+          </a>
         </li>
       ))}
     </ul>

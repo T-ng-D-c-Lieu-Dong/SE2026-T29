@@ -1,4 +1,10 @@
-import type { Account, LoginInput, RegisterInput } from "../types";
+import type {
+  Account,
+  ChangePasswordInput,
+  LoginInput,
+  ProfileUpdateInput,
+  RegisterInput,
+} from "../types";
 import { apiFetch, UnauthorizedError } from "./client";
 
 /** The signed-in account, or null when nobody is signed in. */
@@ -23,4 +29,15 @@ export function register(input: RegisterInput): Promise<Account> {
 
 export function logout(): Promise<void> {
   return apiFetch<void>("/api/auth/logout", { method: "POST" });
+}
+
+export function updateMe(input: ProfileUpdateInput): Promise<Account> {
+  return apiFetch<Account>("/api/auth/me", { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export function changePassword(input: ChangePasswordInput): Promise<void> {
+  return apiFetch<void>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

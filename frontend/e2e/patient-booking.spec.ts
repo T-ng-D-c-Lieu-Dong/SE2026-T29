@@ -36,5 +36,6 @@ test("@smoke bệnh nhân đăng ký, đặt lịch khám có mã lịch rồi h
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận huỷ" }).click();
   await expect(page.getByRole("status")).toContainText("Đã huỷ lịch khám.");
   await expect(row).toContainText("Đã huỷ");
-  await expect(row.getByRole("button")).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /Huỷ lịch/i })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Đổi lịch" })).toHaveCount(0);
 });

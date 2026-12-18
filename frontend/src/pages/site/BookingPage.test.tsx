@@ -12,6 +12,7 @@ vi.mock("../../api/clinic", () => ({
   fetchSpecialties: vi.fn(),
   fetchDoctors: vi.fn(),
   fetchDoctorSlots: vi.fn(),
+  fetchDoctorAvailableDays: vi.fn(),
   bookVisit: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ beforeEach(() => {
     { id: "s-1", code: "tim-mach", name: "Tim mạch", description: null, is_active: true },
   ]);
   mocked.fetchDoctors.mockResolvedValue([cardiologist]);
+  mocked.fetchDoctorAvailableDays.mockResolvedValue([]);
   mocked.fetchDoctorSlots.mockResolvedValue([
     { starts_at: SLOT, ends_at: "2026-12-14T09:40:00+07:00" },
   ]);

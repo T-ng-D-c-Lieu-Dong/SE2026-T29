@@ -146,6 +146,8 @@ class AppointmentRepository:
         offset: int,
         owner_id: str | None = None,
         newest_first: bool = False,
+        statuses: list[str] | None = None,
+        search: str | None = None,
     ) -> tuple[list[Appointment], int]:
         accessible_owner = (
             Appointment.owner_access_enabled.is_(True)
@@ -162,6 +164,20 @@ class AppointmentRepository:
         if owner_id is not None:
             query = query.where(Appointment.owner_id == owner_id)
             count_query = count_query.where(Appointment.owner_id == owner_id)
+        if statuses:
+            query = query.where(Appointment.status.in_(statuses))
+            count_query = count_query.where(Appointment.status.in_(statuses))
+        if search and search.strip():
+            pattern = contains_pattern(search.strip())
+            search_filter = (
+                Appointment.booking_code.ilike(pattern, escape=LIKE_ESCAPE)
+                | Doctor.full_name.ilike(pattern, escape=LIKE_ESCAPE)
+                | Appointment.reason.ilike(pattern, escape=LIKE_ESCAPE)
+            )
+            query = query.outerjoin(Doctor, Doctor.id == Appointment.doctor_id).where(search_filter)
+            count_query = count_query.outerjoin(Doctor, Doctor.id == Appointment.doctor_id).where(
+                search_filter
+            )
 
         order = (
             (Appointment.starts_at.desc(), Appointment.created_at.desc())
