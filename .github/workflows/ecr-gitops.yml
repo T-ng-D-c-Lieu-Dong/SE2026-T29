@@ -105,7 +105,7 @@ jobs:
         run: |
           mkdir -p reports
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$GITLEAKS_IMAGE" \
-            dir . --redact --no-banner --exit-code 1 \
+            dir . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
             --report-format sarif --report-path reports/gitleaks.sarif
       - if: always()
         uses: actions/upload-artifact@v7
