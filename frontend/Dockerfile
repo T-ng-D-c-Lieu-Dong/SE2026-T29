@@ -12,6 +12,10 @@ RUN npm run build
 
 FROM nginx:1.27-alpine AS runtime
 
+# The base tag is no longer rebuilt: pull Alpine security fixes (OpenSSL, brotli, ...) so the
+# image passes the Trivy gate in ecr-gitops.yml (fixable CRITICALs block the deploy).
+RUN apk upgrade --no-cache
+
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Outside conf.d: the image's main config includes conf.d/*.conf at http level.
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
