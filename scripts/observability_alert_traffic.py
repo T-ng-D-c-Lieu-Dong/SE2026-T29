@@ -65,8 +65,7 @@ def send_booking_request(
     )
     try:
         # Scheme checked by _require_http_url.
-        # nosemgrep
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # nosemgrep
             return response.status
     except urllib.error.HTTPError as exc:
         return exc.code

@@ -115,8 +115,7 @@ def fetch_bookings(
     for attempt in range(max_retries):
         try:
             # Scheme checked by _require_http_url.
-            # nosemgrep
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosemgrep
                 if resp.status != 200:
                     raise RuntimeError(f"HTTP {resp.status} querying {url}")
                 data = json.loads(resp.read().decode("utf-8"))

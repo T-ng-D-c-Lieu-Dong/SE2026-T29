@@ -34,8 +34,7 @@ def capture(base_url: str, output: Path) -> dict:
     for name, endpoint in endpoints.items():
         try:
             url = _require_http_url(base_url.rstrip("/") + endpoint)
-            # nosemgrep
-            with urllib.request.urlopen(url, timeout=10) as response:
+            with urllib.request.urlopen(url, timeout=10) as response:  # nosemgrep
                 payload = json.load(response)
             if payload.get("status") != "success":
                 raise ValueError("Prometheus did not return success")
