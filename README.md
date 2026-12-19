@@ -203,15 +203,16 @@ CI; hạ tầng và trạng thái cluster nằm ở các repo còn lại:
 
 | Repo | Vai trò |
 | --- | --- |
-| **SE2026-T29** (repo này) | Mã nguồn, CI. Workflow `ecr-gitops.yml` build image → ECR → ghi digest vào repo gitops |
+| **SE2026-T29** (repo này) | Mã nguồn, CI. Workflow `ecr-gitops.yml`: quét bảo mật → build → quét image → ECR → ghi digest vào repo gitops |
 | [SE2026-T29-helm-charts](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-helm-charts) | Helm chart `booking`, publish dạng OCI lên ECR |
 | [SE2026-T29-gitops](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-gitops) | Argo CD Applications + values; observability trên EKS |
 | [SE2026-T29-infra](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29-infra) | Terraform: VPC, EKS, RDS, ECR, IAM/OIDC, Secrets Manager, Cloudflare/ACM |
 
 ```mermaid
 flowchart LR
-    Dev["Merge vào main"] --> GHA["GitHub Actions<br/>ecr-gitops.yml"]
-    GHA -->|"OIDC, push image"| ECR[("Amazon ECR")]
+    Dev["Merge vào main"] --> CI["CI xanh"] --> GHA["GitHub Actions<br/>ecr-gitops.yml"]
+    GHA -->|"SARIF"| Sec["GitHub Security<br/>(code scanning)"]
+    GHA -->|"OIDC, push image<br/>đã quét"| ECR[("Amazon ECR")]
     GHA -->|"commit digest"| GitOps["Repo gitops"]
     GitOps --> Argo["Argo CD"]
     ECR --> Argo
@@ -225,6 +226,18 @@ flowchart LR
 | Booking | https://booking.mhgamingpc.id.vn | — |
 | Argo CD | https://argocd.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
 | Grafana | https://grafana.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
+
+Pipeline `ecr-gitops.yml` (chạy sau khi CI trên `main` xanh; PR chạy mọi stage trừ deploy):
+
+| Stage | Job | Chặn deploy? |
+| --- | --- | --- |
+| .pre | `fetch-dockerfile`: service nào đổi, Dockerfile, tag `main-<sha7>` | — |
+| scan | `gitleaks-scan` (secret) · `semgrep-sast` · `trivy-misconfig` · `trivy-source-sbom` (SBOM CycloneDX + CVE thư viện) | chỉ gitleaks |
+| upload | `upload-scan-source`: SARIF lên tab **Security → Code scanning** | — |
+| build | `dockerize (backend/frontend)`: build image, giữ làm artifact, chưa push | — |
+| scan-image | `trivy-image-scan`: CVE trong image | CRITICAL có bản vá |
+| upload-scan-image | `upload-scan-image`: SARIF lên Code scanning | — |
+| deploy | `deploy-dev`: push image đã quét lên ECR (OIDC), commit digest vào repo gitops | — |
 
 Điểm khác so với Compose:
 
