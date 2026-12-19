@@ -93,7 +93,7 @@ export function slotList(page: Page): Locator {
 export async function openDoctorDay(page: Page, clinic: ClinicState, date: string): Promise<void> {
   await openSitePage(page, "Đặt lịch");
   await page.getByLabel("Chuyên khoa").selectOption({ label: clinic.specialty.name });
-  await page.getByRole("button", { name: new RegExp(clinic.doctor.label) }).click();
+  await page.getByRole("button", { name: clinic.doctor.label }).click();
   await page.getByLabel("Ngày khám").fill(date);
   await expect(slotList(page)).toBeVisible();
 }
