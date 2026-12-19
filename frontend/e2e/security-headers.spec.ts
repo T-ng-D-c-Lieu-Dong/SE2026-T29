@@ -13,8 +13,8 @@ test("mọi location của Nginx đều gửi header bảo mật, kể cả resp
   const script = /<script[^>]+src="(\/assets\/[^"]+\.js)"/.exec(await index.text());
   expect(script, "index.html phải tải bundle từ /assets/").not.toBeNull();
 
-  // At least one path per location block: a block with its own add_header inherits none from
-  // the server level, so each one has to include the headers again.
+  // At least one path per location block: a block with its own add_header would inherit none
+  // from the server level, so this catches one that slips back in.
   const cases: [path: string, status: number][] = [
     ["/", 200],
     ["/index.html", 200],
@@ -36,6 +36,12 @@ test("mọi location của Nginx đều gửi header bảo mật, kể cả resp
       expect.soft(headers[name], `${name} trên ${path}`).toBe(value);
     }
   }
+
+  // Cache-Control comes from a map in nginx.conf: hashed assets forever, the SPA shell never.
+  const asset = await request.get(script?.[1] ?? "/assets/");
+  expect.soft(asset.headers()["cache-control"]).toContain("immutable");
+  const shell = await request.get("/");
+  expect.soft(shell.headers()["cache-control"]).toBe("no-cache");
 });
 
 test("UI chạy dưới CSP mà không bị chặn tài nguyên nào", async ({ page }) => {
