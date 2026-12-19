@@ -61,7 +61,7 @@ jobs:
       services: ${{ steps.detect.outputs.services }}
       release: ${{ steps.detect.outputs.release }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 2
@@ -98,7 +98,7 @@ jobs:
     needs: fetch-dockerfile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
       - name: Scan the source tree for secrets
@@ -108,7 +108,7 @@ jobs:
             dir . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
             --report-format sarif --report-path reports/gitleaks.sarif
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: scan-gitleaks
           path: reports/
@@ -120,7 +120,7 @@ jobs:
     needs: fetch-dockerfile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
       - name: Static analysis (report only)
@@ -130,7 +130,7 @@ jobs:
             semgrep scan --config p/default --metrics=off --quiet \
             --sarif --output reports/semgrep.sarif .
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: scan-semgrep
           path: reports/
@@ -142,7 +142,7 @@ jobs:
     needs: fetch-dockerfile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
       - name: Dockerfile / Compose / IaC misconfiguration (report only)
@@ -152,7 +152,7 @@ jobs:
             config --severity MEDIUM,HIGH,CRITICAL --exit-code 0 \
             --format sarif --output reports/trivy-misconfig.sarif .
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: scan-trivy-misconfig
           path: reports/
@@ -164,7 +164,7 @@ jobs:
     needs: fetch-dockerfile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
       - name: SBOM of the source dependencies (CycloneDX) and their CVEs (report only)
@@ -176,7 +176,7 @@ jobs:
             sbom --severity HIGH,CRITICAL --exit-code 0 \
             --format sarif --output reports/trivy-source.sarif reports/sbom-source.cdx.json
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: scan-trivy-source
           path: reports/
@@ -196,10 +196,10 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: scan-*
           path: reports
@@ -217,7 +217,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload gitleaks SARIF
         if: hashFiles('reports/gitleaks.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: reports/gitleaks.sarif
           category: gitleaks
@@ -225,7 +225,7 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
       - name: Upload Semgrep SARIF
         if: hashFiles('reports/semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: reports/semgrep.sarif
           category: semgrep
@@ -233,7 +233,7 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
       - name: Upload Trivy misconfig SARIF
         if: hashFiles('reports/trivy-misconfig.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: reports/trivy-misconfig.sarif
           category: trivy-misconfig
@@ -241,7 +241,7 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
       - name: Upload Trivy source SARIF
         if: hashFiles('reports/trivy-source.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: reports/trivy-source.sarif
           category: trivy-source
@@ -259,12 +259,12 @@ jobs:
       matrix:
         service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build booking-${{ matrix.service }}
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ./${{ matrix.service }}
           file: ./${{ matrix.service }}/Dockerfile
@@ -277,7 +277,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ env.HEAD_SHA }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: image-${{ matrix.service }}
           path: ${{ runner.temp }}/image.tar
@@ -294,7 +294,7 @@ jobs:
       matrix:
         service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: image-${{ matrix.service }}
           path: image
@@ -309,7 +309,7 @@ jobs:
             --format table --output reports/trivy-image-${{ matrix.service }}.txt
           cat reports/trivy-image-${{ matrix.service }}.txt
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: scan-image-${{ matrix.service }}
           path: reports/
@@ -337,14 +337,14 @@ jobs:
       matrix:
         service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: scan-image-${{ matrix.service }}
           path: reports
-      - uses: github/codeql-action/upload-sarif@v4
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: reports/trivy-image-${{ matrix.service }}.sarif
           category: trivy-image-${{ matrix.service }}
@@ -369,16 +369,16 @@ jobs:
       SERVICE: ${{ matrix.service }}
       RELEASE: ${{ needs.fetch-dockerfile.outputs.release }}
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: image-${{ matrix.service }}
           path: image
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
       - name: Push the scanned image to ECR
         id: push
         env:
@@ -395,7 +395,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "bad digest: $digest"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Checkout gitops repo (write deploy key)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ env.GITOPS_REPO }}
           ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
