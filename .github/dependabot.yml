@@ -5,6 +5,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Wait a week before proposing a newly published version (malicious or broken releases).
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: chore(deps)
@@ -14,6 +17,20 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Wait a week before proposing a newly published version (malicious or broken releases).
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(deps)
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a week before proposing a newly published version (malicious or broken releases).
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore(deps)
 
@@ -22,5 +39,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Wait a week before proposing a newly published version (malicious or broken releases).
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci(deps)
