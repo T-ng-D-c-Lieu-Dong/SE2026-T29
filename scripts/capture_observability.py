@@ -10,6 +10,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 
+def _require_http_url(url: str) -> str:
+    """urllib also opens file:// and ftp:// URLs; only HTTP(S) endpoints are expected here."""
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError(f"expected an http(s) URL, got {url!r}")
+    return url
+
+
 def capture(base_url: str, output: Path) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     checks = {}
@@ -26,7 +33,8 @@ def capture(base_url: str, output: Path) -> dict:
     }
     for name, endpoint in endpoints.items():
         try:
-            with urllib.request.urlopen(base_url.rstrip("/") + endpoint, timeout=10) as response:
+            url = _require_http_url(base_url.rstrip("/") + endpoint)
+            with urllib.request.urlopen(url, timeout=10) as response:  # nosemgrep
                 payload = json.load(response)
             if payload.get("status") != "success":
                 raise ValueError("Prometheus did not return success")
