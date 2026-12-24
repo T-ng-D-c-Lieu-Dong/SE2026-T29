@@ -58,13 +58,13 @@ def _read_password() -> str:
     return password
 
 
-async def create_admin(email: str, full_name: str) -> int:
+async def create_admin(email: str, full_name: str, role: UserRole = UserRole.ADMIN) -> int:
     password = _read_password()
     async with SessionFactory() as session:
         service = AccountService(AccountRepository(session), ClinicRepository(session))
         try:
             user = await service.create_staff(
-                email=email, password=password, full_name=full_name, role=UserRole.ADMIN
+                email=email, password=password, full_name=full_name, role=role
             )
         except (AccountError, BookingError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -129,11 +129,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
-    staff = commands.add_parser("create-staff", help="create an administrator account")
+    staff = commands.add_parser("create-staff", help="create an administrator or receptionist account")
     staff.add_argument("--email", required=True)
     staff.add_argument("--full-name", required=True)
-    # Kept so existing scripts (CI, runbooks) that pass --role admin go on working.
-    staff.add_argument("--role", default=UserRole.ADMIN, choices=[UserRole.ADMIN])
+    staff.add_argument(
+        "--role",
+        default=UserRole.ADMIN,
+        type=UserRole,
+        choices=[UserRole.ADMIN, UserRole.RECEPTIONIST],
+    )
 
     remove = commands.add_parser("remove-demo-doctors", help="take out the old demo doctors")
     remove.add_argument(
@@ -147,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "create-staff":
-        return asyncio.run(create_admin(args.email, args.full_name))
+        return asyncio.run(create_admin(args.email, args.full_name, args.role))
     if args.command == "mark-no-show":
         return asyncio.run(mark_no_show_cli(grace_minutes=args.grace_minutes))
     return asyncio.run(remove_demo_doctors(apply=args.apply))
