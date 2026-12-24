@@ -1,0 +1,12 @@
+# gitleaks config for the ecr-gitops pipeline (gitleaks-scan job).
+# Default rules, plus an allowlist for placeholder credentials used in tests.
+# Add an entry only for a value that is provably fake; never for a real secret (rotate it).
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake tokens in unit tests"
+regexes = [
+  '''^ghp_test12345$''',  # backend/tests/unit/test_trigger_rollback_dispatch.py
+]

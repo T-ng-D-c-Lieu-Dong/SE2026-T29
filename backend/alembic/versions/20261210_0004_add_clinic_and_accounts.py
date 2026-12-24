@@ -174,7 +174,7 @@ def upgrade() -> None:
         sa.Column(
             "doctor_id",
             postgresql.UUID(as_uuid=True),
-            server_default=sa.text(f"'{DEFAULT_DOCTOR_ID}'"),
+            server_default=str(DEFAULT_DOCTOR_ID),
             nullable=False,
         ),
     )

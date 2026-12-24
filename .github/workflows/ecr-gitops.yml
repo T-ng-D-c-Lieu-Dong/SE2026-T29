@@ -1,13 +1,29 @@
 name: ecr-gitops
 
-# GitOps delivery to EKS (dev). Runs alongside the existing GHCR/Compose release flow and
-# does not change it.
-#   1. Build backend + frontend, push to Amazon ECR (OIDC, no static AWS keys).
-#   2. Commit the new image digests to SE2026-T29-gitops clusters/dev/values/booking.yaml.
-#   3. Argo CD notices the commit and syncs: ExternalSecret -> migration Job -> Deployments.
+# DevSecOps delivery to EKS (dev). Runs alongside the GHCR/Compose release flow and does not
+# change it. Stages (each column in the Actions graph):
+#
+#   .pre               fetch-dockerfile    which services changed, their Dockerfiles, release tag
+#   scan               gitleaks-scan       secrets in the source tree            -> blocks
+#                      semgrep-sast        static analysis (Semgrep registry)    -> report only
+#                      trivy-misconfig     Dockerfile / Compose / IaC misconfig  -> report only
+#                      trivy-source-sbom   CycloneDX SBOM + dependency CVEs      -> report only
+#   upload             upload-scan-source  SARIF -> GitHub code scanning (Security tab)
+#   build              dockerize           one image per service, kept as an artifact (not pushed)
+#   scan-image         trivy-image-scan    image CVEs; fixable CRITICAL          -> blocks
+#   upload-scan-image  upload-scan-image   SARIF -> GitHub code scanning
+#   deploy             deploy-dev          push the scanned image to ECR (OIDC), commit its digest
+#                                          to SE2026-T29-gitops; Argo CD syncs within ~2 minutes
+#
+# Only images that passed the image scan reach ECR. On main it starts after CI succeeded, so a
+# red CI never deploys. Pull requests run every stage except deploy.
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types: [completed]
+    branches: [main]
+  pull_request:
     branches: [main]
     paths:
       - "backend/**"
@@ -17,135 +33,407 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: ecr-gitops-dev
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('ecr-gitops-pr-{0}', github.event.pull_request.number) || 'ecr-gitops-dev' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   AWS_REGION: ap-southeast-2
   GITOPS_REPO: T-ng-D-c-Lieu-Dong/SE2026-T29-gitops
   GITOPS_VALUES: clusters/dev/values/booking.yaml
+  # The commit under test: workflow_run runs in main's context, so github.sha may be newer.
+  HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+  TRIVY_IMAGE: aquasec/trivy:0.58.1
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.24.2
+  SEMGREP_IMAGE: semgrep/semgrep:1.100.0
 
 jobs:
-  build-push:
-    # Inert until the AWS environment exists and the role ARN variable is set.
-    if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
+  # ------------------------------------------------------------------ .pre
+  fetch-dockerfile:
+    name: fetch-dockerfile
+    # Only a successful CI run of a push to main; never a PR's CI run.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     outputs:
-      backend_digest: ${{ steps.backend.outputs.digest }}
-      frontend_digest: ${{ steps.frontend.outputs.digest }}
-      release: ${{ steps.meta.outputs.release }}
+      services: ${{ steps.detect.outputs.services }}
+      release: ${{ steps.detect.outputs.release }}
     steps:
-      - uses: actions/checkout@v7
-
-      - id: meta
-        run: echo "release=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 2
+      - id: detect
+        name: Detect services and Dockerfiles
+        run: |
+          set -euo pipefail
+          all='["backend","frontend"]'
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            # First-parent diff: for a PR merge commit this is everything the PR changed.
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            if grep -q '^.github/workflows/ecr-gitops.yml$' <<<"$changed"; then
+              services=$all
+            else
+              services=$( (grep -oE '^(backend|frontend)/' <<<"$changed" || true) | tr -d / | sort -u \
+                | jq -R . | jq -cs .)
+            fi
+          else
+            services=$all   # manual run or PR: build and scan both
+          fi
+          for s in $(jq -r '.[]' <<<"$services"); do
+            [[ -f "$s/Dockerfile" ]] || { echo "::error::missing $s/Dockerfile"; exit 1; }
+          done
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "release=main-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Commit \`${HEAD_SHA::7}\` (${GITHUB_EVENT_NAME})"
+            echo "Services to build: \`$services\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Build and push backend
-        id: backend
-        uses: docker/build-push-action@v7
+  # ------------------------------------------------------------------ scan
+  gitleaks-scan:
+    name: gitleaks-scan
+    needs: fetch-dockerfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          push: true
-          provenance: false
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/se2026/booking-backend:${{ github.sha }}
-            ${{ steps.ecr.outputs.registry }}/se2026/booking-backend:${{ steps.meta.outputs.release }}
-          cache-from: type=gha,scope=ecr-booking-backend
-          cache-to: type=gha,mode=max,scope=ecr-booking-backend
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-
-      - name: Build and push frontend
-        id: frontend
-        uses: docker/build-push-action@v7
+          ref: ${{ env.HEAD_SHA }}
+      - name: Scan the source tree for secrets
+        run: |
+          mkdir -p reports
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src "$GITLEAKS_IMAGE" \
+            dir . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
+            --report-format sarif --report-path reports/gitleaks.sarif
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
-          push: true
-          provenance: false
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/se2026/booking-frontend:${{ github.sha }}
-            ${{ steps.ecr.outputs.registry }}/se2026/booking-frontend:${{ steps.meta.outputs.release }}
-          cache-from: type=gha,scope=ecr-booking-frontend
-          cache-to: type=gha,mode=max,scope=ecr-booking-frontend
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          name: scan-gitleaks
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
-  bump-gitops:
-    needs: build-push
+  semgrep-sast:
+    name: semgrep-sast
+    needs: fetch-dockerfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - name: Static analysis (report only)
+        run: |
+          mkdir -p reports
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan --config p/default --metrics=off --quiet \
+            --sarif --output reports/semgrep.sarif .
+          # Semgrep keeps `# nosemgrep` results in SARIF (marked as suppressed), but code
+          # scanning would open alerts for them; drop them here.
+          jq '(.runs[].results) |= map(select(.suppressions == null))' reports/semgrep.sarif \
+            > reports/semgrep.filtered && mv reports/semgrep.filtered reports/semgrep.sarif
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scan-semgrep
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  trivy-misconfig:
+    name: trivy-misconfig
+    needs: fetch-dockerfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - name: Dockerfile / Compose / IaC misconfiguration (report only)
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            config --severity MEDIUM,HIGH,CRITICAL --exit-code 0 \
+            --format sarif --output reports/trivy-misconfig.sarif .
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scan-trivy-misconfig
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  trivy-source-sbom:
+    name: trivy-source-sbom
+    needs: fetch-dockerfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - name: SBOM of the source dependencies (CycloneDX) and their CVEs (report only)
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            fs --format cyclonedx --output reports/sbom-source.cdx.json .
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            sbom --severity HIGH,CRITICAL --exit-code 0 \
+            --format sarif --output reports/trivy-source.sarif reports/sbom-source.cdx.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scan-trivy-source
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # ------------------------------------------------------------------ upload
+  upload-scan-source:
+    name: upload-scan-source
+    needs: [fetch-dockerfile, gitleaks-scan, semgrep-sast, trivy-misconfig, trivy-source-sbom]
+    # Upload whatever the scanners produced, also (especially) when a gate failed.
+    if: >-
+      always() && needs.fetch-dockerfile.result == 'success' &&
+      !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      security-events: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: scan-*
+          path: reports
+          merge-multiple: true
+      - name: Summarise findings
+        run: |
+          shopt -s nullglob
+          {
+            echo "### Source scan findings"
+            echo "| Report | Findings |"
+            echo "| --- | --- |"
+            for f in reports/*.sarif; do
+              echo "| $(basename "$f") | $(jq '[.runs[].results[]] | length' "$f") |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload gitleaks SARIF
+        if: hashFiles('reports/gitleaks.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: reports/gitleaks.sarif
+          category: gitleaks
+          sha: ${{ env.HEAD_SHA }}
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+      - name: Upload Semgrep SARIF
+        if: hashFiles('reports/semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: reports/semgrep.sarif
+          category: semgrep
+          sha: ${{ env.HEAD_SHA }}
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+      - name: Upload Trivy misconfig SARIF
+        if: hashFiles('reports/trivy-misconfig.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: reports/trivy-misconfig.sarif
+          category: trivy-misconfig
+          sha: ${{ env.HEAD_SHA }}
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+      - name: Upload Trivy source SARIF
+        if: hashFiles('reports/trivy-source.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: reports/trivy-source.sarif
+          category: trivy-source
+          sha: ${{ env.HEAD_SHA }}
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+
+  # ------------------------------------------------------------------ build
+  dockerize:
+    name: dockerize (${{ matrix.service }})
+    # Listing the scanners keeps a failed gate (gitleaks) blocking, since upload runs always().
+    needs: [fetch-dockerfile, gitleaks-scan, semgrep-sast, trivy-misconfig, trivy-source-sbom, upload-scan-source]
+    if: needs.fetch-dockerfile.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build booking-${{ matrix.service }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./${{ matrix.service }}
+          file: ./${{ matrix.service }}/Dockerfile
+          push: false
+          provenance: false
+          tags: booking-${{ matrix.service }}:${{ env.HEAD_SHA }}
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          cache-from: type=gha,scope=ecr-booking-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=ecr-booking-${{ matrix.service }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.HEAD_SHA }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-${{ matrix.service }}
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          compression-level: 0
+
+  # ------------------------------------------------------------------ scan-image
+  trivy-image-scan:
+    name: trivy-image-scan (${{ matrix.service }})
+    needs: [fetch-dockerfile, dockerize]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: image-${{ matrix.service }}
+          path: image
+      - name: Report HIGH and CRITICAL
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/work" -w /work "$TRIVY_IMAGE" \
+            image --input image/image.tar --severity HIGH,CRITICAL --exit-code 0 \
+            --format sarif --output reports/trivy-image-${{ matrix.service }}.sarif
+          docker run --rm -v "$PWD:/work" -w /work "$TRIVY_IMAGE" \
+            image --input image/image.tar --severity HIGH,CRITICAL --exit-code 0 \
+            --format table --output reports/trivy-image-${{ matrix.service }}.txt
+          cat reports/trivy-image-${{ matrix.service }}.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scan-image-${{ matrix.service }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
+      # Same gate as ci.yml: only fixable CRITICALs block (unfixed ones cannot be actioned).
+      - name: Block on fixable CRITICAL vulnerabilities
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work "$TRIVY_IMAGE" \
+            image --input image/image.tar --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --format table
+
+  # ------------------------------------------------------------------ upload-scan-image
+  upload-scan-image:
+    name: upload-scan-image (${{ matrix.service }})
+    needs: [fetch-dockerfile, dockerize, trivy-image-scan]
+    if: >-
+      always() && needs.dockerize.result == 'success' &&
+      !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      matrix:
+        service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: scan-image-${{ matrix.service }}
+          path: reports
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          sarif_file: reports/trivy-image-${{ matrix.service }}.sarif
+          category: trivy-image-${{ matrix.service }}
+          sha: ${{ env.HEAD_SHA }}
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+
+  # ------------------------------------------------------------------ deploy
+  deploy-dev:
+    name: deploy-dev (${{ matrix.service }})
+    needs: [fetch-dockerfile, trivy-image-scan, upload-scan-image]
+    if: github.event_name != 'pull_request' && vars.AWS_ECR_PUSH_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      # One gitops commit at a time.
+      max-parallel: 1
+      matrix:
+        service: ${{ fromJSON(needs.fetch-dockerfile.outputs.services) }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      RELEASE: ${{ needs.fetch-dockerfile.outputs.release }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: image-${{ matrix.service }}
+          path: image
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
+      - name: Push the scanned image to ECR
+        id: push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          docker load --input image/image.tar
+          repo="$REGISTRY/se2026/booking-$SERVICE"
+          for tag in "$HEAD_SHA" "$RELEASE"; do
+            docker tag "booking-$SERVICE:$HEAD_SHA" "$repo:$tag"
+            docker push "$repo:$tag"
+          done
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$repo:$HEAD_SHA" | cut -d@ -f2)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "bad digest: $digest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Checkout gitops repo (write deploy key)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ env.GITOPS_REPO }}
           ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
           path: gitops
-
-      - name: Update image digests
+      - name: Commit the new digest
         working-directory: gitops
         env:
-          BACKEND_DIGEST: ${{ needs.build-push.outputs.backend_digest }}
-          FRONTEND_DIGEST: ${{ needs.build-push.outputs.frontend_digest }}
-          RELEASE: ${{ needs.build-push.outputs.release }}
-          COMMIT_SHA: ${{ github.sha }}
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          for d in "$BACKEND_DIGEST" "$FRONTEND_DIGEST"; do
-            [[ "$d" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "bad digest: $d"; exit 1; }
-          done
-          # strenv keeps values as strings (an all-digit short SHA must not become a number).
-          yq -i '
-            .backend.image.digest = strenv(BACKEND_DIGEST) |
-            .frontend.image.digest = strenv(FRONTEND_DIGEST) |
+          # SERVICE comes from the fixed matrix (backend|frontend), safe to splice in.
+          yq -i "
+            .${SERVICE}.image.digest = strenv(DIGEST) |
             .global.release = strenv(RELEASE) |
-            .global.commitSha = strenv(COMMIT_SHA)
-          ' "$GITOPS_VALUES"
-          git diff --stat
-
-      - name: Commit and push
-        working-directory: gitops
-        env:
-          RELEASE: ${{ needs.build-push.outputs.release }}
-        run: |
-          set -euo pipefail
+            .global.commitSha = strenv(HEAD_SHA)
+          " "$GITOPS_VALUES"
           git config user.name  "se2026-gitops-bot"
           git config user.email "se2026-gitops-bot@users.noreply.github.com"
           if git diff --quiet; then
             echo "values unchanged"; exit 0
           fi
-          git commit -am "deploy(dev): booking $RELEASE" \
-            -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}" \
+          git diff --stat
+          git commit -am "deploy(dev): booking-$SERVICE $RELEASE" \
+            -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${HEAD_SHA}" \
             -m "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           for i in 1 2 3; do
             git push && exit 0
             git pull --rebase
           done
           exit 1
-
       - name: Summary
         run: |
           {
-            echo "### booking ${{ needs.build-push.outputs.release }} -> dev (GitOps)"
-            echo "- backend \`${{ needs.build-push.outputs.backend_digest }}\`"
-            echo "- frontend \`${{ needs.build-push.outputs.frontend_digest }}\`"
-            echo "Argo CD app \`booking\` syncs within ~2 minutes."
+            echo "### booking-$SERVICE $RELEASE -> dev (GitOps)"
+            echo "- digest \`${{ steps.push.outputs.digest }}\`"
+            echo "- Argo CD app \`booking\` syncs within ~2 minutes."
           } >> "$GITHUB_STEP_SUMMARY"

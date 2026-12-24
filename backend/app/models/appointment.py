@@ -101,7 +101,7 @@ class Appointment(Base):
         ForeignKey("doctors.id"),
         nullable=False,
         default=DEFAULT_DOCTOR_ID,
-        server_default=text(f"'{DEFAULT_DOCTOR_ID}'"),
+        server_default=str(DEFAULT_DOCTOR_ID),
     )
     patient_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("patients.id")

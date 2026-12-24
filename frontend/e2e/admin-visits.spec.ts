@@ -28,9 +28,7 @@ test("quản trị huỷ hộ lịch khám có lý do, bệnh nhân thấy lý d
     const list = page.getByRole("region", { name: "Lịch khám" });
     await list.getByLabel("Bác sĩ").selectOption(doctor.id);
     await expect(list.getByRole("row")).toHaveCount(2);
-    await list
-      .getByRole("button", { name: new RegExp(`Huỷ lịch của ${patient.fullName}`) })
-      .click();
+    await list.getByRole("button", { name: `Huỷ lịch của ${patient.fullName}` }).click();
     const dialog = page.getByRole("dialog", { name: "Huỷ lịch khám này?" });
     await dialog.getByLabel(/Lý do/).fill(reason);
     await dialog.getByRole("button", { name: "Huỷ lịch" }).click();

@@ -98,7 +98,8 @@ def send_rollback_dispatch(
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        # Fixed https://api.github.com URL; only the repo path segment varies.
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosemgrep
             # GitHub returns 204 No Content for successful repository_dispatch
             if resp.status not in (200, 204):
                 raise RuntimeError(f"GitHub API returned HTTP {resp.status}")

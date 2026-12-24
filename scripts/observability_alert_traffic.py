@@ -6,6 +6,7 @@ import argparse
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 from collections.abc import Callable
@@ -43,6 +44,13 @@ def build_booking_payload(now: datetime | None = None) -> dict[str, str]:
     }
 
 
+def _require_http_url(url: str) -> str:
+    """urllib also opens file:// and ftp:// URLs; only HTTP(S) endpoints are expected here."""
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError(f"expected an http(s) URL, got {url!r}")
+    return url
+
+
 def send_booking_request(
     base_url: str,
     payload: dict[str, str],
@@ -50,13 +58,14 @@ def send_booking_request(
     timeout_seconds: float = 5.0,
 ) -> int:
     request = urllib.request.Request(  # noqa: S310 - operator-supplied drill endpoint
-        f"{base_url.rstrip('/')}/api/appointments",
+        _require_http_url(f"{base_url.rstrip('/')}/api/appointments"),
         data=json.dumps(payload).encode("utf-8"),
         headers={"Accept": "application/json", "Content-Type": "application/json"},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
+        # Scheme checked by _require_http_url.
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # nosemgrep
             return response.status
     except urllib.error.HTTPError as exc:
         return exc.code

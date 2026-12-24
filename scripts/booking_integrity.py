@@ -13,6 +13,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -90,6 +91,13 @@ class IntegrityReport:
         return payload
 
 
+def _require_http_url(url: str) -> str:
+    """urllib also opens file:// and ftp:// URLs; only HTTP(S) endpoints are expected here."""
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError(f"expected an http(s) URL, got {url!r}")
+    return url
+
+
 def fetch_bookings(
     base_url: str,
     timeout: float = 10.0,
@@ -98,7 +106,7 @@ def fetch_bookings(
     caller_id: str | None = None,
 ) -> list[BookingRecord]:
     """Fetch all appointments from /api/appointments with retry for transient resets."""
-    url = f"{base_url.rstrip('/')}/api/appointments?limit=1000"
+    url = _require_http_url(f"{base_url.rstrip('/')}/api/appointments?limit=1000")
     headers = {"Accept": "application/json", "User-Agent": "booking-integrity-check/1.0"}
     if caller_id:
         headers["X-User-Id"] = caller_id
@@ -106,7 +114,8 @@ def fetch_bookings(
     last_err: Exception | None = None
     for attempt in range(max_retries):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            # Scheme checked by _require_http_url.
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosemgrep
                 if resp.status != 200:
                     raise RuntimeError(f"HTTP {resp.status} querying {url}")
                 data = json.loads(resp.read().decode("utf-8"))
