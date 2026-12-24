@@ -31,7 +31,9 @@ def _service(session: SessionDependency) -> MedicalRecordService:
     return MedicalRecordService(MedicalRecordRepository(session))
 
 
-@router.get("/api/staff/appointments/{appointment_id}/medical-record", response_model=MedicalRecordRead)
+@router.get(
+    "/api/staff/appointments/{appointment_id}/medical-record", response_model=MedicalRecordRead
+)
 async def get_visit_medical_record(
     appointment_id: UUID, user: DoctorAccount, session: SessionDependency
 ) -> MedicalRecordRead:
@@ -40,7 +42,9 @@ async def get_visit_medical_record(
     return MedicalRecordRead.model_validate(record)
 
 
-@router.put("/api/staff/appointments/{appointment_id}/medical-record", response_model=MedicalRecordRead)
+@router.put(
+    "/api/staff/appointments/{appointment_id}/medical-record", response_model=MedicalRecordRead
+)
 async def save_visit_medical_record(
     appointment_id: UUID,
     payload: MedicalRecordInput,
@@ -61,7 +65,9 @@ async def save_visit_medical_record(
     return MedicalRecordRead.model_validate(record)
 
 
-@router.patch("/api/staff/patients/{patient_id}/clinical-profile", response_model=ClinicalProfileRead)
+@router.patch(
+    "/api/staff/patients/{patient_id}/clinical-profile", response_model=ClinicalProfileRead
+)
 async def update_patient_clinical_profile(
     patient_id: UUID,
     payload: ClinicalProfileUpdate,

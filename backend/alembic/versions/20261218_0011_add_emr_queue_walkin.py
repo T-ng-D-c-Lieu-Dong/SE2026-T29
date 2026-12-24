@@ -27,7 +27,9 @@ def upgrade() -> None:
     )
 
     op.alter_column("appointments", "owner_id", existing_type=sa.String(100), nullable=True)
-    op.add_column("appointments", sa.Column("started_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "appointments", sa.Column("started_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.add_column("appointments", sa.Column("queue_number", sa.Integer(), nullable=True))
     op.add_column("appointments", sa.Column("queue_date", sa.Date(), nullable=True))
     op.add_column(

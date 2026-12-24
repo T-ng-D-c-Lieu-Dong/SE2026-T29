@@ -15,9 +15,7 @@ class MedicalRecord(Base):
     """Clinical examination record attached 1-to-1 to a clinic appointment."""
 
     __tablename__ = "medical_records"
-    __table_args__ = (
-        UniqueConstraint("appointment_id", name="uq_medical_records_appointment_id"),
-    )
+    __table_args__ = (UniqueConstraint("appointment_id", name="uq_medical_records_appointment_id"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     appointment_id: Mapped[uuid.UUID] = mapped_column(

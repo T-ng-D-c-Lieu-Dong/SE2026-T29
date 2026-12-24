@@ -97,7 +97,9 @@ class PrescriptionService:
             AppointmentStatus.IN_PROGRESS.value,
             AppointmentStatus.COMPLETED.value,
         ):
-            raise PrescriptionNotAllowed("Only an in-progress or finished visit gets a prescription")
+            raise PrescriptionNotAllowed(
+                "Only an in-progress or finished visit gets a prescription"
+            )
         prescription = await self.prescriptions.for_visit(appointment_id)
         kept: set[UUID] = set()
         if prescription is not None:

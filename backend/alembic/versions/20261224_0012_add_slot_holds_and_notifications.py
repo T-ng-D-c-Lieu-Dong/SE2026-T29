@@ -60,9 +60,7 @@ def upgrade() -> None:
         sa.Column(
             "visit_id",
             postgresql.UUID(as_uuid=True),
-            sa.ForeignKey(
-                "appointments.id", name="fk_notifications_visit_id", ondelete="SET NULL"
-            ),
+            sa.ForeignKey("appointments.id", name="fk_notifications_visit_id", ondelete="SET NULL"),
             nullable=True,
         ),
         sa.Column("is_read", sa.Boolean(), nullable=False, server_default=sa.text("false")),

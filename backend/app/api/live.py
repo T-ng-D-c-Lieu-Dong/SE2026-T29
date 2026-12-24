@@ -40,7 +40,7 @@ async def get_doctor_slot_map(
     day: Annotated[date, Query(alias="date")],
     holder_token: Annotated[str | None, Query(max_length=64)] = None,
 ) -> list[SlotMapEntry]:
-    """Full cinema-style slot grid for a doctor on a day: available, booked, held, time_off, past."""
+    """Full cinema-style slot grid for a doctor on a day: available, booked, held, or off."""
     return await LiveClinicService(session, max_days_ahead=get_settings().max_days_ahead).slot_map(
         doctor_id,
         day,
@@ -60,9 +60,7 @@ async def create_slot_hold(
     session: SessionDependency,
     user: SignedInUser,
 ) -> SlotHoldRead:
-    hold = await LiveClinicService(
-        session, max_days_ahead=get_settings().max_days_ahead
-    ).hold_slot(
+    hold = await LiveClinicService(session, max_days_ahead=get_settings().max_days_ahead).hold_slot(
         doctor_id,
         payload.starts_at,
         holder_token=payload.holder_token,

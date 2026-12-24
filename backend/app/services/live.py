@@ -72,9 +72,7 @@ class LiveClinicService:
         holder_token: str | None = None,
         user_id: UUID | None = None,
     ) -> list[SlotMapEntry]:
-        clinic = ClinicService(
-            self.clinic_repo, self.appt_repo, max_days_ahead=self.max_days_ahead
-        )
+        clinic = ClinicService(self.clinic_repo, self.appt_repo, max_days_ahead=self.max_days_ahead)
         profile = await clinic.doctor(doctor_id)
         day_start, day_end = local_day_bounds(day)
         now = datetime.now(UTC)
@@ -193,9 +191,7 @@ class LiveClinicService:
             await self.hold_repo.commit()
 
     async def live_status(self) -> list[DoctorLiveStatusRead]:
-        clinic = ClinicService(
-            self.clinic_repo, self.appt_repo, max_days_ahead=self.max_days_ahead
-        )
+        clinic = ClinicService(self.clinic_repo, self.appt_repo, max_days_ahead=self.max_days_ahead)
         profiles = await clinic.doctors()
         if not profiles:
             return []

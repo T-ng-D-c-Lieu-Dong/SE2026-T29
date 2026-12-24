@@ -178,7 +178,9 @@ async def get_my_stats(
     for visit in visits:
         counts[visit.status] = counts.get(visit.status, 0) + 1
         v_day = visit.starts_at.astimezone(BOOKING_TIMEZONE).date()
-        bucket = by_day.setdefault(v_day, {"total": 0, "completed": 0, "no_show": 0, "cancelled": 0})
+        bucket = by_day.setdefault(
+            v_day, {"total": 0, "completed": 0, "no_show": 0, "cancelled": 0}
+        )
         bucket["total"] += 1
         if visit.status == AppointmentStatus.COMPLETED.value:
             bucket["completed"] += 1
@@ -195,7 +197,9 @@ async def get_my_stats(
                 today_waiting += 1
 
     total = len(visits)
-    finished_base = counts[AppointmentStatus.COMPLETED.value] + counts[AppointmentStatus.NO_SHOW.value]
+    finished_base = (
+        counts[AppointmentStatus.COMPLETED.value] + counts[AppointmentStatus.NO_SHOW.value]
+    )
     completion_rate = (
         round(counts[AppointmentStatus.COMPLETED.value] * 100.0 / finished_base, 1)
         if finished_base > 0

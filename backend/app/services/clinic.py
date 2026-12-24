@@ -670,9 +670,7 @@ class ClinicService:
             )
             if active is not None:
                 code = active.booking_code or str(active.id)
-                raise InvalidTransition(
-                    f"Doctor already has an active visit in progress ({code})"
-                )
+                raise InvalidTransition(f"Doctor already has an active visit in progress ({code})")
             appointment.status = AppointmentStatus.IN_PROGRESS.value
             appointment.started_at = self._now()
             from app.services.live import notify_patient_of_appointment
@@ -683,8 +681,7 @@ class ClinicService:
                 kind="visit_called",
                 title="Đến lượt khám của bạn",
                 body=(
-                    f"STT #{appointment.queue_number or '—'} · "
-                    "Mời bạn vào phòng khám gặp bác sĩ."
+                    f"STT #{appointment.queue_number or '—'} · Mời bạn vào phòng khám gặp bác sĩ."
                 ),
             )
             await self.appointments.commit()

@@ -129,7 +129,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
-    staff = commands.add_parser("create-staff", help="create an administrator or receptionist account")
+    staff = commands.add_parser(
+        "create-staff", help="create an administrator or receptionist account"
+    )
     staff.add_argument("--email", required=True)
     staff.add_argument("--full-name", required=True)
     staff.add_argument(
@@ -144,9 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--apply", action="store_true", help="make the changes; without it nothing is changed"
     )
 
-    noshow = commands.add_parser(
-        "mark-no-show", help="mark overdue booked appointments as no_show"
-    )
+    noshow = commands.add_parser("mark-no-show", help="mark overdue booked appointments as no_show")
     noshow.add_argument("--grace-minutes", type=int, default=30)
 
     args = parser.parse_args(argv)

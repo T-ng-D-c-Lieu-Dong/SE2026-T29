@@ -22,9 +22,7 @@ class MedicalRecordService:
     def __init__(self, repo: MedicalRecordRepository) -> None:
         self.repo = repo
 
-    async def get_for_staff(
-        self, appointment_id: UUID, doctor_id: UUID | None
-    ) -> MedicalRecord:
+    async def get_for_staff(self, appointment_id: UUID, doctor_id: UUID | None) -> MedicalRecord:
         appointment = await self.repo.get_appointment(appointment_id)
         if appointment is None:
             raise AppointmentNotFound("Appointment was not found")

@@ -89,8 +89,6 @@ PatientAccount = Annotated[User, Depends(require_roles(UserRole.PATIENT))]
 StaffAccount = Annotated[
     User, Depends(require_roles(UserRole.RECEPTIONIST, UserRole.DOCTOR, UserRole.ADMIN))
 ]
-ReceptionOrAdmin = Annotated[
-    User, Depends(require_roles(UserRole.RECEPTIONIST, UserRole.ADMIN))
-]
+ReceptionOrAdmin = Annotated[User, Depends(require_roles(UserRole.RECEPTIONIST, UserRole.ADMIN))]
 DoctorAccount = Annotated[User, Depends(require_roles(UserRole.DOCTOR, UserRole.ADMIN))]
 AdminAccount = Annotated[User, Depends(require_roles(UserRole.ADMIN))]

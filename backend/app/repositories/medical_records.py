@@ -103,8 +103,8 @@ class MedicalRecordRepository:
         query = select(Patient, subq.c.visits_count, subq.c.last_visit_at).join(
             subq, subq.c.patient_id == Patient.id
         )
-        count_query = select(func.count()).select_from(Patient).join(
-            subq, subq.c.patient_id == Patient.id
+        count_query = (
+            select(func.count()).select_from(Patient).join(subq, subq.c.patient_id == Patient.id)
         )
         if search and search.strip():
             pattern = contains_pattern(search.strip())

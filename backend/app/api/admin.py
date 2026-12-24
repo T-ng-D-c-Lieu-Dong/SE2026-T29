@@ -209,9 +209,7 @@ async def delete_time_off(
 
 
 @router.get("/dashboard", response_model=AdminDashboardRead)
-async def get_admin_dashboard(
-    _: AdminAccount, session: SessionDependency
-) -> AdminDashboardRead:
+async def get_admin_dashboard(_: AdminAccount, session: SessionDependency) -> AdminDashboardRead:
     now = datetime.now(UTC)
     today = now.astimezone(BOOKING_TIMEZONE).date()
     today_start, today_end = local_day_bounds(today)
@@ -254,7 +252,11 @@ async def get_admin_dashboard(
     today_rev = int(
         (
             await session.scalar(
-                select(func.coalesce(func.sum(PrescriptionItem.quantity * PrescriptionItem.unit_price), 0))
+                select(
+                    func.coalesce(
+                        func.sum(PrescriptionItem.quantity * PrescriptionItem.unit_price), 0
+                    )
+                )
                 .join(Prescription, Prescription.id == PrescriptionItem.prescription_id)
                 .where(
                     Prescription.status == PrescriptionStatus.DISPENSED.value,
@@ -268,7 +270,11 @@ async def get_admin_dashboard(
     rev_30 = int(
         (
             await session.scalar(
-                select(func.coalesce(func.sum(PrescriptionItem.quantity * PrescriptionItem.unit_price), 0))
+                select(
+                    func.coalesce(
+                        func.sum(PrescriptionItem.quantity * PrescriptionItem.unit_price), 0
+                    )
+                )
                 .join(Prescription, Prescription.id == PrescriptionItem.prescription_id)
                 .where(
                     Prescription.status == PrescriptionStatus.DISPENSED.value,

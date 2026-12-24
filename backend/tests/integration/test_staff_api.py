@@ -78,10 +78,13 @@ async def test_reception_sees_the_day_of_every_doctor_without_reasons(
     assert [item["id"] for item in day] == [str(early.id), str(late.id)]
     assert [item["id"] for item in one_doctor] == [str(late.id)]
     assert day[0]["patient"] == {
+        "id": str(clinic["patient"].id),
         "full_name": "Lê Văn Tâm",
         "date_of_birth": "1990-05-17",
         "gender": "female",
         "phone": "0912345678",
+        "allergies": None,
+        "chronic_conditions": None,
     }
     assert {item["reason"] for item in day} == {None}
 

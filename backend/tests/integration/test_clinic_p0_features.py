@@ -4,12 +4,13 @@ session revocation, and auto no-show."""
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from clinic_support import (
     PASSWORD,
     add_doctor,
+    add_doctor_account,
     add_patient,
     add_specialty,
     add_staff,
@@ -25,7 +26,6 @@ from app.models import (
     Medicine,
     Prescription,
     PrescriptionItem,
-    PrescriptionStatus,
     UserRole,
 )
 from app.services.clinic import mark_overdue_appointments_no_show
@@ -37,8 +37,10 @@ async def test_queue_numbers_in_progress_constraint_and_rbac(
     make_client, test_session_factory
 ) -> None:
     specialty = await add_specialty(test_session_factory, name="Nội khoa")
-    doc1 = await add_doctor(test_session_factory, specialty, with_account=True)
-    doc2 = await add_doctor(test_session_factory, specialty, with_account=True)
+    doc1 = await add_doctor(test_session_factory, specialty)
+    doc2 = await add_doctor(test_session_factory, specialty)
+    u_doc1 = await add_doctor_account(test_session_factory, doc1)
+    await add_doctor_account(test_session_factory, doc2)
     user1, pat1 = await add_patient(test_session_factory, full_name="Bệnh nhân 1")
     user2, pat2 = await add_patient(test_session_factory, full_name="Bệnh nhân 2")
     user3, pat3 = await add_patient(test_session_factory, full_name="Bệnh nhân 3")
@@ -55,14 +57,7 @@ async def test_queue_numbers_in_progress_constraint_and_rbac(
     )
 
     reception = await sign_in(make_client(), reception_user.email)
-    doc1_client = await sign_in(make_client(), f"doctor.{doc1.id}@clinic.test", PASSWORD)
-    # Use actual email from DB for doc1
-    async with test_session_factory() as session:
-        from app.models import User
-
-        u_doc1 = await session.get(User, doc1.user_id)
-        doc1_email = u_doc1.email
-    doc1_client = await sign_in(make_client(), doc1_email)
+    doc1_client = await sign_in(make_client(), u_doc1.email)
 
     # Concurrent check-in for same doctor on same day assigns unique sequential queue numbers.
     r1, r2 = await asyncio.gather(
@@ -90,21 +85,18 @@ async def test_queue_numbers_in_progress_constraint_and_rbac(
     assert started2.status_code == 409
 
 
-async def test_emr_idor_privacy_and_patient_history(
-    make_client, test_session_factory
-) -> None:
+async def test_emr_idor_privacy_and_patient_history(make_client, test_session_factory) -> None:
     specialty = await add_specialty(test_session_factory, name="Tim mạch")
-    doc1 = await add_doctor(test_session_factory, specialty, with_account=True)
-    doc2 = await add_doctor(test_session_factory, specialty, with_account=True)
+    doc1 = await add_doctor(test_session_factory, specialty)
+    doc2 = await add_doctor(test_session_factory, specialty)
+    u_doc1 = await add_doctor_account(test_session_factory, doc1)
+    u_doc2 = await add_doctor_account(test_session_factory, doc2)
     user_p, patient = await add_patient(test_session_factory, full_name="Trần An")
     other_user, _ = await add_patient(test_session_factory, full_name="Người Khác")
     reception_user = await add_staff(test_session_factory, UserRole.RECEPTIONIST)
 
-    async with test_session_factory() as session:
-        from app.models import User
-
-        doc1_email = (await session.get(User, doc1.user_id)).email
-        doc2_email = (await session.get(User, doc2.user_id)).email
+    doc1_email = u_doc1.email
+    doc2_email = u_doc2.email
 
     visit = await insert_visit(
         test_session_factory,
@@ -167,7 +159,9 @@ async def test_emr_idor_privacy_and_patient_history(
             assert row["patient"]["chronic_conditions"] is None
 
     # Complete visit -> patient can read their EMR, other patient cannot.
-    assert (await doc1_client.post(f"/api/staff/appointments/{visit.id}/complete")).status_code == 200
+    assert (
+        await doc1_client.post(f"/api/staff/appointments/{visit.id}/complete")
+    ).status_code == 200
     assert (await patient_client.get(f"/api/visits/{visit.id}/medical-record")).status_code == 200
     assert (await other_client.get(f"/api/visits/{visit.id}/medical-record")).status_code == 404
 
@@ -362,7 +356,9 @@ async def test_session_revocation_and_auto_no_show(make_client, test_session_fac
             session, now=datetime.now(UTC), grace_minutes=30
         )
         assert count >= 1
-        assert (await session.get(Appointment, overdue.id)).status == AppointmentStatus.NO_SHOW.value
+        assert (
+            await session.get(Appointment, overdue.id)
+        ).status == AppointmentStatus.NO_SHOW.value
         assert (
             await session.get(Appointment, checked.id)
         ).status == AppointmentStatus.CHECKED_IN.value

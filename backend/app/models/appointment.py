@@ -42,7 +42,8 @@ class Appointment(Base):
     __tablename__ = "appointments"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('booked', 'checked_in', 'in_progress', 'completed', 'no_show', 'cancelled')",
+            "status IN ('booked', 'checked_in', 'in_progress', "
+            "'completed', 'no_show', 'cancelled')",
             name="ck_appointments_status",
         ),
         CheckConstraint(

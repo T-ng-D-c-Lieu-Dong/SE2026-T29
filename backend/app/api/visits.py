@@ -233,9 +233,7 @@ async def list_visits(
     for appointment in appointments:
         doc, spec = doctors[appointment.doctor_id]
         live = await _live_queue_for_checked_in(session, appointment, doc)
-        items.append(
-            visit_read(appointment, doc, spec, statuses_map.get(appointment.id), **live)
-        )
+        items.append(visit_read(appointment, doc, spec, statuses_map.get(appointment.id), **live))
     return VisitList(
         items=items,
         total=total,
