@@ -59,15 +59,14 @@ def test_create_staff_refuses_a_short_password(monkeypatch) -> None:
         cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A", "--role", "admin"])
 
 
-@pytest.mark.parametrize("role", ["doctor", "receptionist"])
-def test_create_staff_makes_only_administrators(role, monkeypatch, capsys) -> None:
+def test_create_staff_refuses_doctor_role(monkeypatch, capsys) -> None:
     monkeypatch.setenv(cli.PASSWORD_ENV, PASSWORD)
 
     with pytest.raises(SystemExit) as refused:
-        cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A", "--role", role])
+        cli.main(["create-staff", "--email", "a@b.test", "--full-name", "A", "--role", "doctor"])
 
     assert refused.value.code == 2
-    assert f"invalid choice: '{role}'" in capsys.readouterr().err
+    assert "invalid choice: 'doctor'" in capsys.readouterr().err
 
 
 def test_create_staff_makes_an_administrator_without_a_role(monkeypatch) -> None:

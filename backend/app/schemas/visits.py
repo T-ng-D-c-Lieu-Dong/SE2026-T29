@@ -62,7 +62,6 @@ class VisitDoctor(BaseModel):
     room: str | None = None
     specialty_id: UUID
     specialty_name: str
-    consultation_fee: int = 250000
 
 
 class VisitRead(BaseModel):
@@ -73,6 +72,7 @@ class VisitRead(BaseModel):
     status: VisitStatus
     reason: str | None = None
     doctor: VisitDoctor
+    consultation_fee: int = 250000
     patient_id: UUID | None = None
     patient_name: str | None = None
     patient_relationship: str | None = None
@@ -163,6 +163,13 @@ class ClinicCancellation(BaseModel):
     """The administrator cancelling a visit for the clinic; the reason is shown to the patient."""
 
     reason: str | None = Field(default=None, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
 
 
 class WalkInNewPatient(BaseModel):

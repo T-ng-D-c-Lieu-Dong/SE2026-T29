@@ -66,7 +66,6 @@ def visit_doctor(doctor: Doctor, specialty: Specialty) -> VisitDoctor:
         room=doctor.room,
         specialty_id=specialty.id,
         specialty_name=specialty.name,
-        consultation_fee=doctor.consultation_fee,
     )
 
 
@@ -103,6 +102,7 @@ def visit_read(
         status=appointment.status,
         reason=appointment.reason,
         doctor=visit_doctor(doctor, specialty),
+        consultation_fee=doctor.consultation_fee,
         patient_id=appointment.patient_id,
         patient_name=patient.full_name if patient is not None else appointment.customer_name,
         patient_relationship=patient.relationship if patient is not None else None,
@@ -323,7 +323,5 @@ async def cancel_visit(
         # As for reading: another patient's visit does not exist for this one.
         raise AppointmentNotFound("Appointment was not found") from exc
     if cancelled is not None:
-        await WaitlistService(session).notify_slot_opened(
-            cancelled.doctor_id, cancelled.starts_at
-        )
+        await WaitlistService(session).notify_slot_opened(cancelled.doctor_id, cancelled.starts_at)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

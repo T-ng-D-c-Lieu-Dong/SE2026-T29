@@ -31,7 +31,6 @@ from app.models import (
     Doctor,
     DoctorReview,
     DoctorSchedule,
-    Patient,
     Room,
     Specialty,
     User,
@@ -376,9 +375,9 @@ async def seed_demo_clinic() -> int:
             )
         reviewer_patient = await AccountRepository(session).get_patient_for_user(reviewer_user.id)
 
-        demo_hours = [
-            WorkingHours(weekday, 7 * 60 + 30, 11 * 60 + 30) for weekday in range(7)
-        ] + [WorkingHours(weekday, 13 * 60 + 30, 17 * 60 + 30) for weekday in range(6)]
+        demo_hours = [WorkingHours(weekday, 7 * 60 + 30, 11 * 60 + 30) for weekday in range(7)] + [
+            WorkingHours(weekday, 13 * 60 + 30, 17 * 60 + 30) for weekday in range(6)
+        ]
 
         created_doctors = 0
         updated_doctors = 0
@@ -530,15 +529,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     noshow.add_argument("--grace-minutes", type=int, default=30)
 
     commands.add_parser(
-        "seed-demo", help="idempotently seed realistic specialties, doctors, schedules and reviews"
+        "seed-clinic",
+        help="idempotently seed realistic specialties, doctors, schedules and reviews",
     )
 
     args = parser.parse_args(argv)
     if args.command == "create-staff":
+        if args.role == UserRole.ADMIN:
+            return asyncio.run(create_admin(args.email, args.full_name))
         return asyncio.run(create_admin(args.email, args.full_name, args.role))
     if args.command == "mark-no-show":
         return asyncio.run(mark_no_show_cli(grace_minutes=args.grace_minutes))
-    if args.command == "seed-demo":
+    if args.command == "seed-clinic":
         return asyncio.run(seed_demo_clinic())
     return asyncio.run(remove_demo_doctors(apply=args.apply))
 

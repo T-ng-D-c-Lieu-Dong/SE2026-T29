@@ -370,29 +370,6 @@ class AppointmentRepository:
             query = query.where(Appointment.id != exclude_id)
         return bool(await self.session.scalar(query))
 
-    async def patient_has_visit_between(
-        self,
-        patient_id: UUID,
-        start: datetime,
-        end: datetime,
-        exclude_id: UUID | None = None,
-    ) -> bool:
-        """Whether this specific patient already has an upcoming visit overlapping [start, end)."""
-        query = (
-            select(func.count())
-            .select_from(Appointment)
-            .where(
-                Appointment.patient_id == patient_id,
-                UPCOMING_VISIT,
-                Appointment.is_deleted.is_(False),
-                Appointment.starts_at < end,
-                _appointment_end() > start,
-            )
-        )
-        if exclude_id is not None:
-            query = query.where(Appointment.id != exclude_id)
-        return bool(await self.session.scalar(query))
-
     async def owner_has_specialty_visit_between(
         self,
         owner_id: str,

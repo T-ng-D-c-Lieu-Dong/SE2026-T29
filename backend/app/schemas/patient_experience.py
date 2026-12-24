@@ -185,6 +185,7 @@ class PublicVisitLookupRead(BaseModel):
     ends_at: datetime | None = None
     status: VisitStatus
     doctor: VisitDoctor
+    consultation_fee: int = 250000
     patient_name_masked: str
     booking_source: BookingSource = "online"
     queue_number: int | None = None

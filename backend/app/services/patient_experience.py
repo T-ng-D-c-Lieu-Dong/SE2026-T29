@@ -144,7 +144,9 @@ class DoctorDiscoveryService:
 
         off_rows = (
             await self.session.execute(
-                select(DoctorTimeOff.doctor_id, DoctorTimeOff.starts_at, DoctorTimeOff.ends_at).where(
+                select(
+                    DoctorTimeOff.doctor_id, DoctorTimeOff.starts_at, DoctorTimeOff.ends_at
+                ).where(
                     DoctorTimeOff.doctor_id.in_(doctor_ids),
                     DoctorTimeOff.starts_at < range_end,
                     DoctorTimeOff.ends_at > range_start,
@@ -169,32 +171,37 @@ class DoctorDiscoveryService:
         for doc_id, s_at, e_at in hold_rows:
             holds_by_doc[doc_id].append((s_at, e_at))
 
+        def compute_free_slots(
+            target_day: date,
+            doc_hours: list[object],
+            slot_minutes: int,
+            blocked_intervals: list[tuple[datetime, datetime]],
+        ) -> list[VisitSlotRead]:
+            d_start, d_end = local_day_bounds(target_day)
+            if d_end <= now or d_start > latest:
+                return []
+            slot_len = timedelta(minutes=slot_minutes)
+            out: list[VisitSlotRead] = []
+            for local_start in slot_starts(target_day, doc_hours, slot_minutes):  # type: ignore[arg-type]
+                utc_start = local_start.astimezone(UTC)
+                utc_end = utc_start + slot_len
+                if not now < utc_start <= latest:
+                    continue
+                if overlaps(utc_start, utc_end, blocked_intervals):
+                    continue
+                out.append(VisitSlotRead(starts_at=local_start, ends_at=local_start + slot_len))
+            return out
+
         items: list[DoctorDirectoryItem] = []
         for doctor, specialty in pairs:
             hours = working_hours_of(hours_map.get(doctor.id, []))
-            length = timedelta(minutes=doctor.slot_minutes)
             blocked = (
                 busy_by_doc.get(doctor.id, [])
                 + off_by_doc.get(doctor.id, [])
                 + holds_by_doc.get(doctor.id, [])
             )
 
-            def free_slots_on(target_day: date) -> list[VisitSlotRead]:
-                d_start, d_end = local_day_bounds(target_day)
-                if d_end <= now or d_start > latest:
-                    return []
-                out: list[VisitSlotRead] = []
-                for local_start in slot_starts(target_day, hours, doctor.slot_minutes):
-                    utc_start = local_start.astimezone(UTC)
-                    utc_end = utc_start + length
-                    if not now < utc_start <= latest:
-                        continue
-                    if overlaps(utc_start, utc_end, blocked):
-                        continue
-                    out.append(VisitSlotRead(starts_at=local_start, ends_at=local_start + length))
-                return out
-
-            today_slots = free_slots_on(local_today)
+            today_slots = compute_free_slots(local_today, hours, doctor.slot_minutes, blocked)
             next_date: date | None = None
             next_slot: datetime | None = None
             next_day_slots: list[VisitSlotRead] = []
@@ -206,7 +213,9 @@ class DoctorDiscoveryService:
             else:
                 for offset in range(1, lookahead_days):
                     candidate_day = local_today + timedelta(days=offset)
-                    day_slots = free_slots_on(candidate_day)
+                    day_slots = compute_free_slots(
+                        candidate_day, hours, doctor.slot_minutes, blocked
+                    )
                     if day_slots:
                         next_date = candidate_day
                         next_slot = day_slots[0].starts_at
@@ -214,7 +223,9 @@ class DoctorDiscoveryService:
                         break
 
             display_slots = (
-                free_slots_on(requested_day)[:MAX_CARD_SLOTS]
+                compute_free_slots(requested_day, hours, doctor.slot_minutes, blocked)[
+                    :MAX_CARD_SLOTS
+                ]
                 if requested_day is not None
                 else next_day_slots[:MAX_CARD_SLOTS]
             )
@@ -345,9 +356,7 @@ class DoctorDiscoveryService:
             )
         return items
 
-    async def reviews_summary(
-        self, doctor_id: UUID, *, limit: int = 20
-    ) -> DoctorReviewSummary:
+    async def reviews_summary(self, doctor_id: UUID, *, limit: int = 20) -> DoctorReviewSummary:
         rows = (
             await self.session.execute(
                 select(DoctorReview, Patient.full_name)
@@ -399,9 +408,7 @@ class DoctorDiscoveryService:
             items=items,
         )
 
-    async def doctor_detail(
-        self, doctor_id: UUID, *, day: date | None = None
-    ) -> DoctorDetailRead:
+    async def doctor_detail(self, doctor_id: UUID, *, day: date | None = None) -> DoctorDetailRead:
         found = await self.clinic.get_doctor(doctor_id)
         if found is None or not (found[0].is_active and found[1].is_active):
             raise DoctorNotFound("Doctor was not found")
@@ -459,9 +466,7 @@ class DoctorDiscoveryService:
             created_at=review.created_at,
         )
 
-    async def review_ratings_for_appointments(
-        self, appointment_ids: list[UUID]
-    ) -> dict[UUID, int]:
+    async def review_ratings_for_appointments(self, appointment_ids: list[UUID]) -> dict[UUID, int]:
         if not appointment_ids:
             return {}
         rows = (

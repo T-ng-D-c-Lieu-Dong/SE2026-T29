@@ -71,9 +71,7 @@ class FamilyProfileService:
             for row in rows
         ]
 
-    async def create_member(
-        self, user_id: UUID, payload: FamilyMemberCreate
-    ) -> FamilyMemberRead:
+    async def create_member(self, user_id: UUID, payload: FamilyMemberCreate) -> FamilyMemberRead:
         count = int(
             (
                 await self.session.scalar(
@@ -257,8 +255,8 @@ class PublicLookupService:
                 room=doc.room,
                 specialty_id=spec.id,
                 specialty_name=spec.name,
-                consultation_fee=doc.consultation_fee,
             ),
+            consultation_fee=doc.consultation_fee,
             patient_name_masked=mask_person_name(patient.full_name),
             booking_source=appointment.booking_source,
             queue_number=appointment.queue_number,

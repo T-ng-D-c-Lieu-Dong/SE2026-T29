@@ -75,9 +75,7 @@ async def public_visit_lookup(
 
 
 @router.get("/waitlist", response_model=list[WaitlistRead])
-async def list_waitlist(
-    user: PatientAccount, session: SessionDependency
-) -> list[WaitlistRead]:
+async def list_waitlist(user: PatientAccount, session: SessionDependency) -> list[WaitlistRead]:
     return await WaitlistService(session).list_for_user(user.id)
 
 
@@ -85,9 +83,9 @@ async def list_waitlist(
 async def join_waitlist(
     payload: WaitlistCreate, user: PatientAccount, session: SessionDependency
 ) -> WaitlistRead:
-    return await WaitlistService(
-        session, max_days_ahead=get_settings().max_days_ahead
-    ).join(user.id, payload)
+    return await WaitlistService(session, max_days_ahead=get_settings().max_days_ahead).join(
+        user.id, payload
+    )
 
 
 @router.delete("/waitlist/{waitlist_id}", status_code=status.HTTP_204_NO_CONTENT)

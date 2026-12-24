@@ -42,9 +42,7 @@ def upgrade() -> None:
         ),
     )
     op.add_column("doctors", sa.Column("avatar_url", sa.String(500), nullable=True))
-    op.create_check_constraint(
-        "ck_doctors_consultation_fee", "doctors", "consultation_fee >= 0"
-    )
+    op.create_check_constraint("ck_doctors_consultation_fee", "doctors", "consultation_fee >= 0")
     op.create_check_constraint(
         "ck_doctors_experience_years",
         "doctors",
@@ -65,8 +63,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         "ck_patients_relationship",
         "patients",
-        "relationship IS NULL OR relationship IN "
-        "('parent', 'child', 'spouse', 'sibling', 'other')",
+        "relationship IS NULL OR relationship IN ('parent', 'child', 'spouse', 'sibling', 'other')",
     )
     op.create_index("ix_patients_managed_by_user_id", "patients", ["managed_by_user_id"])
 
@@ -91,9 +88,7 @@ def upgrade() -> None:
         sa.Column(
             "patient_id",
             postgresql.UUID(as_uuid=True),
-            sa.ForeignKey(
-                "patients.id", name="fk_doctor_reviews_patient_id", ondelete="SET NULL"
-            ),
+            sa.ForeignKey("patients.id", name="fk_doctor_reviews_patient_id", ondelete="SET NULL"),
             nullable=True,
         ),
         sa.Column("rating", sa.SmallInteger(), nullable=False),
@@ -133,12 +128,8 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("desired_date", sa.Date(), nullable=False),
-        sa.Column(
-            "period", sa.String(16), nullable=False, server_default=sa.text("'any'")
-        ),
-        sa.Column(
-            "status", sa.String(16), nullable=False, server_default=sa.text("'active'")
-        ),
+        sa.Column("period", sa.String(16), nullable=False, server_default=sa.text("'any'")),
+        sa.Column("status", sa.String(16), nullable=False, server_default=sa.text("'active'")),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
