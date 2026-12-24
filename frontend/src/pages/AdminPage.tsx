@@ -1,20 +1,33 @@
 import type { ReactNode } from "react";
+import { UserIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
 import { hashParts, useHash } from "../hashRoute";
 import type { Account } from "../types";
+import { DashboardSection } from "./admin/DashboardSection";
 import { DoctorsSection } from "./admin/DoctorsSection";
 import { VisitsSection } from "./admin/VisitsSection";
 import { PatientsSection } from "./admin/PatientsSection";
 import { PharmacySection } from "./admin/PharmacySection";
 import { PrescriptionsSection } from "./admin/PrescriptionsSection";
 import { RoomsSection } from "./admin/RoomsSection";
+import { StaffSection } from "./admin/StaffSection";
 import { ADMIN_SECTIONS, sectionHref, useAdminRoute, type AdminRoute } from "./admin/sections";
 import { ProfilePage } from "./site/ProfilePage";
 
-function SectionContent({ route }: { route: AdminRoute }): ReactNode {
+function SectionContent({
+  route,
+  account,
+}: {
+  route: AdminRoute;
+  account: Account;
+}): ReactNode {
   switch (route.section) {
+    case "tong-quan":
+      return <DashboardSection />;
     case "bac-si":
       return <DoctorsSection />;
+    case "nhan-su":
+      return <StaffSection currentAccount={account} />;
     case "lich-kham":
       return <VisitsSection />;
     case "benh-nhan":
@@ -60,10 +73,18 @@ export function AdminPage({ account }: { account: Account }): ReactNode {
                 </a>
               </li>
             ))}
+            <li>
+              <a className="admin-nav__link" href="#/ho-so">
+                <span className="admin-nav__icon" aria-hidden="true">
+                  <UserIcon />
+                </span>
+                Hồ sơ cá nhân
+              </a>
+            </li>
           </ul>
         </nav>
         <main className="admin-main" aria-label={open.label}>
-          <SectionContent route={route} />
+          <SectionContent route={route} account={account} />
         </main>
       </div>
     </PageFrame>

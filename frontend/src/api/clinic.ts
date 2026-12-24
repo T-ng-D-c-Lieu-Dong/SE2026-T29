@@ -1,4 +1,5 @@
 import type {
+  AdminDashboard,
   AdminPatient,
   AdminPatientDetail,
   AdminPatientList,
@@ -16,6 +17,7 @@ import type {
   RoomUpdate,
   Slot,
   Specialty,
+  StaffCreateInput,
   StaffMember,
   StaffPatientSearchResult,
   StaffVisit,
@@ -256,6 +258,21 @@ export function deleteRoom(id: string): Promise<void> {
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */
 export function fetchStaff(): Promise<StaffMember[]> {
   return apiFetch<StaffMember[]>("/api/admin/staff");
+}
+
+export function createStaffAccount(input: StaffCreateInput): Promise<StaffMember> {
+  return post<StaffMember>("/api/admin/staff", input);
+}
+
+export function setStaffActive(userId: string, isActive: boolean): Promise<StaffMember> {
+  return apiFetch<StaffMember>(`/api/admin/staff/${encodeURIComponent(userId)}/active`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_active: isActive }),
+  });
+}
+
+export function fetchAdminDashboard(): Promise<AdminDashboard> {
+  return apiFetch<AdminDashboard>("/api/admin/dashboard");
 }
 
 export function fetchVersion(): Promise<VersionInfo> {

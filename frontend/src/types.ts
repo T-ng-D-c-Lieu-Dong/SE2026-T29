@@ -662,3 +662,41 @@ export interface DoctorStats {
   today_waiting: number;
   daily: DoctorDailyStat[];
 }
+
+export interface StaffCreateInput {
+  email: string;
+  password: string;
+  full_name: string;
+  role: "receptionist" | "admin";
+}
+
+export interface DashboardLowStockMedicine {
+  id: string;
+  name: string;
+  strength: string | null;
+  unit: string;
+  stock: number;
+  low_stock_at: number;
+}
+
+export interface AdminDashboard {
+  today_total: number;
+  today_booked: number;
+  today_checked_in: number;
+  today_in_progress: number;
+  today_completed: number;
+  today_no_show: number;
+  today_cancelled: number;
+  last_30_days_total: number;
+  last_30_days_completed: number;
+  last_30_days_no_show: number;
+  last_30_days_cancelled: number;
+  pending_prescriptions_count: number;
+  today_pharmacy_revenue: number;
+  last_30_days_pharmacy_revenue: number;
+  active_doctors_count: number;
+  active_rooms_count: number;
+  total_patients_count: number;
+  low_stock_medicines: DashboardLowStockMedicine[];
+  live_doctors: DoctorLiveStatus[];
+}
