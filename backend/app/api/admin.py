@@ -58,6 +58,7 @@ from app.schemas.clinic import (
     WorkingHoursUpdate,
 )
 from app.schemas.visits import AdminVisitList, ClinicCancellation, StaffVisitRead, VisitStatus
+from app.services.family_lookup_waitlist import WaitlistService
 from app.services.live import LiveClinicService
 from app.services.scheduling import BOOKING_TIMEZONE, DEFAULT_WORKING_HOURS, local_day_bounds
 
@@ -473,4 +474,7 @@ async def cancel_visit(
     """Cancel a booked visit for the clinic; the patient sees it cancelled by the clinic, with
     the reason when one is given. Any other visit is 409 ``invalid_status``."""
     visit = await clinic_service(session, telemetry).cancel_for_clinic(visit_id, payload.reason)
+    await WaitlistService(session).notify_slot_opened(
+        visit.appointment.doctor_id, visit.appointment.starts_at
+    )
     return staff_visit_read(visit, UserRole.ADMIN)

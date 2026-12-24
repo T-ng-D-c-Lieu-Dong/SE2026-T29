@@ -263,13 +263,28 @@ class BookingService:
         start: datetime,
         end: datetime,
         exclude_id: UUID | None = None,
+        patient_id: UUID | None = None,
     ) -> None:
-        if await self.repository.owner_has_visit_between(owner_id, start, end, exclude_id):
+        if patient_id is not None:
+            has_overlap = await self.repository.patient_has_visit_between(
+                patient_id, start, end, exclude_id
+            )
+        else:
+            has_overlap = await self.repository.owner_has_visit_between(
+                owner_id, start, end, exclude_id
+            )
+        if has_overlap:
             raise PatientTimeConflict("You already have another visit at this time")
         day_start, day_end = local_day_bounds(start.astimezone(BOOKING_TIMEZONE).date())
-        if await self.repository.owner_has_specialty_visit_between(
-            owner_id, specialty_id, day_start, day_end, exclude_id
-        ):
+        if patient_id is not None:
+            has_specialty = await self.repository.patient_has_specialty_visit_between(
+                patient_id, specialty_id, day_start, day_end, exclude_id
+            )
+        else:
+            has_specialty = await self.repository.owner_has_specialty_visit_between(
+                owner_id, specialty_id, day_start, day_end, exclude_id
+            )
+        if has_specialty:
             raise SpecialtyDailyLimitReached(
                 "You already have a visit in this specialty on that day"
             )
@@ -323,7 +338,9 @@ class BookingService:
                 user_id=user_id,
             ):
                 raise SlotAlreadyBooked("This slot is temporarily held by another patient")
-            await self._ensure_patient_free(owner_id, specialty.id, start, end)
+            await self._ensure_patient_free(
+                owner_id, specialty.id, start, end, patient_id=patient.id
+            )
             appointment = await self.repository.create_visit(
                 customer_name=patient.full_name,
                 owner_id=owner_id,
@@ -488,7 +505,12 @@ class BookingService:
                 ):
                     raise SlotAlreadyBooked("This slot already has an active booking")
                 await self._ensure_patient_free(
-                    caller_id, specialty.id, start, end, exclude_id=appointment.id
+                    caller_id,
+                    specialty.id,
+                    start,
+                    end,
+                    exclude_id=appointment.id,
+                    patient_id=appointment.patient_id,
                 )
                 appointment.doctor_id = doctor.id
                 appointment.starts_at = start
@@ -503,7 +525,7 @@ class BookingService:
 
     async def cancel(
         self, appointment_id: UUID, caller_id: str, *, reason: str | None = None
-    ) -> None:
+    ) -> Appointment | None:
         with self._booking_span("cancel"):
             appointment = await self.repository.get(
                 appointment_id, include_deleted=True, for_update=True
@@ -512,7 +534,7 @@ class BookingService:
                 raise AppointmentNotFound("Appointment was not found")
             _require_owner(appointment, caller_id, "cancel")
             if appointment.status == AppointmentStatus.CANCELLED.value:
-                return
+                return None
 
             now = self.now_provider().astimezone(UTC)
             if is_clinic_visit(appointment):
@@ -539,6 +561,7 @@ class BookingService:
             if reason is not None and reason.strip():
                 appointment.cancel_reason = reason.strip()[:200]
             await self.repository.commit()
+            return appointment
 
     async def available_slots(self, day: date) -> builtins.list[datetime]:
         local_start = datetime.combine(day, time(0, 0), tzinfo=BOOKING_TIMEZONE)

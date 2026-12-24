@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,9 +14,9 @@ from app.api.appointments import NOTIFICATION_STATUS, NotifierDependency, Teleme
 from app.api.deps import PatientAccount, SessionDependency, prescription_service
 from app.config import get_settings
 from app.domain import AccessDeniedError, AppointmentNotFound
-from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty, User
+from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty
 from app.ownership import account_owner_id
-from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
+from app.repositories import AppointmentRepository, ClinicRepository
 from app.repositories.live import SlotHoldRepository
 from app.schemas.visits import (
     VisitCreate,
@@ -29,6 +29,7 @@ from app.schemas.visits import (
 )
 from app.services import BookingFaultInjector, BookingService
 from app.services.booking import cancellable_until
+from app.services.family_lookup_waitlist import FamilyProfileService, WaitlistService
 from app.services.notifications import BookingNotifier
 from app.services.patient_experience import DoctorDiscoveryService
 from app.telemetry import TelemetryRuntime
@@ -124,15 +125,6 @@ def visit_read(
     )
 
 
-async def _patient_record(session: AsyncSession, user: User) -> Patient:
-    patient = await AccountRepository(session).get_patient_for_user(user.id)
-    if patient is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="This account has no patient record"
-        )
-    return patient
-
-
 async def _live_queue_for_checked_in(
     session: AsyncSession, appointment: Appointment, doctor: Doctor
 ) -> dict[str, int | None]:
@@ -200,7 +192,7 @@ async def book_visit(
     telemetry: TelemetryDependency,
     notifier: NotifierDependency,
 ) -> VisitCreated:
-    patient = await _patient_record(session, user)
+    patient = await FamilyProfileService(session).resolve_booking_patient(user, payload.patient_id)
     created = await visit_service(session, telemetry, notifier).book_visit(
         owner_id=account_owner_id(user.id),
         patient=patient,
@@ -324,10 +316,14 @@ async def cancel_visit(
     reason: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Response:
     try:
-        await visit_service(session, telemetry).cancel(
+        cancelled = await visit_service(session, telemetry).cancel(
             visit_id, caller_id=account_owner_id(user.id), reason=reason
         )
     except AccessDeniedError as exc:
         # As for reading: another patient's visit does not exist for this one.
         raise AppointmentNotFound("Appointment was not found") from exc
+    if cancelled is not None:
+        await WaitlistService(session).notify_slot_opened(
+            cancelled.doctor_id, cancelled.starts_at
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
