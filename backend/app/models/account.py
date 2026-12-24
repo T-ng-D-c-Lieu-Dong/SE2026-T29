@@ -39,6 +39,14 @@ class Gender(StrEnum):
     OTHER = "other"
 
 
+class FamilyRelationship(StrEnum):
+    PARENT = "parent"
+    CHILD = "child"
+    SPOUSE = "spouse"
+    SIBLING = "sibling"
+    OTHER = "other"
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -63,19 +71,30 @@ class User(Base):
 
 
 class Patient(Base):
-    """The person a patient account books for; one per account for now."""
+    """A patient who visits the clinic: either an account's self profile (user_id), a managed
+    family member (managed_by_user_id), or a walk-in patient without a web account."""
 
     __tablename__ = "patients"
     __table_args__ = (
         CheckConstraint("gender IN ('male', 'female', 'other')", name="ck_patients_gender"),
+        CheckConstraint(
+            "relationship IS NULL OR relationship IN "
+            "('parent', 'child', 'spouse', 'sibling', 'other')",
+            name="ck_patients_relationship",
+        ),
         UniqueConstraint("user_id", name="uq_patients_user_id"),
         Index("ix_patients_phone", "phone"),
+        Index("ix_patients_managed_by_user_id", "managed_by_user_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True
     )
+    managed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    relationship: Mapped[str | None] = mapped_column(String(20))
     full_name: Mapped[str] = mapped_column(String(100), nullable=False)
     date_of_birth: Mapped[date] = mapped_column(Date, nullable=False)
     gender: Mapped[str] = mapped_column(String(8), nullable=False)

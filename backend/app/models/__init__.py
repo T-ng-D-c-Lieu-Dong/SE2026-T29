@@ -1,4 +1,12 @@
-from app.models.account import STAFF_ROLES, Gender, Patient, User, UserRole, UserSession
+from app.models.account import (
+    STAFF_ROLES,
+    FamilyRelationship,
+    Gender,
+    Patient,
+    User,
+    UserRole,
+    UserSession,
+)
 from app.models.appointment import Appointment, AppointmentStatus, CancelledBy, is_clinic_visit
 from app.models.clinic import (
     DEFAULT_DOCTOR_ID,
@@ -11,6 +19,12 @@ from app.models.clinic import (
 )
 from app.models.live import Notification, SlotHold
 from app.models.medical_record import MedicalRecord
+from app.models.patient_experience import (
+    DoctorReview,
+    SlotWaitlist,
+    WaitlistPeriod,
+    WaitlistStatus,
+)
 from app.models.pharmacy import Medicine, StockMovement, StockMovementKind
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
 
@@ -22,8 +36,10 @@ __all__ = [
     "AppointmentStatus",
     "CancelledBy",
     "Doctor",
+    "DoctorReview",
     "DoctorSchedule",
     "DoctorTimeOff",
+    "FamilyRelationship",
     "Gender",
     "MedicalRecord",
     "Medicine",
@@ -34,11 +50,14 @@ __all__ = [
     "PrescriptionStatus",
     "Room",
     "SlotHold",
+    "SlotWaitlist",
     "Specialty",
     "StockMovement",
     "StockMovementKind",
     "User",
     "UserRole",
     "UserSession",
+    "WaitlistPeriod",
+    "WaitlistStatus",
     "is_clinic_visit",
 ]
