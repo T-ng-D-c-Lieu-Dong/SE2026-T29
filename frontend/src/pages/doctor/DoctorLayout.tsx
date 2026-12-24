@@ -3,7 +3,7 @@ import { PageFrame, type NavLink } from "../../components/PageFrame";
 import { doctorLabel } from "../../labels";
 import type { Account } from "../../types";
 
-export type DoctorSection = "queue" | "patients" | "profile";
+export type DoctorSection = "queue" | "schedule" | "patients" | "stats" | "profile";
 
 interface DoctorLayoutProps {
   account: Account;
@@ -22,12 +22,10 @@ export function DoctorLayout({
 }: DoctorLayoutProps): ReactNode {
   const nav: NavLink[] = [
     { href: "#/kham-benh", label: "Hàng đợi hôm nay", current: section === "queue" },
-    {
-      href: "#/kham-benh/benh-nhan",
-      label: "Bệnh nhân đã khám",
-      current: section === "patients",
-    },
-    { href: "#/ho-so", label: "Hồ sơ cá nhân", current: section === "profile" },
+    { href: "#/kham-benh/lich", label: "Lịch & Nghỉ phép", current: section === "schedule" },
+    { href: "#/kham-benh/benh-nhan", label: "Bệnh nhân", current: section === "patients" },
+    { href: "#/kham-benh/thong-ke", label: "Thống kê", current: section === "stats" },
+    { href: "#/ho-so", label: "Hồ sơ", current: section === "profile" },
   ];
 
   const doctorSubtitle = account.doctor

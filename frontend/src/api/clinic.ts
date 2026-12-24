@@ -111,6 +111,10 @@ export function fetchStaffVisits(date: string, doctorId?: string): Promise<Staff
   );
 }
 
+export function fetchStaffVisit(id: string): Promise<StaffVisit> {
+  return apiFetch<StaffVisit>(`/api/staff/appointments/${encodeURIComponent(id)}`);
+}
+
 /** Days from today (clinic time) that have visits, with how many each has; a doctor gets
  * only their own. */
 export function fetchVisitDays(doctorId?: string): Promise<VisitDay[]> {

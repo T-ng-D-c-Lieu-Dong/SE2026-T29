@@ -627,3 +627,38 @@ export interface NotificationList {
   items: AppNotification[];
   unread_count: number;
 }
+
+export interface DoctorScheduleOverview {
+  doctor: Doctor;
+  time_off: TimeOff[];
+}
+
+export interface FollowUpInput {
+  starts_at: string;
+  reason: string | null;
+}
+
+export interface DoctorDailyStat {
+  date: string;
+  total: number;
+  completed: number;
+  no_show: number;
+  cancelled: number;
+}
+
+export interface DoctorStats {
+  days: number;
+  total_visits: number;
+  completed: number;
+  no_show: number;
+  cancelled: number;
+  booked: number;
+  checked_in: number;
+  in_progress: number;
+  completion_rate: number;
+  no_show_rate: number;
+  today_total: number;
+  today_completed: number;
+  today_waiting: number;
+  daily: DoctorDailyStat[];
+}

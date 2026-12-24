@@ -3100,3 +3100,58 @@ a.button {
     width: 100%;
   }
 }
+
+/* Doctor portal KPIs, history accordion, prescription summary */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.kpi-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-card__label {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.kpi-card__value {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.section-subheading {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+
+.history-item summary {
+  cursor: pointer;
+}
+
+.history-item__body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: grid;
+  gap: 4px;
+}
+
+.history-rx ul,
+.rx-summary-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+}

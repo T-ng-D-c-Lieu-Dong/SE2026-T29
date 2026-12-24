@@ -1,21 +1,25 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { advanceVisit, fetchStaffVisits } from "../../api/clinic";
+import { advanceVisit, fetchDoctorSlots, fetchStaffVisit } from "../../api/clinic";
 import { describeError, type ErrorDescription } from "../../api/client";
+import { bookDoctorFollowUp } from "../../api/doctor";
 import {
   fetchDoctorPatientHistory,
   fetchStaffMedicalRecord,
   saveMedicalRecord,
   updateClinicalProfile,
 } from "../../api/medicalRecords";
+import { fetchVisitPrescription } from "../../api/prescriptions";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DateAvailabilityStrip } from "../../components/DateAvailabilityStrip";
 import { PrescriptionDialog } from "../../components/PrescriptionDialog";
+import { SlotList } from "../../components/SlotList";
 import { StatusBadge } from "../../components/StatusBadge";
 import { goTo } from "../../hashRoute";
-import { GENDER_LABELS } from "../../labels";
-import { ageOn, formatDate, formatDateTime, todayInBookingZone } from "../../time";
-import type { Account, MedicalRecord, StaffVisit, Vitals } from "../../types";
+import { formatMoney, GENDER_LABELS, PRESCRIPTION_STATUS_LABELS } from "../../labels";
+import { addDays, ageOn, formatDate, formatDateTime, todayInBookingZone } from "../../time";
+import type { Account, MedicalRecord, Prescription, StaffVisit, Vitals } from "../../types";
 import { DoctorLayout } from "./DoctorLayout";
 
 interface DoctorExamPageProps {
@@ -25,17 +29,23 @@ interface DoctorExamPageProps {
 
 export function DoctorExamPage({ account, appointmentId }: DoctorExamPageProps): ReactNode {
   const queryClient = useQueryClient();
-  const [visitDate] = useState(() => todayInBookingZone());
-  const visitsQuery = useQuery({
-    queryKey: ["staff-visits", visitDate, ""],
-    queryFn: () => fetchStaffVisits(visitDate),
+
+  const visitQuery = useQuery({
+    queryKey: ["staff-visit-detail", appointmentId],
+    queryFn: () => fetchStaffVisit(appointmentId),
   });
-  const visit: StaffVisit | null =
-    visitsQuery.data?.find((item) => item.id === appointmentId) ?? null;
+  const visit: StaffVisit | null = visitQuery.data ?? null;
 
   const recordQuery = useQuery({
     queryKey: ["staff-medical-record", appointmentId],
     queryFn: () => fetchStaffMedicalRecord(appointmentId),
+  });
+
+  const rxQuery = useQuery({
+    queryKey: ["visit-prescription", appointmentId],
+    queryFn: () => fetchVisitPrescription(appointmentId),
+    enabled: Boolean(visit?.prescription_status),
+    retry: 0,
   });
 
   const patientId = visit?.patient?.id ?? null;
@@ -45,7 +55,7 @@ export function DoctorExamPage({ account, appointmentId }: DoctorExamPageProps):
     enabled: Boolean(patientId),
   });
 
-  if (visitsQuery.isPending || recordQuery.isPending) {
+  if (visitQuery.isPending || recordQuery.isPending) {
     return (
       <DoctorLayout
         account={account}
@@ -57,6 +67,26 @@ export function DoctorExamPage({ account, appointmentId }: DoctorExamPageProps):
           <p className="loading" role="status">
             Đang tải thông tin ca khám…
           </p>
+        </main>
+      </DoctorLayout>
+    );
+  }
+
+  if (visitQuery.error) {
+    return (
+      <DoctorLayout
+        account={account}
+        section="queue"
+        title="Hồ sơ khám bệnh"
+        subtitle="Không tải được ca khám"
+      >
+        <main className="container layout layout--single">
+          <ErrorBanner
+            message={describeError(visitQuery.error).message}
+            onRetry={() => {
+              void visitQuery.refetch();
+            }}
+          />
         </main>
       </DoctorLayout>
     );
@@ -78,13 +108,14 @@ export function DoctorExamPage({ account, appointmentId }: DoctorExamPageProps):
         appointmentId={appointmentId}
         visit={visit}
         initialRecord={recordQuery.data ?? null}
+        prescription={rxQuery.data ?? null}
         history={historyQuery.data ?? null}
         onChanged={() => {
           void Promise.all([
             queryClient.invalidateQueries({ queryKey: ["staff-visits"] }),
-            queryClient.invalidateQueries({
-              queryKey: ["staff-medical-record", appointmentId],
-            }),
+            queryClient.invalidateQueries({ queryKey: ["staff-visit-detail", appointmentId] }),
+            queryClient.invalidateQueries({ queryKey: ["staff-medical-record", appointmentId] }),
+            queryClient.invalidateQueries({ queryKey: ["visit-prescription", appointmentId] }),
             queryClient.invalidateQueries({ queryKey: ["doctor-patient-history"] }),
           ]);
         }}
@@ -97,6 +128,7 @@ interface ExamWorkspaceProps {
   appointmentId: string;
   visit: StaffVisit | null;
   initialRecord: MedicalRecord | null;
+  prescription: Prescription | null;
   history: Awaited<ReturnType<typeof fetchDoctorPatientHistory>> | null;
   onChanged: () => void;
 }
@@ -105,6 +137,7 @@ function ExamWorkspace({
   appointmentId,
   visit,
   initialRecord,
+  prescription,
   history,
   onChanged,
 }: ExamWorkspaceProps): ReactNode {
@@ -152,6 +185,7 @@ function ExamWorkspace({
   );
 
   const [showRxDialog, setShowRxDialog] = useState(false);
+  const [showFollowUpDialog, setShowFollowUpDialog] = useState(false);
   const [confirmComplete, setConfirmComplete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
@@ -254,9 +288,10 @@ function ExamWorkspace({
                 <dd>{visit?.reason ?? "Không ghi"}</dd>
               </div>
               <div>
-                <dt>Mã lịch</dt>
+                <dt>Mã lịch / Nguồn</dt>
                 <dd>
-                  <code className="booking-code">{visit?.booking_code ?? "—"}</code>
+                  <code className="booking-code">{visit?.booking_code ?? "—"}</code> ·{" "}
+                  {visit?.booking_source === "walk_in" ? "Tại quầy" : "Online"}
                 </dd>
               </div>
             </dl>
@@ -338,26 +373,64 @@ function ExamWorkspace({
           {pastVisits.length === 0 ? (
             <p className="empty__hint">Chưa có lần khám hoàn tất nào trước đây.</p>
           ) : (
-            <ul className="history-list">
+            <div className="history-list">
               {pastVisits.map((item) => (
-                <li key={item.appointment_id} className="history-item">
-                  <div className="history-item__head">
+                <details key={item.appointment_id} className="history-item">
+                  <summary className="history-item__head">
                     <strong>{formatDate(item.starts_at)}</strong>
-                    <span>{item.specialty_name}</span>
+                    <span>
+                      {item.specialty_name} · {item.medical_record?.diagnosis ?? "Chưa ghi chẩn đoán"}
+                    </span>
+                  </summary>
+                  <div className="history-item__body">
+                    {item.medical_record?.vitals ? (
+                      <p className="cell-meta">
+                        Sinh hiệu:{" "}
+                        {[
+                          item.medical_record.vitals.blood_pressure
+                            ? `HA ${item.medical_record.vitals.blood_pressure}`
+                            : null,
+                          item.medical_record.vitals.heart_rate
+                            ? `Mạch ${item.medical_record.vitals.heart_rate}`
+                            : null,
+                          item.medical_record.vitals.temperature
+                            ? `Nhiệt ${item.medical_record.vitals.temperature}°C`
+                            : null,
+                          item.medical_record.vitals.spo2
+                            ? `SpO2 ${item.medical_record.vitals.spo2}%`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    ) : null}
+                    {item.medical_record?.clinical_notes ? (
+                      <p className="cell-meta">
+                        Ghi chú lâm sàng: {item.medical_record.clinical_notes}
+                      </p>
+                    ) : null}
+                    {item.medical_record?.treatment_plan ? (
+                      <p className="cell-meta">
+                        Hướng điều trị: {item.medical_record.treatment_plan}
+                      </p>
+                    ) : null}
+                    {item.prescription ? (
+                      <div className="history-rx">
+                        <strong>Đơn thuốc:</strong>
+                        <ul>
+                          {item.prescription.items.map((med) => (
+                            <li key={med.medicine_id}>
+                              {med.name} {med.strength ?? ""} × {med.quantity} {med.unit}
+                              {med.usage ? ` (${med.usage})` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
                   </div>
-                  {item.medical_record?.diagnosis ? (
-                    <p className="history-item__diag">
-                      Chẩn đoán: {item.medical_record.diagnosis}
-                    </p>
-                  ) : null}
-                  {item.prescription ? (
-                    <p className="cell-meta">
-                      Đơn thuốc: {item.prescription.items.map((m) => m.name).join(", ") || "—"}
-                    </p>
-                  ) : null}
-                </li>
+                </details>
               ))}
-            </ul>
+            </div>
           )}
         </section>
       </div>
@@ -366,7 +439,7 @@ function ExamWorkspace({
         <div className="panel__header panel__header--wrap">
           <div>
             <h2>Hồ sơ khám (EMR)</h2>
-            <p className="panel__subtitle">Nhập sinh hiệu, ghi chú lâm sàng và chẩn đoán</p>
+            <p className="panel__subtitle">Nhập sinh hiệu, ghi chú lâm sàng, chẩn đoán &amp; đơn thuốc</p>
           </div>
           <div className="date-strip__nav">
             <button
@@ -376,13 +449,43 @@ function ExamWorkspace({
                 setShowRxDialog(true);
               }}
             >
-              Kê / Sửa đơn thuốc
+              {prescription ? "Sửa / Xem đơn thuốc" : "Kê đơn thuốc"}
             </button>
+            {visit ? (
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                onClick={() => {
+                  setShowFollowUpDialog(true);
+                }}
+              >
+                Đặt lịch tái khám
+              </button>
+            ) : null}
             <a className="button button--ghost button--sm" href="#/kham-benh">
               Quay lại hàng đợi
             </a>
           </div>
         </div>
+
+        {prescription ? (
+          <div className="detail-note">
+            <div className="dialog__title-row">
+              <strong>
+                Đơn thuốc hiện tại ({PRESCRIPTION_STATUS_LABELS[prescription.status]})
+              </strong>
+              <span>Tổng: {formatMoney(prescription.total)}</span>
+            </div>
+            <ul className="rx-summary-list">
+              {prescription.items.map((med) => (
+                <li key={med.medicine_id}>
+                  {med.name} {med.strength ?? ""} — {med.quantity} {med.unit}
+                  {med.usage ? ` · ${med.usage}` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         <form
           className="booking-form"
@@ -568,6 +671,8 @@ function ExamWorkspace({
       {showRxDialog && visit ? (
         <PrescriptionDialog
           visit={visit}
+          defaultDiagnosis={diagnosis}
+          defaultAdvice={treatmentPlan}
           onSaved={() => {
             setShowRxDialog(false);
             setNotice("Đã lưu đơn thuốc.");
@@ -578,6 +683,136 @@ function ExamWorkspace({
           }}
         />
       ) : null}
+
+      {showFollowUpDialog && visit ? (
+        <FollowUpModal
+          visit={visit}
+          defaultDate={followUpDate || addDays(todayInBookingZone(), 7)}
+          onSuccess={(created) => {
+            setShowFollowUpDialog(false);
+            setError(null);
+            setNotice(
+              `Đã đặt lịch tái khám lúc ${formatDateTime(created.starts_at)} (Mã: ${
+                created.booking_code ?? "—"
+              }).`,
+            );
+            onChanged();
+          }}
+          onClose={() => {
+            setShowFollowUpDialog(false);
+          }}
+        />
+      ) : null}
     </main>
+  );
+}
+
+function FollowUpModal({
+  visit,
+  defaultDate,
+  onSuccess,
+  onClose,
+}: {
+  visit: StaffVisit;
+  defaultDate: string;
+  onSuccess: (created: StaffVisit) => void;
+  onClose: () => void;
+}): ReactNode {
+  const [date, setDate] = useState(defaultDate);
+  const [slot, setSlot] = useState<string | null>(null);
+  const [reason, setReason] = useState("Tái khám theo hẹn bác sĩ");
+  const [error, setError] = useState<ErrorDescription | null>(null);
+
+  const slotsQuery = useQuery({
+    queryKey: ["doctor-slots", visit.doctor.id, date],
+    queryFn: () => fetchDoctorSlots(visit.doctor.id, date),
+  });
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      bookDoctorFollowUp(visit.id, { starts_at: slot ?? "", reason: reason.trim() || null }),
+    onSuccess,
+    onError: (err: unknown) => {
+      setError(describeError(err));
+    },
+  });
+
+  return (
+    <div className="dialog-overlay">
+      <div className="dialog dialog--wide" role="dialog" aria-modal="true">
+        <div className="dialog__title-row">
+          <h2>Đặt lịch tái khám cho {visit.patient?.full_name ?? "bệnh nhân"}</h2>
+          <button type="button" className="button button--ghost button--sm" onClick={onClose}>
+            Đóng
+          </button>
+        </div>
+
+        <DateAvailabilityStrip
+          doctorId={visit.doctor.id}
+          selectedDate={date}
+          onSelectDate={(next) => {
+            setDate(next);
+            setSlot(null);
+            setError(null);
+          }}
+        />
+
+        <label className="field field--inline">
+          <span>Ngày tái khám</span>
+          <input
+            type="date"
+            value={date}
+            min={todayInBookingZone()}
+            onChange={(e) => {
+              setDate(e.target.value);
+              setSlot(null);
+              setError(null);
+            }}
+          />
+        </label>
+
+        <SlotList
+          slots={slotsQuery.data}
+          isLoading={slotsQuery.isPending}
+          error={slotsQuery.error ? describeError(slotsQuery.error) : null}
+          selectedSlot={slot}
+          disabled={mutation.isPending}
+          onSelect={setSlot}
+          onRetry={() => {
+            void slotsQuery.refetch();
+          }}
+        />
+
+        <label className="field">
+          <span>Ghi chú tái khám</span>
+          <input
+            type="text"
+            maxLength={500}
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+            }}
+          />
+        </label>
+
+        {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
+
+        <div className="dialog__actions">
+          <button type="button" className="button button--ghost" onClick={onClose}>
+            Huỷ
+          </button>
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={!slot || mutation.isPending}
+            onClick={() => {
+              if (slot) mutation.mutate();
+            }}
+          >
+            {mutation.isPending ? "Đang đặt…" : "Xác nhận lịch tái khám"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
