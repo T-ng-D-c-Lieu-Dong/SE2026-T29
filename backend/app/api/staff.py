@@ -23,8 +23,9 @@ from app.api.deps import (
     prescription_service,
 )
 from app.api.visits import visit_doctor
+from app.domain import AccessDeniedError, AppointmentNotFound
 from app.models import User, UserRole
-from app.repositories import AccountRepository, ClinicRepository, StaffVisit
+from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository, StaffVisit
 from app.schemas.visits import (
     StaffPatient,
     StaffPatientSearchRead,
@@ -118,6 +119,21 @@ async def list_visit_days(
     own = await _own_doctor_id(session, user)
     days = await clinic_service(session).visit_days(own or doctor_id)
     return [VisitDayRead(date=day, visits=count) for day, count in days]
+
+
+@router.get("/appointments/{appointment_id}", response_model=StaffVisitRead)
+async def get_staff_visit(
+    appointment_id: UUID, user: StaffAccount, session: SessionDependency
+) -> StaffVisitRead:
+    """Detail of a single appointment for staff; a doctor only accesses their own."""
+    own = await _own_doctor_id(session, user)
+    visit = await AppointmentRepository(session).staff_visit(appointment_id)
+    if visit is None or visit.appointment.is_deleted:
+        raise AppointmentNotFound("Appointment was not found")
+    if own is not None and visit.appointment.doctor_id != own:
+        raise AccessDeniedError("This visit belongs to another doctor")
+    statuses = await prescription_service(session).statuses([appointment_id])
+    return staff_visit_read(visit, user.role, statuses.get(appointment_id))
 
 
 @router.post("/appointments/{appointment_id}/check-in", response_model=StaffVisitRead)
