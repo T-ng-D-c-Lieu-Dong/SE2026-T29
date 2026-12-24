@@ -30,6 +30,7 @@ from app.schemas.visits import (
 from app.services import BookingFaultInjector, BookingService
 from app.services.booking import cancellable_until
 from app.services.notifications import BookingNotifier
+from app.services.patient_experience import DoctorDiscoveryService
 from app.telemetry import TelemetryRuntime
 
 router = APIRouter(prefix="/api/visits", tags=["visits"])
@@ -64,6 +65,7 @@ def visit_doctor(doctor: Doctor, specialty: Specialty) -> VisitDoctor:
         room=doctor.room,
         specialty_id=specialty.id,
         specialty_name=specialty.name,
+        consultation_fee=doctor.consultation_fee,
     )
 
 
@@ -73,6 +75,8 @@ def visit_read(
     specialty: Specialty,
     prescription_status: str | None = None,
     *,
+    patient: Patient | None = None,
+    review_rating: int | None = None,
     current_queue_number: int | None = None,
     ahead_in_queue: int | None = None,
     estimated_wait_minutes: int | None = None,
@@ -98,6 +102,9 @@ def visit_read(
         status=appointment.status,
         reason=appointment.reason,
         doctor=visit_doctor(doctor, specialty),
+        patient_id=appointment.patient_id,
+        patient_name=patient.full_name if patient is not None else appointment.customer_name,
+        patient_relationship=patient.relationship if patient is not None else None,
         created_at=appointment.created_at,
         checked_in_at=appointment.checked_in_at,
         started_at=appointment.started_at,
@@ -113,6 +120,7 @@ def visit_read(
         current_queue_number=current_queue_number,
         ahead_in_queue=ahead_in_queue,
         estimated_wait_minutes=estimated_wait_minutes,
+        review_rating=review_rating,
     )
 
 
@@ -166,7 +174,22 @@ async def _read(session: AsyncSession, appointment: Appointment) -> VisitRead:
     doctors = await ClinicRepository(session).doctors_by_id({appointment.doctor_id})
     doc, spec = doctors[appointment.doctor_id]
     live = await _live_queue_for_checked_in(session, appointment, doc)
-    return visit_read(appointment, doc, spec, **live)
+    patient = (
+        await session.get(Patient, appointment.patient_id)
+        if appointment.patient_id is not None
+        else None
+    )
+    ratings = await DoctorDiscoveryService(session).review_ratings_for_appointments(
+        [appointment.id]
+    )
+    return visit_read(
+        appointment,
+        doc,
+        spec,
+        patient=patient,
+        review_rating=ratings.get(appointment.id),
+        **live,
+    )
 
 
 @router.post("", response_model=VisitCreated, status_code=status.HTTP_201_CREATED)
@@ -229,11 +252,33 @@ async def list_visits(
     statuses_map = await prescription_service(session).statuses(
         [appointment.id for appointment in appointments]
     )
+    patient_ids = {
+        appointment.patient_id for appointment in appointments if appointment.patient_id is not None
+    }
+    patients_map: dict[UUID, Patient] = {}
+    if patient_ids:
+        patient_rows = await session.scalars(select(Patient).where(Patient.id.in_(patient_ids)))
+        patients_map = {p.id: p for p in patient_rows}
+    ratings_map = await DoctorDiscoveryService(session).review_ratings_for_appointments(
+        [appointment.id for appointment in appointments]
+    )
     items: list[VisitRead] = []
     for appointment in appointments:
         doc, spec = doctors[appointment.doctor_id]
         live = await _live_queue_for_checked_in(session, appointment, doc)
-        items.append(visit_read(appointment, doc, spec, statuses_map.get(appointment.id), **live))
+        items.append(
+            visit_read(
+                appointment,
+                doc,
+                spec,
+                statuses_map.get(appointment.id),
+                patient=patients_map.get(appointment.patient_id)
+                if appointment.patient_id is not None
+                else None,
+                review_rating=ratings_map.get(appointment.id),
+                **live,
+            )
+        )
     return VisitList(
         items=items,
         total=total,

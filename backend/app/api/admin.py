@@ -123,6 +123,12 @@ async def create_doctor(
         slot_minutes=payload.slot_minutes,
         hours=hours,
         user_id=account.id,
+        consultation_fee=payload.consultation_fee,
+        experience_years=payload.experience_years,
+        bio=payload.bio,
+        languages=payload.languages,
+        accepts_insurance=payload.accepts_insurance,
+        avatar_url=payload.avatar_url,
     )
     return DoctorCreated(**doctor_read(profile).model_dump(), account_email=account.email)
 

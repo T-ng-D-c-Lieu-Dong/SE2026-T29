@@ -347,6 +347,12 @@ class ClinicService:
         slot_minutes: int,
         hours: Iterable[WorkingHours],
         user_id: UUID | None = None,
+        consultation_fee: int = 250000,
+        experience_years: int | None = None,
+        bio: str | None = None,
+        languages: str | None = None,
+        accepts_insurance: bool = True,
+        avatar_url: str | None = None,
     ) -> DoctorProfile:
         """Add a doctor, signing in with ``user_id`` when given, and commit."""
         specialty = await self.clinic.get_specialty(specialty_id)
@@ -363,6 +369,12 @@ class ClinicService:
                 room=room.code if room is not None else None,
                 room_id=room.id if room is not None else None,
                 slot_minutes=slot_minutes,
+                consultation_fee=consultation_fee,
+                experience_years=experience_years,
+                bio=bio,
+                languages=languages,
+                accepts_insurance=accepts_insurance,
+                avatar_url=avatar_url,
             )
         )
         await self.clinic.replace_working_hours(

@@ -18,6 +18,7 @@ class VisitCreate(BaseModel):
     starts_at: datetime
     reason: str | None = Field(default=None, max_length=500)
     holder_token: str | None = Field(default=None, max_length=64)
+    patient_id: UUID | None = None
 
     @field_validator("starts_at")
     @classmethod
@@ -61,6 +62,7 @@ class VisitDoctor(BaseModel):
     room: str | None = None
     specialty_id: UUID
     specialty_name: str
+    consultation_fee: int = 250000
 
 
 class VisitRead(BaseModel):
@@ -71,6 +73,9 @@ class VisitRead(BaseModel):
     status: VisitStatus
     reason: str | None = None
     doctor: VisitDoctor
+    patient_id: UUID | None = None
+    patient_name: str | None = None
+    patient_relationship: str | None = None
     created_at: datetime
     checked_in_at: datetime | None = None
     started_at: datetime | None = None
@@ -90,6 +95,7 @@ class VisitRead(BaseModel):
     current_queue_number: int | None = None
     ahead_in_queue: int | None = None
     estimated_wait_minutes: int | None = None
+    review_rating: int | None = None
 
 
 class VisitCreated(VisitRead):
