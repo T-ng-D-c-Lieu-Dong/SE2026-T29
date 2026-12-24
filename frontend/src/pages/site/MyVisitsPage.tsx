@@ -376,6 +376,20 @@ function MyVisits({
               </td>
               <td data-label="Trạng thái">
                 <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
+                {visit.status === "checked_in" &&
+                visit.ahead_in_queue !== undefined &&
+                visit.ahead_in_queue !== null ? (
+                  <span className="cell-meta live-queue-note">
+                    {visit.current_queue_number
+                      ? `Đang khám STT #${visit.current_queue_number} · `
+                      : ""}
+                    Còn {visit.ahead_in_queue} người trước bạn
+                    {visit.estimated_wait_minutes !== undefined &&
+                    visit.estimated_wait_minutes !== null
+                      ? ` (~${visit.estimated_wait_minutes} phút)`
+                      : ""}
+                  </span>
+                ) : null}
                 {visit.status === "checked_in" && visit.ahead_in_queue !== undefined && visit.ahead_in_queue !== null ? (
                   <span className="cell-meta live-queue-note">
                     {visit.current_queue_number

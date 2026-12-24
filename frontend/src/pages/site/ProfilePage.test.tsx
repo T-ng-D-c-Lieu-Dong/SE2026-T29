@@ -10,10 +10,17 @@ import { ProfilePage } from "./ProfilePage";
 vi.mock("../../api/auth", () => ({
   updateMe: vi.fn(),
   changePassword: vi.fn(),
+  logout: vi.fn(),
 }));
 
 vi.mock("../../api/clinic", () => ({
   fetchVersion: vi.fn(),
+}));
+
+vi.mock("../../api/live", () => ({
+  fetchNotifications: vi.fn().mockResolvedValue({ items: [], unread_count: 0 }),
+  markNotificationRead: vi.fn(),
+  markAllNotificationsRead: vi.fn(),
 }));
 
 const mockedAuth = vi.mocked(auth);
@@ -37,7 +44,7 @@ describe("ProfilePage for staff", () => {
     await user.click(screen.getByRole("button", { name: "Đổi mật khẩu" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Đã đổi mật khẩu thành công.");
-    expect(mockedAuth.changePassword).toHaveBeenCalledWith({
+    expect(mockedAuth.changePassword.mock.calls[0]?.[0]).toEqual({
       current_password: "old-pass-1",
       new_password: "new-pass-2",
     });

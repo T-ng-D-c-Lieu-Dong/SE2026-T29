@@ -60,9 +60,7 @@ export function fetchDoctorPatients(
 }
 
 export function fetchDoctorPatientHistory(patientId: string): Promise<PatientHistory> {
-  return apiFetch<PatientHistory>(
-    `/api/doctor/patients/${encodeURIComponent(patientId)}/history`,
-  );
+  return apiFetch<PatientHistory>(`/api/doctor/patients/${encodeURIComponent(patientId)}/history`);
 }
 
 export async function fetchMyMedicalRecord(visitId: string): Promise<MedicalRecord | null> {

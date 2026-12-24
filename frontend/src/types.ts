@@ -2,12 +2,7 @@ export type Role = "patient" | "receptionist" | "doctor" | "admin";
 export type StaffRole = Exclude<Role, "patient">;
 export type Gender = "male" | "female" | "other";
 export type VisitStatus =
-  | "booked"
-  | "checked_in"
-  | "in_progress"
-  | "completed"
-  | "no_show"
-  | "cancelled";
+  "booked" | "checked_in" | "in_progress" | "completed" | "no_show" | "cancelled";
 export type BookingSource = "online" | "walk_in";
 
 export interface PatientProfile {

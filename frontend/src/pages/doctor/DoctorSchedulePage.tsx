@@ -1,11 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError, type ErrorDescription } from "../../api/client";
-import {
-  createDoctorTimeOff,
-  deleteDoctorTimeOff,
-  fetchDoctorSchedule,
-} from "../../api/doctor";
+import { createDoctorTimeOff, deleteDoctorTimeOff, fetchDoctorSchedule } from "../../api/doctor";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { WEEKDAY_LABELS } from "../../labels";
 import { clinicLocalToIso, formatDateTime, todayInBookingZone } from "../../time";

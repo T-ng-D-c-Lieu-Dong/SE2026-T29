@@ -53,7 +53,7 @@ describe("WalkInBookingModal", () => {
     await user.click(await screen.findByRole("button", { name: "09:00" }));
     await user.click(screen.getByRole("button", { name: "Xác nhận đặt lịch" }));
 
-    expect(mocked.bookWalkInVisit).toHaveBeenCalledWith(
+    expect(mocked.bookWalkInVisit.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
         patient_id: "p-99",
         doctor_id: cardiologist.id,

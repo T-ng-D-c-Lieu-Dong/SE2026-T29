@@ -2,15 +2,22 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clinic from "../../api/clinic";
+import * as doctorApi from "../../api/doctor";
 import * as medicalRecords from "../../api/medicalRecords";
+import * as prescriptions from "../../api/prescriptions";
 import { doctorAccount, staffVisit } from "../../test/fixtures";
 import { renderWithClient } from "../../test/render";
 import { DoctorExamPage } from "./DoctorExamPage";
 
 vi.mock("../../api/clinic", () => ({
   fetchVersion: vi.fn(),
-  fetchStaffVisits: vi.fn(),
+  fetchStaffVisit: vi.fn(),
+  fetchDoctorSlots: vi.fn(),
   advanceVisit: vi.fn(),
+}));
+
+vi.mock("../../api/doctor", () => ({
+  bookDoctorFollowUp: vi.fn(),
 }));
 
 vi.mock("../../api/medicalRecords", () => ({
@@ -20,13 +27,25 @@ vi.mock("../../api/medicalRecords", () => ({
   fetchDoctorPatientHistory: vi.fn(),
 }));
 
+vi.mock("../../api/prescriptions", () => ({
+  fetchVisitPrescription: vi.fn(),
+}));
+
+vi.mock("../../api/live", () => ({
+  fetchNotifications: vi.fn().mockResolvedValue({ items: [], unread_count: 0 }),
+  markNotificationRead: vi.fn(),
+  markAllNotificationsRead: vi.fn(),
+}));
+
 const mockedClinic = vi.mocked(clinic);
 const mockedEmr = vi.mocked(medicalRecords);
+const mockedRx = vi.mocked(prescriptions);
+void doctorApi;
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockedClinic.fetchVersion.mockResolvedValue({ release: "v2.0.0", commit_sha: "abcdef1234567" });
-  mockedClinic.fetchStaffVisits.mockResolvedValue([
+  mockedClinic.fetchStaffVisit.mockResolvedValue(
     staffVisit({
       id: "v-1",
       status: "in_progress",
@@ -41,7 +60,8 @@ beforeEach(() => {
         chronic_conditions: "Hen suyễn",
       },
     }),
-  ]);
+  );
+  mockedRx.fetchVisitPrescription.mockRejectedValue(new Error("none"));
   mockedEmr.fetchStaffMedicalRecord.mockResolvedValue(null);
   mockedEmr.fetchDoctorPatientHistory.mockResolvedValue({
     patient: {

@@ -258,10 +258,10 @@ function ExamWorkspace({
   const patient = visit?.patient;
   const displayAllergies = allergies.trim() || history?.patient.allergies || patient?.allergies;
   const displayChronic =
-    chronicConditions.trim() ||
-    history?.patient.chronic_conditions ||
-    patient?.chronic_conditions;
-  const pastVisits = (history?.visits ?? []).filter((item) => item.appointment_id !== appointmentId);
+    chronicConditions.trim() || history?.patient.chronic_conditions || patient?.chronic_conditions;
+  const pastVisits = (history?.visits ?? []).filter(
+    (item) => item.appointment_id !== appointmentId,
+  );
 
   return (
     <main className="container layout">
@@ -379,7 +379,8 @@ function ExamWorkspace({
                   <summary className="history-item__head">
                     <strong>{formatDate(item.starts_at)}</strong>
                     <span>
-                      {item.specialty_name} · {item.medical_record?.diagnosis ?? "Chưa ghi chẩn đoán"}
+                      {item.specialty_name} ·{" "}
+                      {item.medical_record?.diagnosis ?? "Chưa ghi chẩn đoán"}
                     </span>
                   </summary>
                   <div className="history-item__body">
@@ -439,7 +440,9 @@ function ExamWorkspace({
         <div className="panel__header panel__header--wrap">
           <div>
             <h2>Hồ sơ khám (EMR)</h2>
-            <p className="panel__subtitle">Nhập sinh hiệu, ghi chú lâm sàng, chẩn đoán &amp; đơn thuốc</p>
+            <p className="panel__subtitle">
+              Nhập sinh hiệu, ghi chú lâm sàng, chẩn đoán &amp; đơn thuốc
+            </p>
           </div>
           <div className="date-strip__nav">
             <button

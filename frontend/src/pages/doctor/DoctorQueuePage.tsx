@@ -142,7 +142,8 @@ export function DoctorQueuePage({ account }: { account: Account }): ReactNode {
                   Đang khám {inProgress.queue_number ? `· STT #${inProgress.queue_number}` : ""}
                 </p>
                 <p className="upcoming-highlight__title">
-                  {inProgress.patient?.full_name ?? "Bệnh nhân"} · {formatTime(inProgress.starts_at)}
+                  {inProgress.patient?.full_name ?? "Bệnh nhân"} ·{" "}
+                  {formatTime(inProgress.starts_at)}
                 </p>
                 {inProgress.reason ? (
                   <p className="upcoming-highlight__meta">Lý do: {inProgress.reason}</p>
@@ -219,12 +220,7 @@ export function DoctorQueuePage({ account }: { account: Account }): ReactNode {
             </div>
           </div>
 
-          <VisitDayStrip
-            days={daysQuery.data}
-            selected={date}
-            today={today}
-            onSelect={setDate}
-          />
+          <VisitDayStrip days={daysQuery.data} selected={date} today={today} onSelect={setDate} />
 
           <div className="visits-toolbar">
             <div className="filter-tabs" role="tablist" aria-label="Lọc hàng đợi">
@@ -287,7 +283,8 @@ export function DoctorQueuePage({ account }: { account: Account }): ReactNode {
               </thead>
               <tbody>
                 {filteredVisits.map((visit) => {
-                  const waited = visit.status === "checked_in" ? waitedMinutes(visit.checked_in_at) : null;
+                  const waited =
+                    visit.status === "checked_in" ? waitedMinutes(visit.checked_in_at) : null;
                   return (
                     <tr key={visit.id}>
                       <td>

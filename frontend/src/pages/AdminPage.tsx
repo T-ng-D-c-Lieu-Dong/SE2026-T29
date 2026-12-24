@@ -14,13 +14,7 @@ import { StaffSection } from "./admin/StaffSection";
 import { ADMIN_SECTIONS, sectionHref, useAdminRoute, type AdminRoute } from "./admin/sections";
 import { ProfilePage } from "./site/ProfilePage";
 
-function SectionContent({
-  route,
-  account,
-}: {
-  route: AdminRoute;
-  account: Account;
-}): ReactNode {
+function SectionContent({ route, account }: { route: AdminRoute; account: Account }): ReactNode {
   switch (route.section) {
     case "tong-quan":
       return <DashboardSection />;

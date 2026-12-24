@@ -55,9 +55,7 @@ export function StaffSection({ currentAccount }: { currentAccount: Account }): R
     <div className="admin-stack">
       <section className="panel" aria-labelledby="new-staff-heading">
         <h2 id="new-staff-heading">Thêm tài khoản Lễ tân / Quản trị</h2>
-        <p className="panel__subtitle">
-          Tài khoản bác sĩ được tạo cùng hồ sơ bác sĩ ở mục Bác sĩ.
-        </p>
+        <p className="panel__subtitle">Tài khoản bác sĩ được tạo cùng hồ sơ bác sĩ ở mục Bác sĩ.</p>
 
         <form
           className="booking-form"

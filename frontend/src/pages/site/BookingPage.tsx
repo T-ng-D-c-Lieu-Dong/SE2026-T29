@@ -172,9 +172,10 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
     },
   });
 
-  const slotsError = (slotMapQuery.error ?? slotsQuery.error)
-    ? describeError(slotMapQuery.error ?? slotsQuery.error)
-    : null;
+  const slotsError =
+    (slotMapQuery.error ?? slotsQuery.error)
+      ? describeError(slotMapQuery.error ?? slotsQuery.error)
+      : null;
 
   return (
     <SiteFrame

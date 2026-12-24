@@ -176,7 +176,8 @@ export function WalkInBookingModal({ onSuccess, onClose }: WalkInBookingModalPro
                       >
                         <span className="doctor-card__name">{patient.full_name}</span>
                         <span className="doctor-card__meta">
-                          {patient.phone} · {GENDER_LABELS[patient.gender]} · {patient.date_of_birth}
+                          {patient.phone} · {GENDER_LABELS[patient.gender]} ·{" "}
+                          {patient.date_of_birth}
                         </span>
                       </button>
                     </li>
