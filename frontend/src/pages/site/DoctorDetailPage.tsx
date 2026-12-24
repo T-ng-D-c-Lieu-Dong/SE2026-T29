@@ -266,7 +266,9 @@ export function DoctorDetailPage({ doctorId, account }: DoctorDetailPageProps): 
                               ))}
                             </div>
                           ) : null}
-                          {rev.comment ? <p className="review-item__comment">{rev.comment}</p> : null}
+                          {rev.comment ? (
+                            <p className="review-item__comment">{rev.comment}</p>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -376,7 +378,9 @@ export function DoctorDetailPage({ doctorId, account }: DoctorDetailPageProps): 
                             waitlistMutation.mutate();
                           }}
                         >
-                          {waitlistMutation.isPending ? "Đang đăng ký…" : "Báo tôi khi có lịch trống"}
+                          {waitlistMutation.isPending
+                            ? "Đang đăng ký…"
+                            : "Báo tôi khi có lịch trống"}
                         </button>
                       </div>
                     ) : (

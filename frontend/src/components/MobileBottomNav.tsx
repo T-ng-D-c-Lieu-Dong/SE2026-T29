@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import type { Account } from "../types";
 import { siteHref, type SitePage } from "../pages/site/routes";
-import { CalendarCheckIcon, ClipboardListIcon, MedicalCrossIcon, StethoscopeIcon, UserIcon } from "./Icons";
+import {
+  CalendarCheckIcon,
+  ClipboardListIcon,
+  MedicalCrossIcon,
+  StethoscopeIcon,
+  UserIcon,
+} from "./Icons";
 
 interface MobileBottomNavProps {
   account?: Account;

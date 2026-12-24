@@ -39,10 +39,7 @@ export function DoctorAvatar({
     );
   }
   return (
-    <span
-      className={`doc-avatar doc-avatar--${size} doc-avatar--${tone}`}
-      aria-hidden="true"
-    >
+    <span className={`doc-avatar doc-avatar--${size} doc-avatar--${tone}`} aria-hidden="true">
       {getInitials(fullName)}
     </span>
   );

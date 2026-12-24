@@ -3,14 +3,7 @@ import type { Account } from "../../types";
 
 /** The pages of the public site and of a signed-in patient. */
 export type SitePage =
-  | "home"
-  | "doctors"
-  | "doctor-detail"
-  | "booking"
-  | "lookup"
-  | "visits"
-  | "profile"
-  | "sign-in";
+  "home" | "doctors" | "doctor-detail" | "booking" | "lookup" | "visits" | "profile" | "sign-in";
 
 /** Each page's part of the URL after `#/`; the home page has none. */
 const PAGE_HASHES: Record<Exclude<SitePage, "doctor-detail">, string> = {

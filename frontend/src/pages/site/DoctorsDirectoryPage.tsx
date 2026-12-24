@@ -26,14 +26,7 @@ export function DoctorsDirectoryPage({ account }: { account?: Account }): ReactN
 
   const specialtiesQuery = useQuery({ queryKey: ["specialties"], queryFn: fetchSpecialties });
   const directoryQuery = useQuery({
-    queryKey: [
-      "doctor-directory",
-      specialtyId,
-      search.trim(),
-      availableToday,
-      onlyInsurance,
-      sort,
-    ],
+    queryKey: ["doctor-directory", specialtyId, search.trim(), availableToday, onlyInsurance, sort],
     queryFn: () =>
       fetchDoctorDirectory({
         specialtyId: specialtyId || undefined,

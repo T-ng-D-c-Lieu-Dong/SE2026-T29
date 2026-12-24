@@ -8,11 +8,7 @@ import {
   getBookingHolderToken,
   releaseSlotHold,
 } from "../../api/live";
-import {
-  createFamilyMember,
-  fetchFamilyMembers,
-  joinWaitlist,
-} from "../../api/patientExperience";
+import { createFamilyMember, fetchFamilyMembers, joinWaitlist } from "../../api/patientExperience";
 import { QUICK_REASON_CHIPS } from "../../clinicInfo";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { BookingTicketCard } from "../../components/BookingTicketCard";

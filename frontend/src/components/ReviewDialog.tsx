@@ -53,12 +53,7 @@ export function ReviewDialog({ visit, onSuccess, onClose }: ReviewDialogProps): 
 
   return (
     <div className="dialog-backdrop" role="presentation">
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="review-dialog-title"
-      >
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="review-dialog-title">
         <div className="dialog__head">
           <div>
             <h2 id="review-dialog-title">Đánh giá lượt khám</h2>
@@ -142,11 +137,7 @@ export function ReviewDialog({ visit, onSuccess, onClose }: ReviewDialogProps): 
             <button type="button" className="button button--ghost" onClick={onClose}>
               Để sau
             </button>
-            <button
-              type="submit"
-              className="button button--primary"
-              disabled={mutation.isPending}
-            >
+            <button type="submit" className="button button--primary" disabled={mutation.isPending}>
               {mutation.isPending ? "Đang gửi…" : "Gửi đánh giá xác thực"}
             </button>
           </div>

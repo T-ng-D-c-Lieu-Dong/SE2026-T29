@@ -162,7 +162,9 @@ export function DoctorDirectoryCard({
         <div className="doc-dir-card__fee-row">
           <div>
             <span className="doc-dir-card__fee-label">Giá khám</span>
-            <strong className="doc-dir-card__fee-val">{formatMoney(doctor.consultation_fee)}</strong>
+            <strong className="doc-dir-card__fee-val">
+              {formatMoney(doctor.consultation_fee)}
+            </strong>
           </div>
           {doctor.next_available_slot && slotsDate ? (
             onPickSlot ? (

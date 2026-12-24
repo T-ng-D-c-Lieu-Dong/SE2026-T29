@@ -44,7 +44,10 @@ export function fetchDoctorDetail(doctorId: string, date?: string): Promise<Doct
   return apiFetch<DoctorDetail>(`/api/doctors/${encodeURIComponent(doctorId)}/detail${qs}`);
 }
 
-export function createVisitReview(visitId: string, input: DoctorReviewInput): Promise<DoctorReview> {
+export function createVisitReview(
+  visitId: string,
+  input: DoctorReviewInput,
+): Promise<DoctorReview> {
   return apiFetch<DoctorReview>(`/api/visits/${encodeURIComponent(visitId)}/review`, {
     method: "POST",
     body: JSON.stringify(input),

@@ -63,7 +63,7 @@ export function SiteFrame({
     <div className="app app--site">
       <header className="site-topbar">
         <div className="container site-topbar__inner">
-          <a className="site-brand" href={siteHref("home")}>
+          <a className="site-brand" href={siteHref("home")} aria-label={CLINIC_INFO.name}>
             <span className="site-brand__mark" aria-hidden="true">
               <MedicalCrossIcon />
             </span>

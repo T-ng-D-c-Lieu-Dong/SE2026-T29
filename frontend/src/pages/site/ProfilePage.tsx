@@ -378,7 +378,9 @@ export function ProfilePage({ account }: { account: Account }): ReactNode {
                         <p className="family-card__clinical">
                           {member.allergies ? `Dị ứng: ${member.allergies}` : ""}
                           {member.allergies && member.chronic_conditions ? " · " : ""}
-                          {member.chronic_conditions ? `Bệnh nền: ${member.chronic_conditions}` : ""}
+                          {member.chronic_conditions
+                            ? `Bệnh nền: ${member.chronic_conditions}`
+                            : ""}
                         </p>
                       ) : null}
                     </div>
@@ -553,7 +555,9 @@ export function ProfilePage({ account }: { account: Account }): ReactNode {
                         </a>
                         <span
                           className={`trust-pill ${
-                            item.status === "notified" ? "trust-pill--insurance" : "trust-pill--room"
+                            item.status === "notified"
+                              ? "trust-pill--insurance"
+                              : "trust-pill--room"
                           }`}
                         >
                           {item.status === "notified" ? "Đã có lịch mở!" : "Đang theo dõi"}
