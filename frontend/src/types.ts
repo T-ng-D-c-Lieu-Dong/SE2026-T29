@@ -51,6 +51,12 @@ export interface Doctor {
   room: string | null;
   room_id: string | null;
   slot_minutes: number;
+  consultation_fee?: number;
+  experience_years?: number | null;
+  bio?: string | null;
+  languages?: string | null;
+  accepts_insurance?: boolean;
+  avatar_url?: string | null;
   is_active: boolean;
   has_account: boolean;
   specialty: { id: string; name: string };
@@ -84,6 +90,10 @@ export interface Visit {
   status: VisitStatus;
   reason: string | null;
   doctor: VisitDoctor;
+  consultation_fee?: number;
+  patient_id?: string | null;
+  patient_name?: string | null;
+  patient_relationship?: FamilyRelationship | null;
   created_at: string;
   checked_in_at: string | null;
   started_at?: string | null;
@@ -102,6 +112,7 @@ export interface Visit {
   current_queue_number?: number | null;
   ahead_in_queue?: number | null;
   estimated_wait_minutes?: number | null;
+  review_rating?: number | null;
 }
 
 export interface VisitList {
@@ -268,6 +279,7 @@ export interface BookVisitInput {
   starts_at: string;
   reason: string | null;
   holder_token?: string | null;
+  patient_id?: string | null;
 }
 
 /** A new doctor and the account they sign in with; they get the clinic's default hours. */
@@ -278,6 +290,11 @@ export interface DoctorInput {
   /** One of the open rooms, or none yet. */
   room_id: string | null;
   slot_minutes: number;
+  consultation_fee?: number;
+  experience_years?: number | null;
+  bio?: string | null;
+  languages?: string | null;
+  accepts_insurance?: boolean;
   account: { email: string; password: string };
 }
 
@@ -289,6 +306,11 @@ export interface DoctorUpdate {
   /** Another open room, or null for none. */
   room_id?: string | null;
   slot_minutes?: number;
+  consultation_fee?: number;
+  experience_years?: number | null;
+  bio?: string | null;
+  languages?: string | null;
+  accepts_insurance?: boolean;
 }
 
 /** A room in the clinic; a closed one takes no new doctors. */
@@ -694,4 +716,120 @@ export interface AdminDashboard {
   total_patients_count: number;
   low_stock_medicines: DashboardLowStockMedicine[];
   live_doctors: DoctorLiveStatus[];
+}
+
+export type FamilyRelationship = "parent" | "child" | "spouse" | "sibling" | "other";
+export type WaitlistPeriod = "any" | "morning" | "afternoon";
+export type WaitlistStatus = "active" | "notified" | "cancelled";
+export type DirectorySort = "soonest" | "rating" | "fee_asc" | "fee_desc" | "experience";
+
+export interface DoctorDirectoryItem extends Doctor {
+  consultation_fee: number;
+  accepts_insurance: boolean;
+  avg_rating: number | null;
+  review_count: number;
+  top_tags: string[];
+  next_available_slot: string | null;
+  next_available_date: string | null;
+  upcoming_slots: Slot[];
+  available_slots_today: number;
+}
+
+export interface ReviewTagCount {
+  tag: string;
+  count: number;
+}
+
+export interface DoctorReview {
+  id: string;
+  appointment_id: string;
+  doctor_id: string;
+  reviewer_name: string;
+  rating: number;
+  tags: string[];
+  comment: string | null;
+  created_at: string;
+}
+
+export interface DoctorReviewSummary {
+  avg_rating: number | null;
+  review_count: number;
+  rating_breakdown: Record<string, number>;
+  tag_counts: ReviewTagCount[];
+  items: DoctorReview[];
+}
+
+export interface DoctorDetail {
+  doctor: DoctorDirectoryItem;
+  reviews: DoctorReviewSummary;
+}
+
+export interface DoctorReviewInput {
+  rating: number;
+  tags: string[];
+  comment: string | null;
+}
+
+export interface FamilyMember {
+  id: string;
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  phone: string;
+  relationship: FamilyRelationship;
+  allergies: string | null;
+  chronic_conditions: string | null;
+  created_at: string;
+}
+
+export interface FamilyMemberInput {
+  full_name: string;
+  date_of_birth: string;
+  gender: Gender;
+  phone: string;
+  relationship: FamilyRelationship;
+  allergies?: string | null;
+  chronic_conditions?: string | null;
+}
+
+export type FamilyMemberUpdate = Partial<FamilyMemberInput>;
+
+export interface PublicVisitLookupInput {
+  booking_code: string;
+  phone: string;
+}
+
+export interface PublicVisitLookup {
+  booking_code: string;
+  starts_at: string;
+  ends_at: string | null;
+  status: VisitStatus;
+  doctor: VisitDoctor;
+  consultation_fee: number;
+  patient_name_masked: string;
+  booking_source: BookingSource;
+  queue_number: number | null;
+  queue_date: string | null;
+  current_queue_number: number | null;
+  ahead_in_queue: number | null;
+  estimated_wait_minutes: number | null;
+}
+
+export interface WaitlistEntry {
+  id: string;
+  doctor_id: string;
+  doctor_name: string;
+  doctor_title: string | null;
+  specialty_name: string;
+  desired_date: string;
+  period: WaitlistPeriod;
+  status: WaitlistStatus;
+  created_at: string;
+  notified_at: string | null;
+}
+
+export interface WaitlistCreateInput {
+  doctor_id: string;
+  desired_date: string;
+  period: WaitlistPeriod;
 }
