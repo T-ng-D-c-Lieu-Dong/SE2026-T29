@@ -17,6 +17,7 @@ class VisitCreate(BaseModel):
     doctor_id: UUID
     starts_at: datetime
     reason: str | None = Field(default=None, max_length=500)
+    holder_token: str | None = Field(default=None, max_length=64)
 
     @field_validator("starts_at")
     @classmethod
@@ -85,6 +86,10 @@ class VisitRead(BaseModel):
     cancellable_until: datetime | None = None
     # The visit's prescription, waiting to be handed out or handed out; None without one.
     prescription_status: Literal["pending", "dispensed"] | None = None
+    # Live queue progress for a checked-in visit today.
+    current_queue_number: int | None = None
+    ahead_in_queue: int | None = None
+    estimated_wait_minutes: int | None = None
 
 
 class VisitCreated(VisitRead):

@@ -9,6 +9,7 @@ from app.models.clinic import (
     Room,
     Specialty,
 )
+from app.models.live import Notification, SlotHold
 from app.models.medical_record import MedicalRecord
 from app.models.pharmacy import Medicine, StockMovement, StockMovementKind
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
@@ -26,11 +27,13 @@ __all__ = [
     "Gender",
     "MedicalRecord",
     "Medicine",
+    "Notification",
     "Patient",
     "Prescription",
     "PrescriptionItem",
     "PrescriptionStatus",
     "Room",
+    "SlotHold",
     "Specialty",
     "StockMovement",
     "StockMovementKind",

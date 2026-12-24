@@ -150,6 +150,15 @@ class PrescriptionService:
                 for position, line in enumerate(lines)
             ],
         )
+        from app.services.live import notify_patient_of_appointment
+
+        await notify_patient_of_appointment(
+            self.prescriptions.session,
+            visit,
+            kind="prescription_ready",
+            title="Đơn thuốc của bạn đã sẵn sàng",
+            body=f"Bác sĩ đã kê đơn thuốc cho chẩn đoán: {diagnosis}.",
+        )
         await self.prescriptions.commit()
         return await self.record(prescription.id)
 
@@ -249,5 +258,17 @@ class PrescriptionService:
         prescription.status = PrescriptionStatus.DISPENSED.value
         prescription.dispensed_at = now
         prescription.dispensed_by = actor_id
+        from app.models import Appointment
+        from app.services.live import notify_patient_of_appointment
+
+        appt = await self.prescriptions.session.get(Appointment, prescription.appointment_id)
+        if appt is not None:
+            await notify_patient_of_appointment(
+                self.prescriptions.session,
+                appt,
+                kind="prescription_dispensed",
+                title="Nhà thuốc đã phát thuốc",
+                body="Đơn thuốc của bạn đã được nhà thuốc xác nhận phát xong.",
+            )
         await self.prescriptions.commit()
         return await self.record(prescription.id)

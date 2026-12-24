@@ -198,6 +198,7 @@ class BookingService:
         max_days_ahead: int = DEFAULT_MAX_DAYS_AHEAD,
         max_upcoming_per_owner: int = DEFAULT_MAX_UPCOMING_PER_OWNER,
         doctors: DoctorCatalog | None = None,
+        slot_holds: Any = None,
         cancel_deadline: timedelta = DEFAULT_CANCEL_DEADLINE,
         cancel_grace: timedelta = DEFAULT_CANCEL_GRACE,
     ) -> None:
@@ -210,6 +211,7 @@ class BookingService:
         self.max_days_ahead = max_days_ahead
         self.max_upcoming_per_owner = max_upcoming_per_owner
         self.doctors = doctors
+        self.slot_holds = slot_holds
         self.cancel_deadline = cancel_deadline
         self.cancel_grace = cancel_grace
 
@@ -280,6 +282,8 @@ class BookingService:
         doctor_id: UUID,
         starts_at: datetime,
         reason: str | None,
+        holder_token: str | None = None,
+        user_id: UUID | None = None,
     ) -> CreatedBooking:
         """Book one of a doctor's slots for a patient, then notify once."""
         if self.doctors is None:
@@ -310,6 +314,15 @@ class BookingService:
                 raise DoctorUnavailable("The doctor is off at this time")
             if await self.repository.doctor_busy(doctor.id, start, end):
                 raise SlotAlreadyBooked("This slot already has an active booking")
+            if self.slot_holds is not None and await self.slot_holds.is_held_by_other(
+                doctor.id,
+                start,
+                end,
+                now.astimezone(UTC),
+                holder_token=holder_token,
+                user_id=user_id,
+            ):
+                raise SlotAlreadyBooked("This slot is temporarily held by another patient")
             await self._ensure_patient_free(owner_id, specialty.id, start, end)
             appointment = await self.repository.create_visit(
                 customer_name=patient.full_name,
@@ -320,6 +333,8 @@ class BookingService:
                 ends_at=end,
                 reason=reason,
             )
+            if self.slot_holds is not None:
+                await self.slot_holds.delete_for_slot(doctor.id, start, end)
             await self.repository.refresh(appointment)
             await self.repository.commit()
         notification = await notify_appointment_created(

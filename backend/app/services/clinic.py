@@ -485,6 +485,19 @@ class ClinicService:
             cancelled = await self.appointments.cancel_booked_between(
                 doctor_id, max(start, now), end, now, reason
             )
+            from app.services.live import notify_patient_of_appointment
+
+            for appt in cancelled:
+                await notify_patient_of_appointment(
+                    self.clinic.session,
+                    appt,
+                    kind="visit_cancelled",
+                    title="Phòng khám đã huỷ lịch hẹn của bạn",
+                    body=(
+                        f"Lịch khám mã {appt.booking_code or ''} đã bị huỷ do bác sĩ nghỉ."
+                        + (f" Lý do: {reason}" if reason else "")
+                    ),
+                )
             await self.clinic.commit()
             return TimeOffOutcome(time_off, cancelled)
 
@@ -555,6 +568,18 @@ class ClinicService:
             appointment.cancelled_at = self._now()
             appointment.cancelled_by = CancelledBy.CLINIC.value
             appointment.cancel_reason = reason
+            from app.services.live import notify_patient_of_appointment
+
+            await notify_patient_of_appointment(
+                self.appointments.session,
+                appointment,
+                kind="visit_cancelled",
+                title="Phòng khám đã huỷ lịch hẹn của bạn",
+                body=(
+                    f"Lịch khám mã {appointment.booking_code or ''} đã bị phòng khám huỷ."
+                    + (f" Lý do: {reason}" if reason else "")
+                ),
+            )
             await self.appointments.commit()
         return await self._reload(appointment_id)
 
@@ -650,6 +675,18 @@ class ClinicService:
                 )
             appointment.status = AppointmentStatus.IN_PROGRESS.value
             appointment.started_at = self._now()
+            from app.services.live import notify_patient_of_appointment
+
+            await notify_patient_of_appointment(
+                self.appointments.session,
+                appointment,
+                kind="visit_called",
+                title="Đến lượt khám của bạn",
+                body=(
+                    f"STT #{appointment.queue_number or '—'} · "
+                    "Mời bạn vào phòng khám gặp bác sĩ."
+                ),
+            )
             await self.appointments.commit()
         return await self._reload(appointment_id)
 

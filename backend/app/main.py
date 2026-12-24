@@ -20,6 +20,7 @@ from app.api import (
     clinic,
     exports,
     health,
+    live,
     medical_records,
     prescriptions,
     slots,
@@ -158,6 +159,7 @@ def create_app() -> FastAPI:
     application.include_router(admin_prescriptions.router)
     application.include_router(prescriptions.router)
     application.include_router(medical_records.router)
+    application.include_router(live.router)
     return application
 
 
