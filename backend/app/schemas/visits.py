@@ -213,10 +213,3 @@ class StaffPatientSearchRead(BaseModel):
     date_of_birth: date
     gender: Literal["male", "female", "other"]
     has_account: bool
-
-    @field_validator("reason")
-    @classmethod
-    def _strip(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        return value.strip() or None

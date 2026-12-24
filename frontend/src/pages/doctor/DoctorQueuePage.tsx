@@ -131,7 +131,7 @@ export function DoctorQueuePage({ account }: { account: Account }): ReactNode {
 
           <VisitDayStrip
             days={daysQuery.data}
-            selectedDate={date}
+            selected={date}
             today={today}
             onSelect={setDate}
           />

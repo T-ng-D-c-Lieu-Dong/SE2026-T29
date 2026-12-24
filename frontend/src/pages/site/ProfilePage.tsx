@@ -280,7 +280,7 @@ export function ProfilePage({ account }: { account: Account }): ReactNode {
         subtitle="Cập nhật thông tin tài khoản và đổi mật khẩu."
         account={account}
         nav={[
-          { href: "#/", label: "Trang làm việc" },
+          { href: "#/", label: "Trang làm việc", current: false },
           { href: "#/ho-so", label: "Hồ sơ", current: true },
         ]}
       >

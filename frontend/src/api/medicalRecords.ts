@@ -6,7 +6,7 @@ import type {
   MedicalRecordInput,
   PatientHistory,
 } from "../types";
-import { apiFetch, NotFoundError } from "./client";
+import { ApiError, apiFetch } from "./client";
 
 export async function fetchStaffMedicalRecord(
   appointmentId: string,
@@ -16,7 +16,7 @@ export async function fetchStaffMedicalRecord(
       `/api/staff/appointments/${encodeURIComponent(appointmentId)}/medical-record`,
     );
   } catch (error) {
-    if (error instanceof NotFoundError) {
+    if (error instanceof ApiError && error.status === 404) {
       return null;
     }
     throw error;
@@ -71,7 +71,7 @@ export async function fetchMyMedicalRecord(visitId: string): Promise<MedicalReco
       `/api/visits/${encodeURIComponent(visitId)}/medical-record`,
     );
   } catch (error) {
-    if (error instanceof NotFoundError) {
+    if (error instanceof ApiError && error.status === 404) {
       return null;
     }
     throw error;

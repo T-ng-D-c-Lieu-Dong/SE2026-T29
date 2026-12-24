@@ -113,8 +113,9 @@ export function DoctorPatientsPage({ account }: { account: Account }): ReactNode
                 page={page}
                 pageSize={PAGE_SIZE}
                 total={patientsQuery.data.total}
-                label="bệnh nhân"
-                onPage={setPage}
+                label="Phân trang bệnh nhân"
+                unit="bệnh nhân"
+                onPageChange={setPage}
               />
             </>
           )}

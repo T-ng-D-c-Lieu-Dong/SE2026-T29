@@ -18,6 +18,7 @@ import { ProfilePage } from "./site/ProfilePage";
 
 const DONE_MESSAGES: Record<VisitStep, string> = {
   "check-in": "Đã ghi nhận đến khám",
+  start: "Đã gọi vào khám",
   "no-show": "Đã đánh dấu vắng",
   complete: "Đã ghi nhận khám xong",
 };
@@ -97,7 +98,7 @@ function StaffDayWorkspace({ account }: { account: Account }): ReactNode {
       account={account}
       nav={[
         { href: "#/", label: "Lịch trong ngày", current: true },
-        { href: "#/ho-so", label: "Hồ sơ" },
+        { href: "#/ho-so", label: "Hồ sơ", current: false },
       ]}
     >
       <main className="container layout layout--single">
