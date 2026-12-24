@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchDoctors, fetchSpecialties, listVisits } from "../../api/clinic";
 import { describeError } from "../../api/client";
+import { fetchClinicLiveStatus } from "../../api/live";
 import { ErrorBanner } from "../../components/Banners";
 import {
   ArrowRightIcon,
@@ -46,7 +47,14 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
     queryFn: () => listVisits(1, 0, { upcoming: true }),
     enabled: Boolean(account),
   });
+  const liveQuery = useQuery({
+    queryKey: ["clinic-live-status"],
+    queryFn: fetchClinicLiveStatus,
+    refetchInterval: 15_000,
+    retry: 0,
+  });
   const nextVisit = upcomingQuery.data?.items[0] ?? null;
+  const workingToday = (liveQuery.data ?? []).filter((d) => d.is_working_today);
 
   const filteredDoctors = useMemo(() => {
     const list = doctorsQuery.data ?? [];
@@ -95,6 +103,69 @@ export function HomePage({ account }: { account?: Account }): ReactNode {
               Quản lý lịch
               <ArrowRightIcon className="button__icon" />
             </a>
+          </section>
+        ) : null}
+
+        {workingToday.length > 0 ? (
+          <section className="panel live-board" aria-labelledby="live-board-heading">
+            <div className="panel__header panel__header--wrap">
+              <div className="panel__title">
+                <span className="live-dot" aria-hidden="true" />
+                <div>
+                  <h2 id="live-board-heading">Tình trạng phòng khám trực tiếp hôm nay</h2>
+                  <p className="panel__subtitle">
+                    Cập nhật theo thời gian thực · Chọn phòng còn chỗ để đặt ngay
+                  </p>
+                </div>
+              </div>
+            </div>
+            <ul className="live-grid">
+              {workingToday.map((item) => (
+                <li key={item.doctor_id} className="live-card">
+                  <div className="live-card__top">
+                    <span className="live-card__room">{item.room ?? "Phòng khám"}</span>
+                    <span
+                      className={`badge ${
+                        item.available_slots_today > 0 ? "badge--checked_in" : "badge--cancelled"
+                      }`}
+                    >
+                      {item.available_slots_today > 0
+                        ? `Còn ${item.available_slots_today}/${item.total_slots_today} giờ`
+                        : "Hết chỗ hôm nay"}
+                    </span>
+                  </div>
+                  <p className="live-card__doctor">
+                    {doctorLabel({ title: item.title, full_name: item.full_name })}
+                  </p>
+                  <p className="live-card__spec">{item.specialty_name}</p>
+                  <div className="live-card__metrics">
+                    <span>
+                      Đang khám:{" "}
+                      <strong>
+                        {item.current_queue_number ? `STT #${item.current_queue_number}` : "Trống"}
+                      </strong>
+                    </span>
+                    <span>
+                      Đang chờ: <strong>{item.waiting_count} người</strong>
+                    </span>
+                    <span>
+                      Chờ dự kiến: <strong>~{item.estimated_wait_minutes} phút</strong>
+                    </span>
+                  </div>
+                  {item.available_slots_today > 0 ? (
+                    <a
+                      className="button button--ghost button--sm"
+                      href={siteHref("booking", {
+                        specialty: item.specialty_id,
+                        doctor: item.doctor_id,
+                      })}
+                    >
+                      Chọn khung giờ
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 

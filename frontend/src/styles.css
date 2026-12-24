@@ -2835,3 +2835,268 @@ a.button {
   font-size: 14px;
   cursor: pointer;
 }
+
+/* Live clinic status board, cinema slot map, notifications, print */
+
+.live-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #16a34a;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.2);
+  flex-shrink: 0;
+}
+
+.live-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.live-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.live-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.live-card__room {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--accent, #0f766e);
+}
+
+.live-card__doctor {
+  margin: 0;
+  font-weight: 700;
+}
+
+.live-card__spec {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.live-card__metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  margin: 4px 0 6px;
+}
+
+.slot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 8px 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.slot-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slot-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  display: inline-block;
+}
+
+.slot-swatch--available {
+  background: var(--surface, #fff);
+  border-color: var(--accent, #0f766e);
+}
+
+.slot-swatch--selected {
+  background: var(--accent, #0f766e);
+  border-color: var(--accent, #0f766e);
+}
+
+.slot-swatch--booked {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.slot-swatch--held {
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+
+.slot-swatch--off {
+  background: #e5e7eb;
+  border-color: #d1d5db;
+}
+
+.slot--booked {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.slot--held {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+  cursor: not-allowed;
+}
+
+.slot--mine,
+.slot--selected {
+  background: var(--accent, #0f766e);
+  border-color: var(--accent, #0f766e);
+  color: #fff;
+}
+
+.slot--time_off,
+.slot--past {
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.hold-banner {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 118, 110, 0.1);
+  color: var(--accent, #0f766e);
+  font-size: 13.5px;
+}
+
+.live-queue-note {
+  color: var(--accent, #0f766e);
+  font-weight: 600;
+}
+
+.notif-bell {
+  position: relative;
+}
+
+.notif-bell__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notif-bell__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.notif-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(92vw, 340px);
+  max-height: 420px;
+  overflow-y: auto;
+  background: var(--surface, #fff);
+  color: var(--ink, #111827);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+  z-index: 40;
+  padding: 12px;
+}
+
+.notif-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.notif-popover__empty {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.notif-item--unread .notif-item__btn {
+  background: rgba(15, 118, 110, 0.07);
+}
+
+.notif-item__btn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: inherit;
+}
+
+.notif-item__title {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.notif-item__body {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.notif-item__time {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+@media print {
+  .hero,
+  .no-print,
+  .version-footer {
+    display: none !important;
+  }
+  .dialog-overlay {
+    position: static;
+    background: none;
+  }
+  .dialog {
+    box-shadow: none;
+    border: none;
+    max-width: none;
+    width: 100%;
+  }
+}

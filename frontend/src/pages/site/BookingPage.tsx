@@ -2,10 +2,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bookVisit, fetchDoctorSlots, fetchDoctors, fetchSpecialties } from "../../api/clinic";
 import { ConflictError, describeError, type ErrorDescription } from "../../api/client";
+import {
+  createSlotHold,
+  fetchDoctorSlotMap,
+  getBookingHolderToken,
+  releaseSlotHold,
+} from "../../api/live";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
 import { DateAvailabilityStrip } from "../../components/DateAvailabilityStrip";
 import { CalendarCheckIcon, ClockIcon, UserIcon } from "../../components/Icons";
 import { SlotList } from "../../components/SlotList";
+import { SlotMap } from "../../components/SlotMap";
 import { downloadVisitIcs } from "../../ics";
 import { goTo, useHash } from "../../hashRoute";
 import { doctorLabel } from "../../labels";
@@ -48,6 +55,8 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
     () => queryDoctor || draft?.doctorId || "",
   );
   const [chosenDoctor, setDoctor] = useState<Doctor | null>(null);
+  const [holderToken] = useState(() => getBookingHolderToken());
+  const [activeHold, setActiveHold] = useState<{ id: string; expiresAt: string } | null>(null);
   const [date, setDate] = useState(() => draft?.date || todayInBookingZone());
   const [slot, setSlot] = useState<string | null>(() => draft?.slot ?? null);
   const [reason, setReason] = useState(() => draft?.reason ?? "");
@@ -85,10 +94,34 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
       : null);
   const effectiveSpecialtyId = specialtyId || doctor?.specialty.id || "";
 
+  const slotMapQuery = useQuery({
+    queryKey: ["doctor-slot-map", doctor?.id, date, holderToken],
+    queryFn: () => fetchDoctorSlotMap(doctor?.id ?? "", date, holderToken),
+    enabled: doctor !== null,
+    refetchInterval: 15_000,
+  });
+
   const slotsQuery = useQuery({
     queryKey: ["doctor-slots", doctor?.id, date],
     queryFn: () => fetchDoctorSlots(doctor?.id ?? "", date),
-    enabled: doctor !== null,
+    enabled: doctor !== null && slotMapQuery.data === undefined,
+  });
+
+  const holdMutation = useMutation({
+    mutationFn: ({ doctorId, startsAt }: { doctorId: string; startsAt: string }) =>
+      createSlotHold(doctorId, startsAt, holderToken),
+    onSuccess: (hold) => {
+      setActiveHold({ id: hold.id, expiresAt: hold.expires_at });
+      void queryClient.invalidateQueries({ queryKey: ["doctor-slot-map"] });
+    },
+    onError: (mutationError: unknown) => {
+      if (mutationError instanceof ConflictError) {
+        setSlot(null);
+        setActiveHold(null);
+        setError(describeError(mutationError));
+        void queryClient.invalidateQueries({ queryKey: ["doctor-slot-map"] });
+      }
+    },
   });
 
   function clearFeedback(): void {
@@ -96,6 +129,13 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
     setError(null);
     setCreatedVisit(null);
     setCopiedCode(false);
+  }
+
+  function releaseCurrentHold(): void {
+    if (activeHold) {
+      void releaseSlotHold(activeHold.id, holderToken).catch(() => undefined);
+      setActiveHold(null);
+    }
   }
 
   const bookMutation = useMutation({
@@ -108,10 +148,13 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
           "Vui lòng đọc mã này cho lễ tân khi đến khám.",
       );
       setSlot(null);
+      setActiveHold(null);
       setReason("");
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ["doctor-slots"] }),
+        queryClient.invalidateQueries({ queryKey: ["doctor-slot-map"] }),
         queryClient.invalidateQueries({ queryKey: ["doctor-available-days"] }),
+        queryClient.invalidateQueries({ queryKey: ["clinic-live-status"] }),
         queryClient.invalidateQueries({ queryKey: ["visits"] }),
       ]);
     },
@@ -121,13 +164,17 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
       setError(describeError(mutationError));
       if (mutationError instanceof ConflictError) {
         setSlot(null);
+        setActiveHold(null);
         void queryClient.invalidateQueries({ queryKey: ["doctor-slots"] });
+        void queryClient.invalidateQueries({ queryKey: ["doctor-slot-map"] });
         void queryClient.invalidateQueries({ queryKey: ["doctor-available-days"] });
       }
     },
   });
 
-  const slotsError = slotsQuery.error ? describeError(slotsQuery.error) : null;
+  const slotsError = (slotMapQuery.error ?? slotsQuery.error)
+    ? describeError(slotMapQuery.error ?? slotsQuery.error)
+    : null;
 
   return (
     <SiteFrame
@@ -162,6 +209,7 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
                   setPendingDoctorId("");
                   setDoctor(null);
                   setSlot(null);
+                  releaseCurrentHold();
                   clearFeedback();
                 }}
               >
@@ -239,20 +287,39 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
                   }}
                 />
               </label>
-              <SlotList
-                slots={slotsQuery.data}
-                isLoading={slotsQuery.isPending}
-                error={slotsError}
-                selectedSlot={slot}
-                disabled={bookMutation.isPending}
-                onSelect={(startsAt) => {
-                  setSlot(startsAt);
-                  clearFeedback();
-                }}
-                onRetry={() => {
-                  void slotsQuery.refetch();
-                }}
-              />
+              {slotMapQuery.data !== undefined ? (
+                <SlotMap
+                  entries={slotMapQuery.data}
+                  isLoading={slotMapQuery.isPending}
+                  error={slotsError}
+                  selectedSlot={slot}
+                  holdExpiresAt={activeHold?.expiresAt ?? null}
+                  disabled={bookMutation.isPending}
+                  onSelect={(startsAt) => {
+                    setSlot(startsAt);
+                    clearFeedback();
+                    holdMutation.mutate({ doctorId: doctor.id, startsAt });
+                  }}
+                  onRetry={() => {
+                    void slotMapQuery.refetch();
+                  }}
+                />
+              ) : (
+                <SlotList
+                  slots={slotsQuery.data}
+                  isLoading={slotsQuery.isPending}
+                  error={slotsError}
+                  selectedSlot={slot}
+                  disabled={bookMutation.isPending}
+                  onSelect={(startsAt) => {
+                    setSlot(startsAt);
+                    clearFeedback();
+                  }}
+                  onRetry={() => {
+                    void slotsQuery.refetch();
+                  }}
+                />
+              )}
             </>
           ) : null}
         </section>
@@ -304,6 +371,7 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
                   doctor_id: doctor.id,
                   starts_at: slot,
                   reason: reason.trim() === "" ? null : reason.trim(),
+                  ...(activeHold ? { holder_token: holderToken } : {}),
                 });
               }}
             >

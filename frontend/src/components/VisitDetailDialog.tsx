@@ -177,7 +177,18 @@ export function VisitDetailDialog({
                 ) : null}
               </div>
             ) : null}
-            <div className="dialog__actions">
+            <div className="dialog__actions no-print">
+              {visit.status === "completed" ? (
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => {
+                    window.print();
+                  }}
+                >
+                  In phiếu khám
+                </button>
+              ) : null}
               <button type="button" className="button button--ghost" onClick={onClose}>
                 Đóng
               </button>

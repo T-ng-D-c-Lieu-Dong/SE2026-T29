@@ -104,6 +104,9 @@ export interface Visit {
   prescription_status: PrescriptionStatus | null;
   /** Until when the patient may still cancel; null once that is no longer possible. */
   cancellable_until: string | null;
+  current_queue_number?: number | null;
+  ahead_in_queue?: number | null;
+  estimated_wait_minutes?: number | null;
 }
 
 export interface VisitList {
@@ -269,6 +272,7 @@ export interface BookVisitInput {
   doctor_id: string;
   starts_at: string;
   reason: string | null;
+  holder_token?: string | null;
 }
 
 /** A new doctor and the account they sign in with; they get the clinic's default hours. */
@@ -573,4 +577,53 @@ export interface WalkInBookingInput {
   starts_at: string;
   reason: string | null;
   auto_check_in: boolean;
+}
+
+export type SlotState = "available" | "booked" | "held" | "time_off" | "past";
+
+export interface SlotMapEntry {
+  starts_at: string;
+  ends_at: string;
+  state: SlotState;
+  held_by_me: boolean;
+  hold_expires_at: string | null;
+}
+
+export interface SlotHold {
+  id: string;
+  doctor_id: string;
+  starts_at: string;
+  ends_at: string;
+  expires_at: string;
+}
+
+export interface DoctorLiveStatus {
+  doctor_id: string;
+  full_name: string;
+  title: string | null;
+  specialty_id: string;
+  specialty_name: string;
+  room: string | null;
+  slot_minutes: number;
+  is_working_today: boolean;
+  current_queue_number: number | null;
+  waiting_count: number;
+  estimated_wait_minutes: number;
+  available_slots_today: number;
+  total_slots_today: number;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  visit_id: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface NotificationList {
+  items: AppNotification[];
+  unread_count: number;
 }
