@@ -201,7 +201,9 @@ def validate_manifest_files(
                     ManifestValidationIssue(
                         file=label,
                         code="missing_alembic_dir",
-                        message="Could not locate Alembic revisions under backend/alembic/versions.",
+                        message=(
+                            "Could not locate Alembic revisions under backend/alembic/versions."
+                        ),
                     )
                 )
             else:

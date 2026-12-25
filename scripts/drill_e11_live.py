@@ -293,7 +293,9 @@ def run_e11_drill(
         resolve_deadline = time.monotonic() + 180
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             while time.monotonic() < resolve_deadline:
-                futs = [pool.submit(_send_slots_request, backend_url, target_date) for _ in range(8)]
+                futs = [
+                    pool.submit(_send_slots_request, backend_url, target_date) for _ in range(8)
+                ]
                 for fut in futs:
                     fut.result()
                 state, snap = _poll_high_error_rate_alert(prom_url)

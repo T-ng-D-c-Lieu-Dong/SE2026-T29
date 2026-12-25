@@ -14,7 +14,6 @@ with dedicated anonymous/project-scoped volumes so production/local data is unto
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import subprocess
@@ -91,7 +90,11 @@ ISOLATED_COMPOSE_TEMPLATE = """services:
     ports:
       - "127.0.0.1:${DRILL_BACKEND_PORT:-18001}:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"
       interval: 3s
       timeout: 3s
       retries: 10
