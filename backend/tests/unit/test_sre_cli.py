@@ -170,3 +170,11 @@ def test_cmd_preflight_ready_and_blocked(tmp_path: Path, capsys):
     assert cmd_preflight(bad_args) == 1
     bad_payload = json.loads(capsys.readouterr().out)
     assert bad_payload["ready"] is False
+
+    sub_args = parser.parse_args(
+        ["preflight", "--state-dir", str(tmp_path), "--target", "eks", "--json"]
+    )
+    assert cmd_preflight(sub_args) == 0
+    eks_payload = json.loads(capsys.readouterr().out)
+    assert eks_payload["ready"] is True
+    assert any(c["name"] == "gitops_workflow" and c["passed"] for c in eks_payload["checks"])

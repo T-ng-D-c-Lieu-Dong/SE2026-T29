@@ -178,7 +178,11 @@ def cmd_preflight(args: argparse.Namespace) -> int:
 
     from scripts.preflight_check import run_preflight
 
-    report = run_preflight(state_dir=args.state_dir, manifest_path=args.manifest)
+    report = run_preflight(
+        state_dir=args.state_dir,
+        manifest_path=args.manifest,
+        target=args.target,
+    )
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
@@ -237,8 +241,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     # preflight
     pf = sub.add_parser("preflight", help="Run pre-release readiness checks")
+    pf.add_argument(
+        "--state-dir",
+        default=argparse.SUPPRESS,
+        help="State directory override (defaults to global --state-dir)",
+    )
     pf.add_argument("--manifest", default=None, help="Optional release manifest JSON path")
-    pf.add_argument("--json", action="store_true")
+    pf.add_argument(
+        "--target",
+        choices=("compose", "eks"),
+        default="compose",
+        help="Deployment target profile (compose or eks)",
+    )
+    pf.add_argument("--json", action="store_true", help="Output report as JSON")
 
     return parser
 
