@@ -60,7 +60,7 @@ ISOLATED_COMPOSE_TEMPLATE = """services:
       - drill_net
 
   migrate:
-    image: ${BACKEND_IMAGE_REF}
+    image: ${BACKEND_IMAGE_REF:-booking-backend:sre-drill}
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     profiles: ["migrate"]
@@ -73,7 +73,7 @@ ISOLATED_COMPOSE_TEMPLATE = """services:
       - drill_net
 
   backend:
-    image: ${BACKEND_IMAGE_REF}
+    image: ${BACKEND_IMAGE_REF:-booking-backend:sre-drill}
     restart: unless-stopped
     depends_on:
       db:
