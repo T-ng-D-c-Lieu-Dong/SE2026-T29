@@ -1,0 +1,78 @@
+{
+  "evidence_id": "w4-k6-capacity-drill",
+  "run_id": "w4-k6-capacity-drill-cd30803c",
+  "command": "python3 -m scripts.run_k6_capacity_drill --project sre-drill-k6",
+  "exit_code": 0,
+  "started_at": "2026-12-25T13:57:46Z",
+  "finished_at": "2026-12-25T13:59:47Z",
+  "source_commit": "018e19b8da8eba6c4fc4cf6f92f1d752346833ac",
+  "environment": {
+    "os": "Linux 7.3.0-15-generic (x86_64)",
+    "cpu_count": 16,
+    "ram_gb": 14.52,
+    "python_version": "3.14.8",
+    "docker_version": "Docker version 29.10.2, build 57d3ebd"
+  },
+  "status": "PASS",
+  "raw_log_path": "docs/evidence/raw/w4-k6-capacity-drill.log",
+  "raw_log_sha256": "8f0ccddc793611f365ce5d37f907997f4e6fbecfcc0dc7dfeae23f937bd2eb24",
+  "metrics": {
+    "iterations": 3,
+    "achieved_rps": {
+      "median": 47.848,
+      "min": 47.847,
+      "max": 47.848
+    },
+    "p95_ms": {
+      "median": 5.396,
+      "min": 5.386,
+      "max": 5.461
+    },
+    "error_rate": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "dropped_iterations_max": 0
+  },
+  "details": {
+    "project": "sre-drill-k6",
+    "k6_image": "grafana/k6:0.55.0",
+    "runs": [
+      {
+        "achieved_rps": 47.846704227805546,
+        "total_requests": 1675,
+        "p95_ms": 5.3860562,
+        "p99_ms": 0,
+        "error_rate": 0,
+        "dropped_iterations": 0,
+        "thresholds_passed": true,
+        "iteration": 1,
+        "k6_exit_code": 0
+      },
+      {
+        "achieved_rps": 47.848207483282046,
+        "total_requests": 1675,
+        "p95_ms": 5.3955756,
+        "p99_ms": 0,
+        "error_rate": 0,
+        "dropped_iterations": 0,
+        "thresholds_passed": true,
+        "iteration": 2,
+        "k6_exit_code": 0
+      },
+      {
+        "achieved_rps": 47.8481765217241,
+        "total_requests": 1675,
+        "p95_ms": 5.461339,
+        "p99_ms": 0,
+        "error_rate": 0,
+        "dropped_iterations": 0,
+        "thresholds_passed": true,
+        "iteration": 3,
+        "k6_exit_code": 0
+      }
+    ],
+    "experimental_caveat": "Load generator (grafana/k6) runs co-located on the same host as the single-host Docker Compose SUT. Measurements reflect local lab capacity and must NOT be extrapolated as multi-AZ production throughput."
+  }
+}
