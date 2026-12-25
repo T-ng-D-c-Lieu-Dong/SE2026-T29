@@ -1,0 +1,74 @@
+{
+  "evidence_id": "w3-resilience-e2e-drill",
+  "run_id": "w3-resilience-e2e-drill-89d4779b",
+  "command": "python3 -m scripts.drill_resilience_e2e --project sre-drill-resilience",
+  "exit_code": 0,
+  "started_at": "2026-12-25T13:54:10Z",
+  "finished_at": "2026-12-25T13:55:01Z",
+  "source_commit": "8d8cbaaeee3154019065df7907c266110603fcbf",
+  "environment": {
+    "os": "Linux 7.3.0-15-generic (x86_64)",
+    "cpu_count": 16,
+    "ram_gb": 14.52,
+    "python_version": "3.14.8",
+    "docker_version": "Docker version 29.10.2, build 57d3ebd"
+  },
+  "status": "PASS",
+  "raw_log_path": "docs/evidence/raw/w3-resilience-e2e-drill.log",
+  "raw_log_sha256": "59f63c32d0cd61d024fa66cc8c0aa716733c044d45a89d483dd77ee513804c93",
+  "metrics": {
+    "scenarios_total": 7,
+    "scenarios_passed": 7,
+    "auto_rollback_duration_seconds": 20.32,
+    "sigterm_shutdown_seconds": 1.57
+  },
+  "details": {
+    "project": "sre-drill-resilience",
+    "scenarios": {
+      "1_auto_rollback_and_lock_release": {
+        "passed": true,
+        "active_release_after": "v-drill-good",
+        "lock_held_after": false,
+        "duration_seconds": 20.32,
+        "audit_events_observed": [
+          "lock_acquired",
+          "deploy_started",
+          "lock_released",
+          "lock_acquired",
+          "deploy_started",
+          "smoke_failed",
+          "auto_rollback_triggered",
+          "rollback_succeeded",
+          "lock_released"
+        ]
+      },
+      "2_concurrent_lock_contention": {
+        "passed": true
+      },
+      "3_stale_lock_recovery": {
+        "passed": true,
+        "stale_detected": true
+      },
+      "4_db_outage_and_recovery": {
+        "passed": true,
+        "ready_status_while_db_down": 503,
+        "ready_status_after_db_up": 200,
+        "smoke_steps_passed": 4
+      },
+      "5_graceful_sigterm": {
+        "passed": true,
+        "shutdown_seconds": 1.57,
+        "threshold_seconds": 10.0
+      },
+      "6_rollback_failure_handling": {
+        "passed": true,
+        "error_raised": true,
+        "lock_held_after": false,
+        "rollback_failed_audited": true
+      },
+      "7_incompatible_migration_gate": {
+        "passed": true
+      }
+    }
+  }
+}

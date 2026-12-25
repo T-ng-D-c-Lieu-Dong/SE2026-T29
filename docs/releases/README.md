@@ -19,20 +19,21 @@ remote. Digest image chưa được đối chiếu với GHCR.
 | --- | --- | --- | --- |
 | [`v0.1.0.json`](v0.1.0.json) | Có (`e0426ba`) | Không có `v0.1.0` | Manifest tham chiếu |
 | [`v0.2.1.json`](v0.2.1.json) | Có (`8e9af63`) | `v0.2.1` trỏ đúng commit này | Đích rollback trong diễn tập |
-| [`v0.2.0-drill.json`](v0.2.0-drill.json) | **Không** (`d2dffaf000…000`) | Không có `v0.2.0-drill` | Dùng trong diễn tập 23/11 |
-| [`v1.0.0.json`](v1.0.0.json) | **Không** (`61c190a…`) | Không có `v1.0.0` | [Release notes v1.0.0](release-notes-v1.0.0.md) dựa vào manifest này |
+| [`examples/v0.2.0-drill.json`](examples/v0.2.0-drill.json) | **Không** (`d2dffaf000…000`) | Không có `v0.2.0-drill` | Đã chuyển sang `examples/` (mẫu lịch sử diễn tập 23/11) |
+| `v1.0.0.json` *(đã gỡ bản giả lập)* | — | Chờ cắt tag `v1.0.0` thật | Sẽ do `.github/workflows/release.yml` sinh ra với digest GHCR thật khi push tag `v1.0.0` |
 
-Tag `v0.3.0` có trên remote nhưng chưa có manifest trong thư mục này. Ghi chú để ở đây thay vì
-trong file JSON, vì manifest phải đúng schema của `scripts/release_manifest.py` (unit test đọc
-`v0.1.0.json` và `v0.2.1.json`). Khi có release thật, thay manifest bằng artifact
-`release-manifest-<tag>` do workflow `release.yml` sinh ra.
+Mọi tệp manifest chính thức trong `docs/releases/*.json` đều bị kiểm tra bắt buộc (fail-closed)
+bởi `python3 -m scripts.validate_manifests --manifests-dir docs/releases` trong CI.
 
-## Đồng bộ phát hành sau `v0.3.0` (Clinic, Auth & Rate Limit)
+## Đồng bộ phát hành sau `v0.3.0` (Clinic, Doctor Portal/EMR, Auth & Rate Limit)
 
-- **Migration mới nhất:** `20261216_0010` (`20261216_0010_add_prescriptions.py`, kế tiếp sau
-  `20261210_0004_add_clinic_and_accounts.py`).
+- **Migration mới nhất:** `20261224_0013` (`20261224_0013_add_patient_booking_experience.py`,
+  tiếp nối `20261216_0010_add_prescriptions.py`, `20261218_0011_add_emr_queue_walkin.py` và
+  `20261224_0012_add_slot_holds_and_notifications.py`).
 - **Smoke test sau deploy:** `scripts/smoke_test.py` mặc định kiểm tra thêm `/api/specialties`,
-  `/api/doctors`, `/api/doctors/{id}/slots` và hỗ trợ `--patient-email` / `--patient-password`
-  để kiểm tra `/api/auth/login` → `/api/visits`.
+  `/api/doctors`, `/api/doctors/directory`, `/api/clinic/live-status`, `/api/doctors/{id}/slots`
+  và hỗ trợ `--patient-email` / `--patient-password` để kiểm tra `/api/auth/login` → `/api/visits`.
 - **Đối soát toàn vẹn dữ liệu:** `scripts/booking_integrity.py` hỗ trợ `--patient-email` và
   `--patient-password` để snapshot/verify cả lịch khám của bệnh nhân qua `/api/visits`.
+- **Pre-release Preflight:** `python3 -m scripts.sre_cli --state-dir deploy preflight --target compose|eks`
+  kiểm tra khóa triển khai, manifest và điều kiện sẵn sàng trước khi phát hành.

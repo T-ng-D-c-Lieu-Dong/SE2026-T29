@@ -11,7 +11,7 @@ Tất cả các phiên bản triển khai trên hệ thống đều được đ�
 | Phiên bản | Tệp Manifest | Commit SHA | Migration Revision | Mục đích & Trạng thái |
 | :--- | :--- | :--- | :--- | :--- |
 | **v0.1.0** | [`docs/releases/v0.1.0.json`](../releases/v0.1.0.json) | `e0426ba6...` | `20261007_0001` | Bản phát hành khởi tạo API và hạ tầng cơ sở (M1/M4) |
-| **v0.2.0-drill** | [`docs/releases/v0.2.0-drill.json`](../releases/v0.2.0-drill.json) | `d2dffaf0...` | `20261007_0001` | Phiên bản tiêm lỗi chủ đích (`fault.mode: error`, 20% lỗi) phục vụ diễn tập |
+| **v0.2.0-drill** | [`docs/releases/examples/v0.2.0-drill.json`](../releases/examples/v0.2.0-drill.json) | `d2dffaf0...` *(mẫu lịch sử)* | `20261007_0001` | Phiên bản mẫu tiêm lỗi chủ đích (`fault.mode: error`, 20% lỗi) phục vụ diễn tập |
 | **v0.2.1** | [`docs/releases/v0.2.1.json`](../releases/v0.2.1.json) | `8e9af639...` | `20261007_0001` | Phiên bản ổn định triển khai trên Demo Host, đích khôi phục của Rollback |
 
 ---

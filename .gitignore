@@ -10,8 +10,9 @@ htmlcov/
 backend/.postgres-test-data/
 backend/postgres-test.log
 
-# CI reports
+# CI reports & local verification scratch artifacts
 reports/
+.artifacts/
 
 # Temporary files
 ~$*
@@ -22,6 +23,7 @@ reports/
 *.tex
 *.aux
 *.log
+!docs/evidence/raw/*.log
 *.out
 .vscode/
 

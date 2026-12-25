@@ -1,9 +1,9 @@
 # Release Notes — Version v1.0.0 (Production Readiness Lab)
 
 - **Phiên bản:** `v1.0.0`
-- **Ngày phát hành:** 27/11/2026
+- **Ngày phát hành:** 27/11/2026 (cập nhật đồng bộ chốt môn ngày 25/12/2026)
 - **Nhóm thực hiện:** SE2026-T29
-- **Manifest:** [`docs/releases/v1.0.0.json`](v1.0.0.json)
+- **Manifest:** Sinh tự động bởi `.github/workflows/release.yml` khi cắt tag `v1.0.0` trên `main` (artifact `release-manifest-v1.0.0`)
 
 ---
 
@@ -30,12 +30,18 @@ Hệ thống cung cấp giải pháp đặt lịch hẹn trực tuyến hoàn ch
 ### 2.3. Giám sát & Báo động đa tầng (M5 — TASK-006)
 * **Telemetry toàn diện:** Tự động thu thập Metrics (Prometheus), Distributed Traces (Tempo, OpenTelemetry) và Logs (Loki) có tương quan Trace ID.
 * **Grafana Dashboards:** Trực quan hóa tỷ lệ lỗi HTTP 5xx, p95/p99 latency, RPS và tài nguyên hệ thống.
-* **Alertmanager & Webhooks:** Rule cảnh báo `BookingHighHttpErrorRate` và Blackbox Exporter `ApiProbeDown` tích hợp gửi tin nhắn khẩn cấp vào kênh Discord.
+* **Alertmanager & Webhooks:** Rule cảnh báo `HighErrorRate` (`for: 2m`) và Blackbox Exporter `ApiProbeDown` (`for: 1m`) tích hợp gửi tin nhắn khẩn cấp vào kênh Discord.
 
 ### 2.4. Khả năng phục hồi & Diễn tập sự cố (M6 — TASK-007)
 * **Thử tải tham chiếu (E15):** Đạt p95 = 35,8 ms < 500 ms trong 10 phút tải liên tục 10 RPS với 0% lỗi 5xx.
 * **Diễn tập sự cố chính thức (Official Drill):** Tiêm lỗi 20% HTTP 500 trên Demo Host, hệ thống phát hiện sau 78s, thực thi Rollback hoàn tất sau 39,2s (đạt chuẩn SLO < 300s), bảo toàn 100% dữ liệu lịch hẹn cũ.
 * **Tự động hóa phản ứng:** Hỗ trợ kích hoạt rollback tự động thông qua webhook `repository_dispatch` (`trigger_rollback_dispatch.py`).
+
+### 2.5. Mở rộng Phòng khám, DevSecOps & Đồng bộ SRE (12/2026)
+* **Nghiệp vụ phòng khám & EMR (`20261224_0013`):** Bổ sung danh mục chuyên khoa/bác sĩ, cổng bác sĩ, hồ sơ bệnh án EMR, giữ chỗ tạm thời, quản lý phòng khám/kho thuốc/đơn thuốc, hồ sơ người thân, tra cứu công khai và danh sách chờ.
+* **DevSecOps Hardening:** Container Nginx chạy unprivileged trên port 8080, backend Alpine multi-stage tối giản, pin toàn bộ GitHub Actions theo commit SHA, tích hợp Semgrep/Gitleaks và rate limiting tại Nginx.
+* **Bộ công cụ SRE đồng bộ:** Mở rộng `smoke_test.py` (bao gồm `/api/doctors/directory`, `/api/clinic/live-status`, `/api/visits`), `booking_integrity.py`, `preflight_check.py` (Compose & EKS GitOps), `sre_cli.py` và kịch bản tải `loadtest/clinic.js`.
+* **Lưu ý phạm vi:** Hệ thống đạt toàn bộ tiêu chí của phạm vi **Production Readiness Lab** trên mô hình single-VM (cùng nhánh triển khai dev trên AWS EKS GitOps); các ghi chú đối chiếu E11 và khả năng truy vết manifest lịch sử được lưu minh bạch tại `docs/tasks/TASK-006-observability.md` và `docs/releases/README.md`.
 
 ---
 

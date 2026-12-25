@@ -1,56 +1,97 @@
-# Runbook — Booking API observability alerts
+# Runbook — Booking API Observability & Multi-Burn-Rate Alerts
 
-Use this runbook with the Prometheus rules in
-`deploy/observability/prometheus/rules/booking-alerts.yml`. Record the alert start, first
-notification, mitigation and resolved timestamps in the incident report.
+Runbook 1:1 cho toàn bộ 6 cảnh báo trong [`deploy/observability/prometheus/rules/booking-alerts.yml`](../../deploy/observability/prometheus/rules/booking-alerts.yml). Mọi lệnh chẩn đoán dưới đây đã được kiểm chứng cú pháp thực tế.
+
+---
 
 ## HighErrorRate
 
-This alert fires when more than 5% of at least 100 requests in a one-minute window return an
-HTTP 5xx response and the condition remains true for two minutes.
+1. **Triệu chứng & SLO impact:** Tỷ lệ HTTP 5xx vượt 5% trên tối thiểu 100 request trong cửa sổ 1 phút, kéo dài liên tục `for: 2m` (nguy cơ cạn kiệt Error Budget 30 ngày nếu không xử lý).
+2. **Lệnh chẩn đoán:**
+   ```bash
+   python3 -m scripts.sre_cli --state-dir deploy status
+   python3 -m scripts.sre_cli --state-dir deploy history --limit 5
+   ```
+3. **Giảm nhẹ / Rollback:** Nếu vừa triển khai bản mới hoặc bật fault injection, thực thi rollback về manifest lành gần nhất:
+   ```bash
+   python3 -m scripts.sre_cli --state-dir deploy rollback --dry-run
+   python3 -m scripts.rollback --state-dir deploy --verify-slo
+   ```
+4. **Xác minh phục hồi:** Chạy smoke test và kiểm tra `HighErrorRate` chuyển về `resolved` trên Prometheus:
+   ```bash
+   python3 -m scripts.sre_cli --base-url http://localhost:8000 health
+   ```
+5. **Leo thang (Escalation):** Nếu lỗi vẫn tiếp diễn sau rollback (> 5 phút), leo thang ngay cho Backend Owner (Phạm Minh Cương) và Incident Commander (Nguyễn Việt Anh) kèm Trace ID mẫu từ Tempo/Loki.
 
-1. Open the Booking API overview dashboard with the alert time range.
-2. Identify the affected route and the running `service_version`.
-3. Open a representative error trace, then follow its trace ID to the correlated log.
-4. Check the latest deployment and the fault-injection settings.
-5. If the current release caused the errors, start the documented rollback workflow.
-6. Confirm readiness, a successful booking smoke test and the alert's resolved state.
+---
+
+## ErrorBudgetBurnRateCritical1h
+
+1. **Triệu chứng & SLO impact:** Tốc độ đốt Error Budget đạt **14.4x** (`> 14.4%` lỗi 5xx đồng thời trên cửa sổ `1h` và `5m`, tối thiểu 20 requests, `for: 2m`). Tiếp diễn sẽ đốt hết 2% ngân sách 30 ngày chỉ trong 1 giờ.
+2. **Lệnh chẩn đoán:**
+   ```bash
+   python3 -m scripts.sre_cli --state-dir deploy status
+   python3 -m scripts.sre_cli budget --total 1000 --errors 150 --window-hours 1
+   ```
+3. **Giảm nhẹ / Rollback:** Đóng băng mọi phát hành mới (Error Budget Gate tự chặn) và rollback khẩn cấp về manifest trước đó:
+   ```bash
+   python3 -m scripts.rollback --state-dir deploy --verify-slo
+   ```
+4. **Xác minh phục hồi:** Chạy `python3 -m scripts.sre_cli --base-url http://localhost:8000 health` và xác nhận 5xx ratio cửa sổ `5m` giảm dưới `1%`.
+5. **Leo thang (Escalation):** Kích hoạt SEV-1, triệu tập Incident Commander (SRE) + Backend Lead + DevOps Lead.
+
+---
+
+## ErrorBudgetBurnRateCritical6h
+
+1. **Triệu chứng & SLO impact:** Tốc độ đốt Error Budget duy trì **6x** (`> 6.0%` lỗi 5xx đồng thời trên cửa sổ `6h` và `30m`, tối thiểu 50 requests, `for: 5m`). Tiêu thụ 5% ngân sách 30 ngày trong 6 giờ.
+2. **Lệnh chẩn đoán:**
+   ```bash
+   python3 -m scripts.sre_cli --state-dir deploy history --limit 10
+   python3 -m scripts.sre_cli budget --total 1000 --errors 65 --window-hours 6
+   ```
+3. **Giảm nhẹ / Rollback:** Kiểm tra các thay đổi gần đây trong 6 giờ qua; rollback nếu lỗi xuất hiện sau đợt phát hành mới hoặc tắt tính năng/fault gây lỗi.
+4. **Xác minh phục hồi:** Xác nhận `booking:http_5xx_ratio:rate30m < 0.01` và smoke test pass (`python3 -m scripts.sre_cli --base-url http://localhost:8000 health`).
+5. **Leo thang (Escalation):** Nếu lỗi bắt nguồn từ DB hoặc hạ tầng, leo thang sang DevOps (Nguyễn Mai Hoàng Anh) và Backend Lead để phân tích nguyên nhân gốc.
+
+---
+
+## ErrorBudgetBurnRateWarning3d
+
+1. **Triệu chứng & SLO impact:** Tốc độ đốt Error Budget ở mức **1x** (`> 1.0%` lỗi 5xx trên cửa sổ `3d` và `6h`, tối thiểu 100 requests, `for: 1h`). Mức độ Ticket (Warning), báo hiệu rò rỉ độ tin cậy kéo dài có thể làm cạn ngân sách cuối chu kỳ 30 ngày.
+2. **Lệnh chẩn đoán:**
+   ```bash
+   python3 -m scripts.sre_cli stats
+   python3 -m scripts.sre_cli dora
+   ```
+3. **Giảm nhẹ / Rollback:** Không bắt buộc rollback khẩn cấp trong đêm; tạo ticket khắc phục ưu tiên cao trong sprint và rà soát log lỗi lặp lại trên Loki.
+4. **Xác minh phục hồi:** Theo dõi `booking:http_5xx_ratio:rate6h` hạ xuống `< 0.01` sau khi triển khai bản vá.
+5. **Leo thang (Escalation):** Nếu xu hướng tăng lên ngưỡng `6x` hoặc `14.4x`, nâng mức xử lý theo runbook Critical tương ứng.
+
+---
 
 ## ApiProbeDown
 
-This alert fires after the independent blackbox probe has returned `probe_success = 0` for one
-minute. It still works when the API process cannot emit HTTP metrics.
+1. **Triệu chứng & SLO impact:** Blackbox Exporter bên ngoài ghi nhận `probe_success{job="booking-api-readiness"} == 0` liên tục `for: 1m`. Cảnh báo này vẫn hoạt động ngay cả khi API chết hoàn toàn không gửi HTTP metric.
+2. **Lệnh chẩn đoán:**
+   ```bash
+   python3 -m scripts.sre_cli --state-dir deploy doctor
+   python3 -m scripts.sre_cli --base-url http://localhost:8000 health
+   ```
+3. **Giảm nhẹ / Rollback:** Kiểm tra container `db`, `backend`, `web`; khởi động lại dịch vụ phụ thuộc bị dừng hoặc rollback về bản ổn định trước đó nếu container crash-loop.
+4. **Xác minh phục hồi:** Xác nhận `/health/ready` trả `200 OK`, `probe_success == 1` và `ApiProbeDown` chuyển về `resolved`.
+5. **Leo thang (Escalation):** Nếu PostgreSQL hỏng dữ liệu không lên được, chuyển sang quy trình khôi phục thảm họa tại [`docs/runbooks/disaster-recovery.md`](disaster-recovery.md) và gọi Incident Commander.
 
-1. Check the backend container state and its readiness endpoint from the demo host.
-2. Check PostgreSQL health because readiness depends on the database.
-3. Inspect backend and proxy logs for the first failure in the alert window.
-4. Restart a failed runtime dependency or roll back the current release as appropriate.
-5. Confirm `probe_success = 1` and the alert's resolved state.
-
-The probe runs on the same single VM as the service. It detects API, proxy and database
-readiness failures, but cannot report a complete VM or network outage to an external receiver.
+---
 
 ## HighLatencyP95
 
-This warning fires when any route remains above 500 ms p95 latency for five minutes with at
-least 100 requests in the same window.
-
-1. Compare latency by route and inspect host/container CPU, memory and disk panels.
-2. Open a slow trace to separate database time from application time.
-3. Check whether latency fault injection is active and note its expiry time.
-4. Remove the fault or roll back the release, then confirm p95 returns below 500 ms.
-
-## Alert Webhook & Chaos Safety Verification
-
-Before running automated alert-driven drills or network latency injection:
-
-1. Validate Alertmanager webhook payloads with `scripts.validate_alert_webhook`:
+1. **Triệu chứng & SLO impact:** Độ trễ `p95` của ít nhất một route vượt `500 ms` liên tục trong `5m` với tối thiểu 100 requests (`severity: warning`). Ảnh hưởng trải nghiệm đặt lịch của người dùng.
+2. **Lệnh chẩn đoán:**
    ```bash
-   python3 -m scripts.validate_alert_webhook --payload-file /tmp/alert-payload.json --json
+   python3 -m scripts.sre_cli --state-dir deploy status
+   python3 -m scripts.sre_cli --state-dir deploy doctor
    ```
-   Only `firing` payloads containing critical alerts (`HighErrorRate`, `ApiProbeDown`) trigger automated rollback.
-2. When using `scripts.chaos_latency`, stay within enforced safety bounds (`delay_ms <= 10000`, `jitter_ms <= 5000`, `duration_seconds <= 300`) and always run `--dry-run` before live injection:
-   ```bash
-   python3 -m scripts.chaos_latency inject --interface eth0 --delay-ms 200 --duration 30 --dry-run
-   ```
-
+3. **Giảm nhẹ / Rollback:** Kiểm tra CPU/RAM/Disk trên Grafana và xem có đang bật `BOOKING_FAULT_MODE=latency` không; tắt fault hoặc rollback nếu bản mới gây truy vấn chậm.
+4. **Xác minh phục hồi:** Xác nhận `booking:http_request_duration_seconds:p95_5m < 0.5` và chạy lại kiểm tra tải nhanh khi cần.
+5. **Leo thang (Escalation):** Leo thang cho Backend Lead để kiểm tra slow query PostgreSQL và trace span trên Tempo.

@@ -310,6 +310,26 @@ class SmokeTestRunner:
                     details={"status": status, "body": doctors},
                 )
 
+            status, directory = self._http_request("GET", "/api/doctors/directory")
+            if status != 200 or not isinstance(directory, list):
+                return SmokeTestResult(
+                    success=False,
+                    step="clinic_doctors_directory",
+                    duration_seconds=time.monotonic() - start,
+                    message=f"GET /api/doctors/directory failed with status {status}",
+                    details={"status": status, "body": directory},
+                )
+
+            status, live_status = self._http_request("GET", "/api/clinic/live-status")
+            if status != 200 or not isinstance(live_status, list):
+                return SmokeTestResult(
+                    success=False,
+                    step="clinic_live_status",
+                    duration_seconds=time.monotonic() - start,
+                    message=f"GET /api/clinic/live-status failed with status {status}",
+                    details={"status": status, "body": live_status},
+                )
+
             checked_doctor_id: str | None = None
             slots_count = 0
             active_doctors = [
@@ -343,11 +363,14 @@ class SmokeTestRunner:
                 duration_seconds=time.monotonic() - start,
                 message=(
                     f"Clinic catalog verified: {len(specialties)} specialties, "
-                    f"{len(doctors)} doctors."
+                    f"{len(doctors)} doctors, {len(directory)} directory entries, "
+                    f"{len(live_status)} live status rooms."
                 ),
                 details={
                     "specialties_count": len(specialties),
                     "doctors_count": len(doctors),
+                    "directory_count": len(directory),
+                    "live_status_count": len(live_status),
                     "checked_doctor_id": checked_doctor_id,
                     "doctor_slots_count": slots_count,
                 },

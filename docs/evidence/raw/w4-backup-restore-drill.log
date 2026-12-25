@@ -1,0 +1,7 @@
+[2026-12-25T13:56:10Z] Starting isolated DR stack (project=sre-drill-dr)
+[2026-12-25T13:56:24Z] Seeded 3 pre-backup canaries; checksum=b420718723e6fd27...
+[2026-12-25T13:56:25Z] Backup completed in 0.41s (size=51590 bytes, sha256=8d19dfd35f95e97d)
+[2026-12-25T13:56:25Z] Inserted post_backup_canary (id=97ddec5d-6852-4af6-8223-a4a4923a7e19) after backup for RPO proof
+[2026-12-25T13:56:25Z] Simulating total DB loss: dropping and recreating empty database...
+[2026-12-25T13:56:33Z] Restore verified: RTO=7.57s, checksum_match=True, post_backup_canary_lost=True, smoke_ok=True
+[2026-12-25T13:56:33Z] Cleaning up isolated DR stack, volumes, and temp dump (project=sre-drill-dr)

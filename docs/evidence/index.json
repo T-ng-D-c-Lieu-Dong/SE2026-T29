@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "evidence_count": 4,
+  "evidences": [
+    {
+      "evidence_id": "e11-live-alert-drill",
+      "path": "docs/evidence/e11-live-alert-drill.json",
+      "run_id": "e11-live-alert-drill-6eba1feb",
+      "status": "PASS",
+      "exit_code": 0,
+      "source_commit": "f600785ec6aa4ac2ed57579ffd42357bd7fa9c96",
+      "raw_log_path": "docs/evidence/raw/e11-live-alert-drill.log",
+      "raw_log_sha256": "519c964ded208d0ad0091fe7e56b2bc072e55279533ee29e8e612255ce15db0c",
+      "started_at": "2026-12-25T13:41:14Z",
+      "finished_at": "2026-12-25T13:47:59Z"
+    },
+    {
+      "evidence_id": "w3-resilience-e2e-drill",
+      "path": "docs/evidence/w3-resilience-e2e-drill.json",
+      "run_id": "w3-resilience-e2e-drill-89d4779b",
+      "status": "PASS",
+      "exit_code": 0,
+      "source_commit": "8d8cbaaeee3154019065df7907c266110603fcbf",
+      "raw_log_path": "docs/evidence/raw/w3-resilience-e2e-drill.log",
+      "raw_log_sha256": "59f63c32d0cd61d024fa66cc8c0aa716733c044d45a89d483dd77ee513804c93",
+      "started_at": "2026-12-25T13:54:10Z",
+      "finished_at": "2026-12-25T13:55:01Z"
+    },
+    {
+      "evidence_id": "w4-backup-restore-drill",
+      "path": "docs/evidence/w4-backup-restore-drill.json",
+      "run_id": "w4-backup-restore-drill-aa3a0076",
+      "status": "PASS",
+      "exit_code": 0,
+      "source_commit": "c45f2d866ceea41a2840b1f537ad936f9a6f7328",
+      "raw_log_path": "docs/evidence/raw/w4-backup-restore-drill.log",
+      "raw_log_sha256": "f0ea934db5bf3e36c4a24c8c61ca1122bcd8237423515afeed6b0aa4ae2ef4a7",
+      "started_at": "2026-12-25T13:56:10Z",
+      "finished_at": "2026-12-25T13:56:35Z"
+    },
+    {
+      "evidence_id": "w4-k6-capacity-drill",
+      "path": "docs/evidence/w4-k6-capacity-drill.json",
+      "run_id": "w4-k6-capacity-drill-cd30803c",
+      "status": "PASS",
+      "exit_code": 0,
+      "source_commit": "018e19b8da8eba6c4fc4cf6f92f1d752346833ac",
+      "raw_log_path": "docs/evidence/raw/w4-k6-capacity-drill.log",
+      "raw_log_sha256": "8f0ccddc793611f365ce5d37f907997f4e6fbecfcc0dc7dfeae23f937bd2eb24",
+      "started_at": "2026-12-25T13:57:46Z",
+      "finished_at": "2026-12-25T13:59:47Z"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "evidence_id": "w4-backup-restore-drill",
+  "run_id": "w4-backup-restore-drill-aa3a0076",
+  "command": "python3 -m scripts.backup_restore_drill --project sre-drill-dr",
+  "exit_code": 0,
+  "started_at": "2026-12-25T13:56:10Z",
+  "finished_at": "2026-12-25T13:56:35Z",
+  "source_commit": "c45f2d866ceea41a2840b1f537ad936f9a6f7328",
+  "environment": {
+    "os": "Linux 7.3.0-15-generic (x86_64)",
+    "cpu_count": 16,
+    "ram_gb": 14.52,
+    "python_version": "3.14.8",
+    "docker_version": "Docker version 29.10.2, build 57d3ebd"
+  },
+  "status": "PASS",
+  "raw_log_path": "docs/evidence/raw/w4-backup-restore-drill.log",
+  "raw_log_sha256": "f0ea934db5bf3e36c4a24c8c61ca1122bcd8237423515afeed6b0aa4ae2ef4a7",
+  "metrics": {
+    "rto_seconds": 7.57,
+    "backup_duration_seconds": 0.41,
+    "backup_size_bytes": 51590,
+    "backup_sha256": "8d19dfd35f95e97d3d4de19c3dac901a331a90449e140965d963d5a08b174a70",
+    "pre_backup_canary_count": 3,
+    "pre_backup_checksum_match": true,
+    "post_backup_canary_lost": true,
+    "rpo_assessment": "non-zero (logical pg_dump snapshot without WAL archiving; writes after last snapshot are lost)"
+  },
+  "details": {
+    "project": "sre-drill-dr",
+    "pre_backup_checksum": "b420718723e6fd27610aacbd696b7d45324195617777f0cd8e8fc1fec4ddb8c0",
+    "post_restore_checksum": "b420718723e6fd27610aacbd696b7d45324195617777f0cd8e8fc1fec4ddb8c0",
+    "restored_row_count": 3,
+    "smoke_steps_passed": 4
+  }
+}

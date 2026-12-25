@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.audit_trail import AuditTrail
 from scripts.deploy import build_compose_up_command
 from scripts.deploy_history import DeploymentHistory
 from scripts.deploy_lock import DeploymentLock, DeploymentLockError
@@ -39,6 +40,8 @@ class Rollbacker:
         acquire_lock: bool = True,
         enforce_guard: bool = True,
         compose_overlays: Sequence[Path | str] = (),
+        pull_images: bool = True,
+        compose_project: str | None = None,
     ) -> None:
         resolved_state_dir = state_dir or os.getenv("BOOKING_STATE_DIR", "deploy")
         self.state_dir = Path(resolved_state_dir).resolve()
@@ -55,12 +58,15 @@ class Rollbacker:
         self.dry_run = dry_run
         self.acquire_lock = acquire_lock
         self.enforce_guard = enforce_guard
+        self.pull_images = pull_images
+        self.compose_project = compose_project
 
         self.current_manifest_file = self.state_dir / "current-manifest.json"
         self.env_file = self.state_dir / ".env.production"
         self.lock_dir = self.state_dir / ".deploy.lock"
         self.history = DeploymentHistory(state_dir=self.state_dir)
         self.history_file = self.history.history_file
+        self.audit = AuditTrail(state_dir=self.state_dir)
 
     def execute_command(self, cmd: list[str]) -> None:
         cmd_str = " ".join(cmd)
@@ -115,6 +121,8 @@ class Rollbacker:
             compose_cmd = build_compose_up_command(
                 self.env_file, self.compose_file, overlays=self.compose_overlays
             )
+            if self.compose_project:
+                compose_cmd = ["docker", "compose", "-p", self.compose_project, *compose_cmd[2:]]
             self.execute_command(compose_cmd)
 
     def run_smoke_tests(self, manifest: ReleaseManifest) -> bool:
@@ -140,22 +148,38 @@ class Rollbacker:
         return True
 
     def _execute_rollback(self, manifest: ReleaseManifest, start_time: float) -> None:
-        # 1. Restore environment config
-        self.prepare_environment_file(manifest)
+        try:
+            # 1. Restore environment config
+            self.prepare_environment_file(manifest)
 
-        # 2. Recreate containers
-        self.recreate_containers(manifest)
+            # 2. Recreate containers
+            self.recreate_containers(manifest)
 
-        # 3. Verify health and business smoke test
-        smoke_ok = self.run_smoke_tests(manifest)
-        if not smoke_ok:
-            raise RuntimeError(f"Rollback verification failed for release {manifest.release}")
+            # 3. Verify health and business smoke test
+            smoke_ok = self.run_smoke_tests(manifest)
+            if not smoke_ok:
+                raise RuntimeError(f"Rollback verification failed for release {manifest.release}")
 
-        # 4. Update current manifest to the restored version
-        if not self.dry_run:
-            self.current_manifest_file.write_text(manifest.to_json() + "\n", encoding="utf-8")
+            # 4. Update current manifest to the restored version
+            if not self.dry_run:
+                self.current_manifest_file.write_text(manifest.to_json() + "\n", encoding="utf-8")
 
-        elapsed = time.monotonic() - start_time
+            elapsed = time.monotonic() - start_time
+            self.audit.record(
+                "rollback_succeeded",
+                release=manifest.release,
+                status="success",
+                details={"duration_seconds": round(elapsed, 2), "dry_run": self.dry_run},
+            )
+        except Exception as exc:
+            self.audit.record(
+                "rollback_failed",
+                release=manifest.release,
+                status="error",
+                details={"error": str(exc)},
+            )
+            raise
+
         print("=" * 60)
         print(f"Rollback SUCCESSFUL for {manifest.release} in {elapsed:.2f}s!")
         print(f"Active manifest restored at: {self.current_manifest_file}")
@@ -209,7 +233,19 @@ class Rollbacker:
                     target_release=manifest.release,
                     timeout_seconds=5.0,
                 ):
-                    self._execute_rollback(manifest, start_time)
+                    self.audit.record(
+                        "lock_acquired",
+                        release=manifest.release,
+                        details={"operation": "rollback"},
+                    )
+                    try:
+                        self._execute_rollback(manifest, start_time)
+                    finally:
+                        self.audit.record(
+                            "lock_released",
+                            release=manifest.release,
+                            details={"operation": "rollback"},
+                        )
             else:
                 self._execute_rollback(manifest, start_time)
 

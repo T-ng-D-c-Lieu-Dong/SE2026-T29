@@ -1,0 +1,11 @@
+[2026-12-25T13:41:14Z] Starting isolated E11 observability stack (project=sre-drill-e11)
+[2026-12-25T13:44:01Z] Waiting for Prometheus targets to become UP...
+[2026-12-25T13:44:01Z] Prometheus targets UP: {"blackbox-exporter": "up", "booking-api-readiness": "up", "cadvisor": "up", "node-exporter": "up", "otel-collector": "up", "prometheus": "up"}
+[2026-12-25T13:44:01Z] Phase 1 (inactive): state=inactive
+[2026-12-25T13:44:01Z] Enabling fault injection (error rate=0.5, until=2026-12-25T13:50:01Z) on backend
+[2026-12-25T13:44:09Z] T0=2026-12-25T13:44:09Z: Starting live 5xx traffic generation (>=120 req/min)
+[2026-12-25T13:44:54Z] Phase 2 (pending) reached at T0+45.3s
+[2026-12-25T13:46:52Z] Phase 3 (firing) reached at T0+163.6s (5xx=381)
+[2026-12-25T13:46:52Z] Disabling fault injection on backend and driving healthy traffic for RESOLVED...
+[2026-12-25T13:47:52Z] Phase 4 (resolved) reached 51.9s after fault disabled
+[2026-12-25T13:47:52Z] Tearing down isolated E11 stack and volumes (project=sre-drill-e11)

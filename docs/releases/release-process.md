@@ -160,7 +160,7 @@ Mọi thay đổi cấu trúc cơ sở dữ liệu phải tuân thủ nghiêm ng
 ## 7. Kiểm chứng Tiền phát hành & Báo cáo Định kỳ SRE
 
 - Chạy preflight cho Docker Compose demo host:
-  `python3 -m scripts.preflight_check --state-dir deploy --manifest docs/releases/v1.0.0.json`
+  `python3 -m scripts.preflight_check --state-dir deploy --manifest docs/releases/v0.2.1.json`
 - Chạy preflight cho luồng ECR + EKS GitOps (kiểm tra workflow `.github/workflows/ecr-gitops.yml` và công cụ `aws`/`kubectl`):
   `python3 -m scripts.preflight_check --state-dir deploy --target eks`
 - Quy trình delivery & rollback trên EKS GitOps:

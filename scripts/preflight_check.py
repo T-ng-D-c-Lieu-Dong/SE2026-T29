@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from scripts.audit_trail import AuditTrail
 from scripts.deploy_lock import DeploymentLock
 from scripts.release_manifest import ReleaseManifest
 
@@ -55,6 +56,10 @@ def run_preflight(
     require_tools: tuple[str, ...] = ("python3",),
     target: str = "compose",
     repo_root: Path | str | None = None,
+    budget_file: Path | str | None = None,
+    enforce_budget_gate: bool = False,
+    emergency_override: bool = False,
+    override_reason: str | None = None,
 ) -> PreflightReport:
     """Execute pre-release readiness checks and return a structured report."""
     checks: list[PreflightCheckItem] = []
@@ -155,6 +160,72 @@ def run_preflight(
                         severity="warn",
                     )
                 )
+
+    # 6. Error Budget & Open SEV1 Release Gate (fail-closed when enforced)
+    if enforce_budget_gate or budget_file is not None:
+        if budget_file is None or not Path(budget_file).is_file():
+            checks.append(
+                PreflightCheckItem(
+                    "error_budget_gate",
+                    False,
+                    f"Fail-closed: Error Budget file missing or unreadable ({budget_file})",
+                )
+            )
+        else:
+            try:
+                bdata = json.loads(Path(budget_file).read_text(encoding="utf-8"))
+                remaining = float(bdata["remaining_budget_percent"])
+                open_sev1 = int(bdata.get("open_sev1", 0))
+            except Exception as exc:  # noqa: BLE001
+                checks.append(
+                    PreflightCheckItem(
+                        "error_budget_gate",
+                        False,
+                        f"Fail-closed: invalid Error Budget JSON ({exc})",
+                    )
+                )
+            else:
+                if remaining > 0.0 and open_sev1 == 0:
+                    checks.append(
+                        PreflightCheckItem(
+                            "error_budget_gate",
+                            True,
+                            f"Error budget healthy ({remaining:.1f}% remaining, 0 open SEV1)",
+                        )
+                    )
+                elif emergency_override and override_reason and override_reason.strip():
+                    AuditTrail(state_dir=resolved_state).record(
+                        "emergency_override",
+                        status="warning",
+                        details={
+                            "reason": override_reason.strip(),
+                            "remaining_budget_percent": remaining,
+                            "open_sev1": open_sev1,
+                        },
+                    )
+                    checks.append(
+                        PreflightCheckItem(
+                            "error_budget_gate",
+                            False,
+                            (
+                                f"EMERGENCY OVERRIDE audited: remaining={remaining:.1f}%, "
+                                f"open_sev1={open_sev1}, reason='{override_reason.strip()}'"
+                            ),
+                            severity="warn",
+                        )
+                    )
+                else:
+                    checks.append(
+                        PreflightCheckItem(
+                            "error_budget_gate",
+                            False,
+                            (
+                                f"Release blocked by Error Budget Gate "
+                                f"(remaining={remaining:.1f}%, open_sev1={open_sev1}). "
+                                "Use --emergency-override --reason '...' to override."
+                            ),
+                        )
+                    )
 
     ready = all(c.passed or c.severity == "warn" for c in checks)
     return PreflightReport(ready=ready, checks=checks)

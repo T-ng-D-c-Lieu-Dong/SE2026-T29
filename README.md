@@ -74,7 +74,7 @@ flowchart TB
 SE2026-T29/
 ├── backend/                       # Mã nguồn backend (FastAPI, SQLAlchemy, Alembic)
 │   ├── app/                       # API routers (appointments, auth, clinic, visits, staff, admin), Models, Services, Telemetry
-│   ├── alembic/                   # Database migrations (0001..0010); review tương thích rollback
+│   ├── alembic/                   # Database migrations (0001..0013); review tương thích rollback
 │   └── tests/                     # Unit tests & Integration tests (PostgreSQL 16)
 ├── frontend/                      # React + Vite + TypeScript UI, Nginx (rate-limit, security headers) & Playwright E2E
 ├── loadtest/                      # Kịch bản k6 (booking.js, clinic.js, slots.js) & Node unit tests
@@ -113,9 +113,9 @@ SE2026-T29/
 | **Nguyễn Việt Anh** | Release & Độ tin cậy (SRE) | Quản lý release manifest, tự động hóa deploy/rollback an toàn, kiểm chứng toàn vẹn dữ liệu, viết kịch bản load test (k6) và chủ trì diễn tập sự cố | `scripts/` (`deploy.py`, `rollback.py`, `smoke_test.py`, `booking_integrity.py`, `preflight_check.py`, `slo_report.py`, `sre_cli.py`), `loadtest/` (`booking.js`, `clinic.js`), `docs/releases/`, `docs/incidents/`, [báo cáo SLO](docs/evidence/slo-demo.md) |
 | **Vũ Thành Công** | Observability | Tích hợp OpenTelemetry SDK (metrics, traces, structured JSON logs), thiết kế dashboard Grafana, alert rules và truy vết tương quan sự cố | `backend/app/telemetry/`, `deploy/observability/grafana/`, `deploy/observability/prometheus/rules/`, [tài liệu observability](docs/devops/observability-local.md) |
 
-Chi tiết danh sách task và bằng chứng đối chiếu xem tại [docs/tasks](docs/tasks/README.md) và [docs/evidence.md](docs/evidence.md).
+Chi tiết danh sách task, bằng chứng đối chiếu và báo cáo đánh giá sẵn sàng vận hành xem tại [docs/tasks](docs/tasks/README.md), [docs/evidence.md](docs/evidence.md) và [Production Readiness Review (PRR)](docs/releases/production-readiness-review.md) (tự kiểm chứng bằng `python3 -m scripts.sre_cli verify-all --strict`).
 
-**Cập nhật hệ thống Phòng khám (từ `v0.3.0` trở đi):** mở rộng từ đặt lịch cơ bản (`X-User-Id`, [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md)) sang quy trình phòng khám đầy đủ với xác thực tài khoản/session (`/api/auth/*`), chuyên khoa/bác sĩ (`/api/specialties`, `/api/doctors`), lượt khám (`/api/visits` kèm cửa sổ huỷ 15 phút), tiếp nhận/khám bệnh (`/api/staff/*`), quản trị phòng/kho thuốc/đơn thuốc (`/api/admin/*`), giới hạn tần suất request tại Nginx và bộ công cụ SRE đồng bộ.
+**Cập nhật hệ thống Phòng khám (từ `v0.3.0` trở đi):** mở rộng từ đặt lịch cơ bản (`X-User-Id`, [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md)) sang quy trình phòng khám đầy đủ với xác thực tài khoản/session (`/api/auth/*`), chuyên khoa/bác sĩ/danh bạ công khai (`/api/specialties`, `/api/doctors`, `/api/doctors/directory`, `/api/clinic/live-status`), lượt khám & giữ chỗ (`/api/visits`, `/api/slot-holds`), cổng bác sĩ & hồ sơ bệnh án EMR (`/api/doctor/*`, `/api/medical-records/*`), hồ sơ người thân/tra cứu công khai/danh sách chờ, quản trị phòng/kho thuốc/đơn thuốc (`/api/admin/*`), DevSecOps hardening (Nginx unprivileged, Semgrep/Gitleaks, pinned Actions SHA) và bộ công cụ SRE đồng bộ.
 
 ---
 

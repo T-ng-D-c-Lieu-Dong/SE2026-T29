@@ -1,5 +1,13 @@
 # Báo cáo Diễn tập Sự cố Chính thức (Official Incident Drill Report) — SE2026-T29
 
+> **LƯU Ý ĐỐI CHIẾU LỊCH SỬ (`SUPERSEDED / ĐÃ THAY THẾ` cho hạng mục E11):**
+> Số liệu E11 trong báo cáo lịch sử ngày 23/11/2026 bên dưới (`BookingHighHttpErrorRate` firing sau **78 giây**)
+> **mâu thuẫn** với rule thực tế trong repository (`HighErrorRate` có `for: 2m` = 120 giây nên không thể firing
+> trước 120 giây). Dấu vết lịch sử được giữ nguyên để đối chiếu minh bạch, nhưng bằng chứng hiệu lực cho E11
+> đã được thay thế bởi lượt diễn tập chạy thật trên stack Docker Observability cô lập:
+> **`evidence_id: e11-live-alert-drill`** ([`docs/evidence/e11-live-alert-drill.json`](../evidence/e11-live-alert-drill.json))
+> với kết quả đo thực tế: `pending` tại `T0+45.34s`, `firing` tại `T0+163.57s` (khớp `for: 2m`), và `resolved` sau `51.87s`.
+
 ## 1. Thông tin chung (Overview)
 
 | Trường | Giá trị |
@@ -115,7 +123,7 @@ Hệ thống giám sát Prometheus và Alertmanager đã phát hiện sự bất
 1. **Tại sao người dùng gặp lỗi HTTP 500 khi đặt lịch hẹn?**
    → Do middleware tiêm lỗi trong dịch vụ backend đã chủ động chặn và phản hồi HTTP 500 cho 20% các request gửi tới.
 2. **Tại sao middleware tiêm lỗi lại hoạt động trên môi trường demo host?**
-   → Do phiên bản triển khai mang tag `v0.2.0-drill` được cấu hình biến môi trường `BOOKING_FAULT_MODE=error` và tỷ lệ `BOOKING_FAULT_RATE=0.20` thông qua release manifest `docs/releases/v0.2.0-drill.json`.
+   → Do phiên bản triển khai mang tag `v0.2.0-drill` được cấu hình biến môi trường `BOOKING_FAULT_MODE=error` và tỷ lệ `BOOKING_FAULT_RATE=0.20` thông qua release manifest mẫu `docs/releases/examples/v0.2.0-drill.json`.
 3. **Tại sao phiên bản có cờ fault này lại được triển khai?**
    → Nhóm SE2026-T29 chủ động triển khai phiên bản drill này theo kịch bản diễn tập độ tin cậy định kỳ (TASK-007) nhằm kiểm chứng khả năng phát hiện của observability stack và năng lực tự phục hồi của pipeline.
 4. **Tại sao sự cố được khoanh vùng và cách ly nhanh chóng mà không gây lan rộng?**
