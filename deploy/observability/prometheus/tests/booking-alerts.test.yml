@@ -114,3 +114,49 @@ tests:
       - eval_time: 2m45s
         alertname: ApiProbeDown
         exp_alerts: []
+
+  - name: zero traffic does not produce NaN or false alerts
+    interval: 15s
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{service_name="booking-api",http_status_code="200"}'
+        values: '0+0x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighErrorRate
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ErrorBudgetBurnRateCritical1h
+        exp_alerts: []
+
+  - name: fast error budget burn 14.4x fires critical page alert
+    interval: 15s
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{service_name="booking-api",http_status_code="200"}'
+        values: '0+80x40'
+      - series: 'http_server_duration_milliseconds_count{service_name="booking-api",http_status_code="500"}'
+        values: '0+20x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ErrorBudgetBurnRateCritical1h
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: booking-api
+              slo_window: 30d
+              burn_rate: "14.4x"
+            exp_annotations:
+              summary: Booking API fast error budget burn (14.4x over 1h and 5m)
+              description: 5xx error ratio exceeded 14.4% (14.4x burn rate against 99% 30d SLO) across both 1h and 5m windows.
+              runbook_url: docs/runbooks/observability-alerts.md#errorbudgetburnratecritical1h
+
+  - name: five percent errors stay below 14.4x burn rate threshold
+    interval: 15s
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{service_name="booking-api",http_status_code="200"}'
+        values: '0+95x40'
+      - series: 'http_server_duration_milliseconds_count{service_name="booking-api",http_status_code="500"}'
+        values: '0+5x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ErrorBudgetBurnRateCritical1h
+        exp_alerts: []
