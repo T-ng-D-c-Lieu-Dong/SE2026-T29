@@ -7,6 +7,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { InboxIcon } from "../../components/Icons";
 import { Pagination } from "../../components/Pagination";
 import { StatusBadge } from "../../components/StatusBadge";
+import { WalkInBookingModal } from "../../components/WalkInBookingModal";
 import { doctorLabel } from "../../labels";
 import { addDays, formatDateTime, todayInBookingZone } from "../../time";
 import type { AdminVisitQuery, Doctor, StaffVisit, VisitStatus } from "../../types";
@@ -26,6 +27,7 @@ type VisitsTab = (typeof TABS)[number]["id"];
 const STATUS_CHOICES: { value: VisitStatus; label: string }[] = [
   { value: "booked", label: "Đã đặt" },
   { value: "checked_in", label: "Đã đến" },
+  { value: "in_progress", label: "Đang khám" },
   { value: "completed", label: "Đã khám" },
   { value: "no_show", label: "Vắng mặt" },
   { value: "cancelled", label: "Đã huỷ" },
@@ -34,36 +36,68 @@ const STATUS_CHOICES: { value: VisitStatus; label: string }[] = [
 /** Every doctor's visits, the cancelled ones with who cancelled them and why, and each doctor's
  * weekly hours and time off. The administrator may cancel a booked visit for the clinic. */
 export function VisitsSection(): ReactNode {
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<VisitsTab>("lich");
+  const [showWalkIn, setShowWalkIn] = useState(false);
+  const [walkInNotice, setWalkInNotice] = useState<string | null>(null);
   const baseId = useId();
   const doctorsQuery = useQuery({ queryKey: ["admin-doctors"], queryFn: fetchAllDoctors });
   const doctors = doctorsQuery.data ?? [];
 
   return (
     <div className="admin-stack">
-      <div className="tabs tabs--section" role="tablist" aria-label="Lịch khám">
-        {TABS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            role="tab"
-            id={`${baseId}-${entry.id}-tab`}
-            aria-controls={`${baseId}-${entry.id}-panel`}
-            aria-selected={tab === entry.id}
-            className="tabs__tab"
-            onClick={() => {
-              setTab(entry.id);
-            }}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="visits-toolbar">
+        <div className="tabs tabs--section" role="tablist" aria-label="Lịch khám">
+          {TABS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              id={`${baseId}-${entry.id}-tab`}
+              aria-controls={`${baseId}-${entry.id}-panel`}
+              aria-selected={tab === entry.id}
+              className="tabs__tab"
+              onClick={() => {
+                setTab(entry.id);
+              }}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="button button--primary button--sm"
+          onClick={() => {
+            setWalkInNotice(null);
+            setShowWalkIn(true);
+          }}
+        >
+          + Đặt lịch tại quầy
+        </button>
       </div>
+      {walkInNotice ? <StatusBanner message={walkInNotice} /> : null}
       <div role="tabpanel" id={`${baseId}-${tab}-panel`} aria-labelledby={`${baseId}-${tab}-tab`}>
         {tab === "lich" ? <VisitsTabPanel doctors={doctors} /> : null}
         {tab === "da-huy" ? <CancelledTabPanel doctors={doctors} /> : null}
         {tab === "gio-lam" ? <ScheduleTab doctors={doctors} /> : null}
       </div>
+      {showWalkIn ? (
+        <WalkInBookingModal
+          onSuccess={(created) => {
+            setShowWalkIn(false);
+            setWalkInNotice(
+              `Đã tạo lịch tại quầy (${created.booking_code ?? "—"})${
+                created.queue_number ? ` · STT #${created.queue_number}` : ""
+              }.`,
+            );
+            void queryClient.invalidateQueries({ queryKey: ["admin-visits"] });
+          }}
+          onClose={() => {
+            setShowWalkIn(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

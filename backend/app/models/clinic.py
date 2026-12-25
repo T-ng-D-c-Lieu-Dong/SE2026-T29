@@ -9,8 +9,10 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     SmallInteger,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -71,6 +73,11 @@ class Doctor(Base):
     __tablename__ = "doctors"
     __table_args__ = (
         CheckConstraint("slot_minutes BETWEEN 5 AND 240", name="ck_doctors_slot_minutes"),
+        CheckConstraint("consultation_fee >= 0", name="ck_doctors_consultation_fee"),
+        CheckConstraint(
+            "experience_years IS NULL OR experience_years BETWEEN 0 AND 80",
+            name="ck_doctors_experience_years",
+        ),
         UniqueConstraint("user_id", name="uq_doctors_user_id"),
     )
 
@@ -91,6 +98,16 @@ class Doctor(Base):
     slot_minutes: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=30, server_default=text("30")
     )
+    consultation_fee: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=250000, server_default=text("250000")
+    )
+    experience_years: Mapped[int | None] = mapped_column(SmallInteger)
+    bio: Mapped[str | None] = mapped_column(Text)
+    languages: Mapped[str | None] = mapped_column(String(120))
+    accepts_insurance: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    avatar_url: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )

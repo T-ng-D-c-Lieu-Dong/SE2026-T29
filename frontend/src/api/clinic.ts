@@ -1,4 +1,5 @@
 import type {
+  AdminDashboard,
   AdminPatient,
   AdminPatientDetail,
   AdminPatientList,
@@ -16,7 +17,9 @@ import type {
   RoomUpdate,
   Slot,
   Specialty,
+  StaffCreateInput,
   StaffMember,
+  StaffPatientSearchResult,
   StaffVisit,
   TimeOff,
   TimeOffCreated,
@@ -27,6 +30,7 @@ import type {
   VisitList,
   VisitStatus,
   VisitUpdateInput,
+  WalkInBookingInput,
   WorkingHoursBlock,
 } from "../types";
 import { apiFetch } from "./client";
@@ -109,6 +113,10 @@ export function fetchStaffVisits(date: string, doctorId?: string): Promise<Staff
   );
 }
 
+export function fetchStaffVisit(id: string): Promise<StaffVisit> {
+  return apiFetch<StaffVisit>(`/api/staff/appointments/${encodeURIComponent(id)}`);
+}
+
 /** Days from today (clinic time) that have visits, with how many each has; a doctor gets
  * only their own. */
 export function fetchVisitDays(doctorId?: string): Promise<VisitDay[]> {
@@ -116,10 +124,20 @@ export function fetchVisitDays(doctorId?: string): Promise<VisitDay[]> {
   return apiFetch<VisitDay[]>(`/api/staff/appointments/days${doctor}`);
 }
 
-export type VisitStep = "check-in" | "no-show" | "complete";
+export type VisitStep = "check-in" | "start" | "no-show" | "complete";
 
 export function advanceVisit(id: string, step: VisitStep): Promise<StaffVisit> {
   return post<StaffVisit>(`/api/staff/appointments/${encodeURIComponent(id)}/${step}`);
+}
+
+export function searchPatientsAtDesk(q: string): Promise<StaffPatientSearchResult[]> {
+  return apiFetch<StaffPatientSearchResult[]>(
+    `/api/staff/patients/search?q=${encodeURIComponent(q.trim())}`,
+  );
+}
+
+export function bookWalkInVisit(input: WalkInBookingInput): Promise<StaffVisit> {
+  return post<StaffVisit>("/api/staff/appointments/walk-in", input);
 }
 
 // Administration.
@@ -240,6 +258,21 @@ export function deleteRoom(id: string): Promise<void> {
 /** Staff accounts; the admin page reads from it the email each doctor signs in with. */
 export function fetchStaff(): Promise<StaffMember[]> {
   return apiFetch<StaffMember[]>("/api/admin/staff");
+}
+
+export function createStaffAccount(input: StaffCreateInput): Promise<StaffMember> {
+  return post<StaffMember>("/api/admin/staff", input);
+}
+
+export function setStaffActive(userId: string, isActive: boolean): Promise<StaffMember> {
+  return apiFetch<StaffMember>(`/api/admin/staff/${encodeURIComponent(userId)}/active`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_active: isActive }),
+  });
+}
+
+export function fetchAdminDashboard(): Promise<AdminDashboard> {
+  return apiFetch<AdminDashboard>("/api/admin/dashboard");
 }
 
 export function fetchVersion(): Promise<VersionInfo> {

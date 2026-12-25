@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     UniqueConstraint,
     func,
@@ -25,6 +27,7 @@ from app.models.clinic import DEFAULT_DOCTOR_ID
 class AppointmentStatus(StrEnum):
     BOOKED = "booked"
     CHECKED_IN = "checked_in"
+    IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     NO_SHOW = "no_show"
     CANCELLED = "cancelled"
@@ -39,12 +42,17 @@ class Appointment(Base):
     __tablename__ = "appointments"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('booked', 'checked_in', 'completed', 'no_show', 'cancelled')",
+            "status IN ('booked', 'checked_in', 'in_progress', "
+            "'completed', 'no_show', 'cancelled')",
             name="ck_appointments_status",
         ),
         CheckConstraint(
             "cancelled_by IS NULL OR cancelled_by IN ('patient', 'clinic')",
             name="ck_appointments_cancelled_by",
+        ),
+        CheckConstraint(
+            "booking_source IN ('online', 'walk_in')",
+            name="ck_appointments_booking_source",
         ),
         # One active booking per doctor and start time. The name predates doctors: the release
         # before them maps a violation of this index to 409, so it must keep finding it.
@@ -56,7 +64,20 @@ class Appointment(Base):
             postgresql_where=text("status <> 'cancelled' AND is_deleted = false"),
         ),
         Index("ix_appointments_starts_at", "starts_at"),
+        Index(
+            "ix_appointments_doctor_status_starts_at",
+            "doctor_id",
+            "status",
+            "starts_at",
+        ),
+        Index("ix_appointments_status_ends_at", "status", "ends_at"),
         UniqueConstraint("booking_code", name="uq_appointments_booking_code"),
+        UniqueConstraint(
+            "doctor_id",
+            "queue_date",
+            "queue_number",
+            name="uq_appointment_doctor_queue_day",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -66,9 +87,9 @@ class Appointment(Base):
     )
     # For a patient's booking, the patient's name when they booked.
     customer_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    owner_id: Mapped[str] = mapped_column(
+    owner_id: Mapped[str | None] = mapped_column(
         String(100),
-        nullable=False,
+        nullable=True,
     )
     # True for new upstream-asserted bookings; NOT proof of authentication.
     # Migration leaves all pre-existing rows disabled pending verified reassignment.
@@ -108,7 +129,13 @@ class Appointment(Base):
         server_default=func.now(),
     )
     checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    queue_number: Mapped[int | None] = mapped_column(Integer)
+    queue_date: Mapped[date | None] = mapped_column(Date)
+    booking_source: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="online", server_default=text("'online'")
+    )
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by: Mapped[str | None] = mapped_column(String(16))
     # Why the clinic cancelled, when it said: the administrator's words or the time off's.
