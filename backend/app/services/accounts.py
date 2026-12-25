@@ -180,13 +180,18 @@ class AccountService:
                     patient.date_of_birth = date_of_birth
                 if gender is not None:
                     patient.gender = gender
+        elif user.role == UserRole.DOCTOR.value and full_name is not None:
+            doctor = await self.clinic.get_doctor_for_user(user.id)
+            if doctor is not None:
+                doctor.full_name = full_name
         await self.accounts.commit()
         return user
 
     async def change_password(
         self, user: User, *, current_password: str, new_password: str
-    ) -> None:
+    ) -> SessionGrant:
         if not await asyncio.to_thread(verify_password, user.password_hash, current_password):
             raise InvalidCredentials("Current password is incorrect")
         user.password_hash = await asyncio.to_thread(hash_password, new_password)
-        await self.accounts.commit()
+        await self.accounts.delete_sessions_for_user(user.id)
+        return await self.open_session(user)

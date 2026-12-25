@@ -21,10 +21,22 @@ interface AdminSectionInfo {
 /** The administration page's sections, in sidebar order; the first one opens by default. */
 export const ADMIN_SECTIONS = [
   {
+    id: "tong-quan",
+    label: "Tổng quan",
+    subtitle: "Số liệu hôm nay, trạng thái trực tiếp các phòng khám và cảnh báo kho thuốc.",
+    icon: <ClipboardListIcon />,
+  },
+  {
     id: "bac-si",
     label: "Bác sĩ",
     subtitle: "Thêm, sửa và xoá bác sĩ kèm tài khoản đăng nhập để tiếp nhận lịch khám.",
     icon: <StethoscopeIcon />,
+  },
+  {
+    id: "nhan-su",
+    label: "Nhân sự",
+    subtitle: "Tạo tài khoản lễ tân/quản trị và khoá hoặc mở khoá tài khoản nhân sự.",
+    icon: <UserIcon />,
   },
   {
     id: "benh-nhan",
@@ -71,12 +83,12 @@ export interface AdminRoute {
   path: string[];
 }
 
-/** The section a URL hash names and the path inside it; the first section for any other hash. */
+/** The section a URL hash names; defaults to `bac-si` when empty for backward compatibility. */
 export function routeFromHash(hash: string): AdminRoute {
   const [id = "", ...path] = hashParts(hash);
   const section = ADMIN_SECTIONS.find((entry) => entry.id === id);
   if (!section) {
-    return { section: ADMIN_SECTIONS[0].id, path: [] };
+    return { section: "bac-si", path: [] };
   }
   return { section: section.id, path };
 }

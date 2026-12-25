@@ -17,10 +17,14 @@ import { ViewDialog } from "./ViewDialog";
  * hands it out, then only read. */
 export function PrescriptionDialog({
   visit,
+  defaultDiagnosis,
+  defaultAdvice,
   onSaved,
   onClose,
 }: {
   visit: StaffVisit;
+  defaultDiagnosis?: string;
+  defaultAdvice?: string;
   onSaved: (prescription: Prescription) => void;
   onClose: () => void;
 }): ReactNode {
@@ -73,6 +77,8 @@ export function PrescriptionDialog({
       visit={visit}
       patientName={patientName}
       initial={existing ?? null}
+      defaultDiagnosis={defaultDiagnosis}
+      defaultAdvice={defaultAdvice}
       medicines={medicinesQuery.data}
       onSaved={onSaved}
       onClose={onClose}
@@ -135,6 +141,8 @@ function PrescriptionForm({
   visit,
   patientName,
   initial,
+  defaultDiagnosis,
+  defaultAdvice,
   medicines,
   onSaved,
   onClose,
@@ -142,12 +150,14 @@ function PrescriptionForm({
   visit: StaffVisit;
   patientName: string;
   initial: Prescription | null;
+  defaultDiagnosis?: string;
+  defaultAdvice?: string;
   medicines: StaffMedicine[];
   onSaved: (prescription: Prescription) => void;
   onClose: () => void;
 }): ReactNode {
-  const [diagnosis, setDiagnosis] = useState(initial?.diagnosis ?? "");
-  const [advice, setAdvice] = useState(initial?.advice ?? "");
+  const [diagnosis, setDiagnosis] = useState(initial?.diagnosis ?? defaultDiagnosis ?? "");
+  const [advice, setAdvice] = useState(initial?.advice ?? defaultAdvice ?? "");
   const [lines, setLines] = useState<Line[]>(() => linesOf(initial));
   const choices = choicesOf(medicines, initial);
   const mutation = useMutation({
