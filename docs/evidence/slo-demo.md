@@ -23,11 +23,12 @@
 ## 3. Lệnh tái lập & xuất báo cáo tổng hợp trên CLI
 
 ```bash
-# Kiểm tra sẵn sàng trước phát hành
-python3 -m scripts.sre_cli preflight --state-dir deploy
+# Kiểm tra sẵn sàng trước phát hành (Compose hoặc EKS GitOps)
+python3 -m scripts.sre_cli --state-dir deploy preflight
+python3 -m scripts.sre_cli --state-dir deploy preflight --target eks
 
 # Xem lịch sử deploy/rollback và xuất báo cáo tuân thủ SLO
-python3 -m scripts.sre_cli history
+python3 -m scripts.sre_cli --state-dir deploy history
 python3 -m scripts.slo_report
 ```
 

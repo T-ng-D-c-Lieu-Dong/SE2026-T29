@@ -74,7 +74,7 @@ flowchart TB
 SE2026-T29/
 ├── backend/                       # Mã nguồn backend (FastAPI, SQLAlchemy, Alembic)
 │   ├── app/                       # API routers (appointments, auth, clinic, visits, staff, admin), Models, Services, Telemetry
-│   ├── alembic/                   # Database migrations (0001..0010); review tương thích rollback
+│   ├── alembic/                   # Database migrations (0001..0013); review tương thích rollback
 │   └── tests/                     # Unit tests & Integration tests (PostgreSQL 16)
 ├── frontend/                      # React + Vite + TypeScript UI, Nginx (rate-limit, security headers) & Playwright E2E
 ├── loadtest/                      # Kịch bản k6 (booking.js, clinic.js, slots.js) & Node unit tests
@@ -115,7 +115,7 @@ SE2026-T29/
 
 Chi tiết danh sách task và bằng chứng đối chiếu xem tại [docs/tasks](docs/tasks/README.md) và [docs/evidence.md](docs/evidence.md).
 
-**Cập nhật hệ thống Phòng khám (từ `v0.3.0` trở đi):** mở rộng từ đặt lịch cơ bản (`X-User-Id`, [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md)) sang quy trình phòng khám đầy đủ với xác thực tài khoản/session (`/api/auth/*`), chuyên khoa/bác sĩ (`/api/specialties`, `/api/doctors`), lượt khám (`/api/visits` kèm cửa sổ huỷ 15 phút), tiếp nhận/khám bệnh (`/api/staff/*`), quản trị phòng/kho thuốc/đơn thuốc (`/api/admin/*`), giới hạn tần suất request tại Nginx và bộ công cụ SRE đồng bộ.
+**Cập nhật hệ thống Phòng khám (từ `v0.3.0` trở đi):** mở rộng từ đặt lịch cơ bản (`X-User-Id`, [ADR-002](docs/architecture/adr/002-caller-identity-at-the-edge.md)) sang quy trình phòng khám đầy đủ với xác thực tài khoản/session (`/api/auth/*`), chuyên khoa/bác sĩ/danh bạ công khai (`/api/specialties`, `/api/doctors`, `/api/doctors/directory`, `/api/clinic/live-status`), lượt khám & giữ chỗ (`/api/visits`, `/api/slot-holds`), cổng bác sĩ & hồ sơ bệnh án EMR (`/api/doctor/*`, `/api/medical-records/*`), hồ sơ người thân/tra cứu công khai/danh sách chờ, quản trị phòng/kho thuốc/đơn thuốc (`/api/admin/*`), DevSecOps hardening (Nginx unprivileged, Semgrep/Gitleaks, pinned Actions SHA) và bộ công cụ SRE đồng bộ.
 
 ---
 
