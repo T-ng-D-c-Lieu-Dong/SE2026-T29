@@ -165,10 +165,30 @@ class RollbackGuard:
             curr_rev = current.migration_revision
             tgt_rev = target_manifest.migration_revision
             min_rev = None
+            target_supported = True
             if isinstance(target_manifest.compatibility, dict):
                 min_rev = target_manifest.compatibility.get("min_compatible_schema")
+                target_supported = bool(
+                    target_manifest.compatibility.get("rollback_window_supported", True)
+                )
             elif hasattr(target_manifest.compatibility, "min_compatible_schema"):
                 min_rev = target_manifest.compatibility.min_compatible_schema
+
+            current_supported = True
+            if isinstance(current.compatibility, dict):
+                current_supported = bool(
+                    current.compatibility.get("rollback_window_supported", True)
+                )
+
+            if not target_supported or not current_supported:
+                return CheckItem(
+                    name="schema_compatibility",
+                    passed=False,
+                    detail=(
+                        "Rollback window explicitly marked unsupported "
+                        f"(target={target_supported}, current={current_supported})"
+                    ),
+                )
 
             if min_rev and curr_rev < min_rev:
                 return CheckItem(
