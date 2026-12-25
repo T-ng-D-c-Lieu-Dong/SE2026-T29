@@ -59,6 +59,7 @@ export const options = {
     'http_req_duration{name:DELETE /api/visits/:id}': ['p(95)<500'],
     http_server_errors: ['rate<0.01'],
     checks: ['rate>0.99'],
+    dropped_iterations: ['count==0'],
   },
 };
 
