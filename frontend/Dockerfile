@@ -11,7 +11,7 @@ COPY . .
 RUN npm run build
 
 # Stable branch (even minor); the 1.30 tag is rebuilt with each patch release.
-FROM nginx:1.30-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 
 # - apk upgrade: Alpine fixes published after the base image was built (the Trivy gate in
 #   ecr-gitops.yml blocks fixable CRITICALs).
