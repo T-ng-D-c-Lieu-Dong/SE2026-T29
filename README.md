@@ -10,6 +10,12 @@ còn phải đối chiếu lại với rule cảnh báo hiện tại (xem [TASK-
 Giới hạn còn lại: mô hình một VM có thể gián đoạn khi recreate container, chưa có bằng chứng
 zero-downtime.
 
+> **Release Engineering & SRE Verification (`TASK-005` / `TASK-007` — `anhxzje`)**
+> - **Production Readiness Review (PRR):** [docs/releases/production-readiness-review.md](docs/releases/production-readiness-review.md)
+> - **Machine-Readable Evidence Index:** [docs/evidence/index.json](docs/evidence/index.json)
+> - **Self-Verification Gate:** `python3 -m scripts.sre_cli verify-all --strict`
+> - **Latest Verified Release:** [`v1.0.2`](https://github.com/T-ng-D-c-Lieu-Dong/SE2026-T29/releases/tag/v1.0.2) (immutable GHCR digests, CycloneDX SBOMs, `SHA256SUMS`, SLSA provenance)
+
 ---
 
 ## 1. Kiến trúc hệ thống
