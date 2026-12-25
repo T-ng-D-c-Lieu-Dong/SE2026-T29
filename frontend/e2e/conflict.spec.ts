@@ -18,17 +18,19 @@ test("hai bệnh nhân chọn cùng một giờ: người thứ hai được bá
     await openDoctorDay(first, clinic, date);
     await openDoctorDay(second, clinic, date);
 
-    const time = (await slotList(first).getByRole("button").first().innerText()).trim();
+    const time = (
+      await slotList(first).locator("button:not([disabled])").first().innerText()
+    ).trim();
     await slotList(first).getByRole("button", { name: time, exact: true }).click();
-    await slotList(second).getByRole("button", { name: time, exact: true }).click();
-
     await first.getByRole("button", { name: "Đặt lịch khám" }).click();
     await expect(first.getByRole("status")).toContainText("Mã lịch của bạn:");
 
-    await second.getByRole("button", { name: "Đặt lịch khám" }).click();
+    // Second patient tries to grab the exact slot that was just booked; the real-time slot hold
+    // immediately rejects it with 409 and refreshes the slot map.
+    await slotList(second).getByRole("button", { name: time, exact: true }).click();
     await expect(second.getByRole("alert")).toContainText("Giờ khám này vừa có người đặt");
     await expect(second.getByRole("status")).toHaveCount(0);
-    // The page reloads the free slots and the taken one is gone.
+    // The page reloads the slot map and the taken slot is no longer selectable.
     await expect(slotList(second).getByRole("button", { name: time, exact: true })).toHaveCount(0);
   } finally {
     await firstContext.close();
