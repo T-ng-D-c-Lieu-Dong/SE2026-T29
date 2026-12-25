@@ -6,16 +6,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Query, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.appointments import NOTIFICATION_STATUS, NotifierDependency, TelemetryDependency
 from app.api.deps import PatientAccount, SessionDependency, prescription_service
 from app.config import get_settings
 from app.domain import AccessDeniedError, AppointmentNotFound
-from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty, User
+from app.models import Appointment, AppointmentStatus, Doctor, Patient, Specialty
 from app.ownership import account_owner_id
-from app.repositories import AccountRepository, AppointmentRepository, ClinicRepository
+from app.repositories import AppointmentRepository, ClinicRepository
+from app.repositories.live import SlotHoldRepository
 from app.schemas.visits import (
     VisitCreate,
     VisitCreated,
@@ -27,7 +29,9 @@ from app.schemas.visits import (
 )
 from app.services import BookingFaultInjector, BookingService
 from app.services.booking import cancellable_until
+from app.services.family_lookup_waitlist import FamilyProfileService, WaitlistService
 from app.services.notifications import BookingNotifier
+from app.services.patient_experience import DoctorDiscoveryService
 from app.telemetry import TelemetryRuntime
 
 router = APIRouter(prefix="/api/visits", tags=["visits"])
@@ -48,6 +52,7 @@ def visit_service(
         max_days_ahead=settings.max_days_ahead,
         max_upcoming_per_owner=settings.max_upcoming_per_owner,
         doctors=ClinicRepository(session),
+        slot_holds=SlotHoldRepository(session),
         cancel_deadline=timedelta(minutes=settings.cancel_deadline_minutes),
         cancel_grace=timedelta(minutes=settings.cancel_grace_minutes),
     )
@@ -69,6 +74,12 @@ def visit_read(
     doctor: Doctor,
     specialty: Specialty,
     prescription_status: str | None = None,
+    *,
+    patient: Patient | None = None,
+    review_rating: int | None = None,
+    current_queue_number: int | None = None,
+    ahead_in_queue: int | None = None,
+    estimated_wait_minutes: int | None = None,
 ) -> VisitRead:
     settings = get_settings()
     deadline = cancellable_until(
@@ -91,29 +102,86 @@ def visit_read(
         status=appointment.status,
         reason=appointment.reason,
         doctor=visit_doctor(doctor, specialty),
+        consultation_fee=doctor.consultation_fee,
+        patient_id=appointment.patient_id,
+        patient_name=patient.full_name if patient is not None else appointment.customer_name,
+        patient_relationship=patient.relationship if patient is not None else None,
         created_at=appointment.created_at,
         checked_in_at=appointment.checked_in_at,
+        started_at=appointment.started_at,
         completed_at=appointment.completed_at,
+        queue_number=appointment.queue_number,
+        queue_date=appointment.queue_date,
+        booking_source=appointment.booking_source,
         cancelled_at=appointment.cancelled_at,
         cancelled_by=appointment.cancelled_by,
         cancel_reason=appointment.cancel_reason,
         cancellable_until=deadline if cancellable else None,
         prescription_status=prescription_status,
+        current_queue_number=current_queue_number,
+        ahead_in_queue=ahead_in_queue,
+        estimated_wait_minutes=estimated_wait_minutes,
+        review_rating=review_rating,
     )
 
 
-async def _patient_record(session: AsyncSession, user: User) -> Patient:
-    patient = await AccountRepository(session).get_patient_for_user(user.id)
-    if patient is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="This account has no patient record"
+async def _live_queue_for_checked_in(
+    session: AsyncSession, appointment: Appointment, doctor: Doctor
+) -> dict[str, int | None]:
+    if appointment.status != AppointmentStatus.CHECKED_IN.value or appointment.queue_date is None:
+        return {}
+    in_prog = await session.scalar(
+        select(Appointment.queue_number)
+        .where(
+            Appointment.doctor_id == appointment.doctor_id,
+            Appointment.queue_date == appointment.queue_date,
+            Appointment.status == AppointmentStatus.IN_PROGRESS.value,
+            Appointment.is_deleted.is_(False),
         )
-    return patient
+        .limit(1)
+    )
+    ahead = 0
+    if appointment.queue_number is not None:
+        ahead_count = await session.scalar(
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.doctor_id == appointment.doctor_id,
+                Appointment.queue_date == appointment.queue_date,
+                Appointment.status == AppointmentStatus.CHECKED_IN.value,
+                Appointment.is_deleted.is_(False),
+                Appointment.queue_number < appointment.queue_number,
+            )
+        )
+        ahead = int(ahead_count or 0)
+    est = ahead * doctor.slot_minutes + (doctor.slot_minutes // 2 if in_prog is not None else 0)
+    return {
+        "current_queue_number": in_prog,
+        "ahead_in_queue": ahead,
+        "estimated_wait_minutes": est,
+    }
 
 
 async def _read(session: AsyncSession, appointment: Appointment) -> VisitRead:
     doctors = await ClinicRepository(session).doctors_by_id({appointment.doctor_id})
-    return visit_read(appointment, *doctors[appointment.doctor_id])
+    doc, spec = doctors[appointment.doctor_id]
+    live = await _live_queue_for_checked_in(session, appointment, doc)
+    patient = (
+        await session.get(Patient, appointment.patient_id)
+        if appointment.patient_id is not None
+        else None
+    )
+    ratings = await DoctorDiscoveryService(session).review_ratings_for_appointments(
+        [appointment.id]
+    )
+    return visit_read(
+        appointment,
+        doc,
+        spec,
+        patient=patient,
+        review_rating=ratings.get(appointment.id),
+        **live,
+    )
 
 
 @router.post("", response_model=VisitCreated, status_code=status.HTTP_201_CREATED)
@@ -124,13 +192,15 @@ async def book_visit(
     telemetry: TelemetryDependency,
     notifier: NotifierDependency,
 ) -> VisitCreated:
-    patient = await _patient_record(session, user)
+    patient = await FamilyProfileService(session).resolve_booking_patient(user, payload.patient_id)
     created = await visit_service(session, telemetry, notifier).book_visit(
         owner_id=account_owner_id(user.id),
         patient=patient,
         doctor_id=payload.doctor_id,
         starts_at=payload.starts_at,
         reason=payload.reason,
+        holder_token=payload.holder_token,
+        user_id=user.id,
     )
     visit = await _read(session, created.appointment)
     return VisitCreated(
@@ -174,13 +244,35 @@ async def list_visits(
     statuses_map = await prescription_service(session).statuses(
         [appointment.id for appointment in appointments]
     )
-    return VisitList(
-        items=[
+    patient_ids = {
+        appointment.patient_id for appointment in appointments if appointment.patient_id is not None
+    }
+    patients_map: dict[UUID, Patient] = {}
+    if patient_ids:
+        patient_rows = await session.scalars(select(Patient).where(Patient.id.in_(patient_ids)))
+        patients_map = {p.id: p for p in patient_rows}
+    ratings_map = await DoctorDiscoveryService(session).review_ratings_for_appointments(
+        [appointment.id for appointment in appointments]
+    )
+    items: list[VisitRead] = []
+    for appointment in appointments:
+        doc, spec = doctors[appointment.doctor_id]
+        live = await _live_queue_for_checked_in(session, appointment, doc)
+        items.append(
             visit_read(
-                appointment, *doctors[appointment.doctor_id], statuses_map.get(appointment.id)
+                appointment,
+                doc,
+                spec,
+                statuses_map.get(appointment.id),
+                patient=patients_map.get(appointment.patient_id)
+                if appointment.patient_id is not None
+                else None,
+                review_rating=ratings_map.get(appointment.id),
+                **live,
             )
-            for appointment in appointments
-        ],
+        )
+    return VisitList(
+        items=items,
         total=total,
         limit=limit,
         offset=offset,
@@ -224,10 +316,12 @@ async def cancel_visit(
     reason: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Response:
     try:
-        await visit_service(session, telemetry).cancel(
+        cancelled = await visit_service(session, telemetry).cancel(
             visit_id, caller_id=account_owner_id(user.id), reason=reason
         )
     except AccessDeniedError as exc:
         # As for reading: another patient's visit does not exist for this one.
         raise AppointmentNotFound("Appointment was not found") from exc
+    if cancelled is not None:
+        await WaitlistService(session).notify_slot_opened(cancelled.doctor_id, cancelled.starts_at)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

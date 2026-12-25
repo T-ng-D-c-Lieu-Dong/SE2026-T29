@@ -230,6 +230,8 @@ async def test_a_new_doctor_comes_with_the_account_that_receives_their_visits(
         "id": body["id"],
         "full_name": "Nguyễn Văn An",
         "specialty_name": "Tim mạch",
+        "title": "ThS.BS",
+        "room": None,
     }
     day_list = await doctor.get(f"/api/staff/appointments?date={local_day(0)}")
     assert day_list.status_code == 200, day_list.text

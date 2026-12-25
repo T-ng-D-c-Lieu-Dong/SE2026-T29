@@ -516,13 +516,38 @@ function DoctorsPanel({
 }
 
 /** Only the fields that changed, so an edit never rewrites what it did not touch. */
-function changesOf(doctor: Doctor, next: Required<DoctorUpdate>): DoctorUpdate {
+function changesOf(
+  doctor: Doctor,
+  next: {
+    full_name: string;
+    title: string | null;
+    room_id: string | null;
+    specialty_id: string;
+    slot_minutes: number;
+    consultation_fee: number;
+    experience_years: number | null;
+    bio: string | null;
+    languages: string | null;
+    accepts_insurance: boolean;
+  },
+): DoctorUpdate {
   const changes: DoctorUpdate = {};
   if (next.full_name !== doctor.full_name) changes.full_name = next.full_name;
   if (next.title !== doctor.title) changes.title = next.title;
   if (next.room_id !== doctor.room_id) changes.room_id = next.room_id;
   if (next.specialty_id !== doctor.specialty.id) changes.specialty_id = next.specialty_id;
   if (next.slot_minutes !== doctor.slot_minutes) changes.slot_minutes = next.slot_minutes;
+  if (next.consultation_fee !== (doctor.consultation_fee ?? 250000)) {
+    changes.consultation_fee = next.consultation_fee;
+  }
+  if (next.experience_years !== (doctor.experience_years ?? null)) {
+    changes.experience_years = next.experience_years;
+  }
+  if (next.bio !== (doctor.bio ?? null)) changes.bio = next.bio;
+  if (next.languages !== (doctor.languages ?? null)) changes.languages = next.languages;
+  if (next.accepts_insurance !== (doctor.accepts_insurance ?? true)) {
+    changes.accepts_insurance = next.accepts_insurance;
+  }
   return changes;
 }
 
@@ -544,6 +569,15 @@ function DoctorEditDialog({
   const [roomId, setRoomId] = useState(doctor.room_id ?? "");
   const [specialtyId, setSpecialtyId] = useState(doctor.specialty.id);
   const [slotMinutes, setSlotMinutes] = useState(String(doctor.slot_minutes));
+  const [fee, setFee] = useState(String(doctor.consultation_fee ?? 250000));
+  const [experienceYears, setExperienceYears] = useState(
+    doctor.experience_years !== undefined && doctor.experience_years !== null
+      ? String(doctor.experience_years)
+      : "",
+  );
+  const [languages, setLanguages] = useState(doctor.languages ?? "");
+  const [bio, setBio] = useState(doctor.bio ?? "");
+  const [acceptsInsurance, setAcceptsInsurance] = useState(doctor.accepts_insurance ?? true);
   const mutation = useMutation({
     mutationFn: (changes: DoctorUpdate) => updateDoctor(doctor.id, changes),
     onSuccess: onDone,
@@ -565,6 +599,11 @@ function DoctorEditDialog({
           room_id: roomId || null,
           specialty_id: specialtyId,
           slot_minutes: Number(slotMinutes),
+          consultation_fee: Math.max(0, Number(fee) || 0),
+          experience_years: experienceYears.trim() === "" ? null : Number(experienceYears),
+          bio: optionalText(bio),
+          languages: optionalText(languages),
+          accepts_insurance: acceptsInsurance,
         });
         if (Object.keys(changes).length === 0) {
           onCancel();
@@ -631,6 +670,65 @@ function DoctorEditDialog({
           />
         </label>
       </div>
+      <div className="field-row">
+        <label className="field">
+          <span>Giá khám (VNĐ)</span>
+          <input
+            type="number"
+            min={0}
+            step={10000}
+            value={fee}
+            onChange={(event) => {
+              setFee(event.target.value);
+            }}
+          />
+        </label>
+        <label className="field">
+          <span>Số năm kinh nghiệm</span>
+          <input
+            type="number"
+            min={0}
+            max={80}
+            value={experienceYears}
+            onChange={(event) => {
+              setExperienceYears(event.target.value);
+            }}
+          />
+        </label>
+      </div>
+      <label className="field">
+        <span>Ngôn ngữ</span>
+        <input
+          maxLength={120}
+          placeholder="Tiếng Việt, Tiếng Anh"
+          value={languages}
+          onChange={(event) => {
+            setLanguages(event.target.value);
+          }}
+        />
+      </label>
+      <label className="field">
+        <span>Giới thiệu chuyên môn</span>
+        <textarea
+          rows={3}
+          maxLength={2000}
+          placeholder="Thế mạnh chuyên khoa, kinh nghiệm công tác…"
+          value={bio}
+          onChange={(event) => {
+            setBio(event.target.value);
+          }}
+        />
+      </label>
+      <label className="checkbox-field">
+        <input
+          type="checkbox"
+          checked={acceptsInsurance}
+          onChange={(event) => {
+            setAcceptsInsurance(event.target.checked);
+          }}
+        />
+        <span>Hỗ trợ Bảo hiểm y tế (BHYT)</span>
+      </label>
     </FormDialog>
   );
 }

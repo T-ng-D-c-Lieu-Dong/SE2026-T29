@@ -1,4 +1,4 @@
-import type { Gender, PrescriptionStatus, Role } from "./types";
+import type { FamilyRelationship, Gender, PrescriptionStatus, Role, WaitlistPeriod } from "./types";
 
 export function doctorLabel(doctor: { title: string | null; full_name: string }): string {
   return doctor.title ? `${doctor.title} ${doctor.full_name}` : doctor.full_name;
@@ -54,4 +54,18 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const PRESCRIPTION_STATUS_LABELS: Record<PrescriptionStatus, string> = {
   pending: "Chờ phát thuốc",
   dispensed: "Đã phát thuốc",
+};
+
+export const RELATIONSHIP_LABELS: Record<FamilyRelationship, string> = {
+  parent: "Bố / Mẹ",
+  child: "Con cái",
+  spouse: "Vợ / Chồng",
+  sibling: "Anh / Chị / Em",
+  other: "Người thân",
+};
+
+export const WAITLIST_PERIOD_LABELS: Record<WaitlistPeriod, string> = {
+  any: "Cả ngày",
+  morning: "Buổi sáng",
+  afternoon: "Buổi chiều",
 };

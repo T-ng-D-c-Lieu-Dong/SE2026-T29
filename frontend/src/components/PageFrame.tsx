@@ -6,6 +6,7 @@ import { useSignOut } from "../session";
 import { ROLE_LABELS } from "../labels";
 import type { Account } from "../types";
 import { MedicalCrossIcon } from "./Icons";
+import { NotificationBell } from "./NotificationBell";
 import { VersionFooter } from "./VersionFooter";
 
 export interface NavLink {
@@ -91,6 +92,7 @@ export function PageFrame({
             <div className="hero__account">
               {account ? (
                 <>
+                  <NotificationBell />
                   <span className="account-chip" data-testid="account">
                     <strong>{account.full_name}</strong>
                     <span>{ROLE_LABELS[account.role]}</span>
