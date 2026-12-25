@@ -46,7 +46,7 @@
 
 ### Phút 09:00 – 10:00: Tổng kết & Trả lời Câu hỏi
 * **Nói gì:**
-  * Tóm tắt các thành tựu: Toàn bộ 16/16 bằng chứng E01–E16 nghiệm thu thành công.
+  * Tóm tắt các thành tựu: Các hạng mục E01–E16 đã có bằng chứng đối soát cho phạm vi *Staging/Single-Host Lab* (4/4 runtime drills mới nhất trong `docs/evidence/index.json` đạt `PASS`, pipeline phát hành tag-triggered đã xác minh trên `v1.0.2`, còn Multi-AZ Production HA giữ nguyên trạng thái `NO-GO` do giới hạn single-host).
   * Bài học kinh nghiệm về văn hóa không đổ lỗi (Blameless Culture) và tầm quan trọng của Release Manifest bất biến.
 * **Sẵn sàng trả lời các câu hỏi kỹ thuật sâu của thầy về:** Docker volume lifecycle, schema backward compatibility, multi-window error budget burn rate.
 

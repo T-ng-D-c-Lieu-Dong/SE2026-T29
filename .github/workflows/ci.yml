@@ -45,11 +45,11 @@ jobs:
 
       - name: Lint shell scripts with ShellCheck
         run: |
-          if command -v shellcheck >/dev/null 2>&1; then
-            find . -type f -name "*.sh" -not -path "*/node_modules/*" -exec shellcheck {} +
-          else
-            echo "ShellCheck not installed on runner, skipping"
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            echo "ERROR: shellcheck is required on CI runner but was not found." >&2
+            exit 1
           fi
+          find . -type f -name "*.sh" -not -path "*/node_modules/*" -exec shellcheck {} +
 
   backend-tests:
     name: Backend Unit and Integration Tests
@@ -487,11 +487,11 @@ jobs:
       - name: Install minimal SRE test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest psutil pydantic pydantic-settings
+          pip install pytest pytest-cov psutil pydantic pydantic-settings
 
       - name: Run isolated SRE unit and negative tests
         run: |
-          PYTHONPATH=. pytest -q \
+          PYTHONPATH=. pytest -q --cov=scripts --cov-report=term-missing \
             backend/tests/unit/test_validate_manifests.py \
             backend/tests/unit/test_check_container_hardening.py \
             backend/tests/unit/test_audit_trail_and_resilience.py \
