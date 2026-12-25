@@ -413,3 +413,37 @@ jobs:
             --exit-code 1 \
             --format table \
             booking-backend:ci-test
+
+  sre-supply-chain-gates:
+    name: SRE Supply Chain & Manifest Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history for commit SHA verification
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Validate release manifests (schema, Git SHA, digests, Alembic)
+        run: |
+          PYTHONPATH=. python -m scripts.validate_manifests --manifests-dir docs/releases
+
+      - name: Check container and workflow hardening rules
+        run: |
+          PYTHONPATH=. python -m scripts.check_container_hardening --strict
+
+      - name: Lint SRE workflows with actionlint
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -w /repo \
+            rhysd/actionlint:1.7.7 \
+            .github/workflows/ci.yml \
+            .github/workflows/release.yml \
+            .github/workflows/deploy.yml \
+            .github/workflows/rollback.yml \
+            .github/workflows/loadtest.yml

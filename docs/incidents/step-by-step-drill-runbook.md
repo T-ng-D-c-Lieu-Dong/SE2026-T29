@@ -52,7 +52,7 @@ Người phụ trách điều phối: **Nguyễn Việt Anh (Release & Độ tin
      git tag -a v0.2.0-drill -m "Release v0.2.0-drill for incident rehearsal"
      git push origin v0.2.0-drill
      ```
-   - Pipeline `release.yml` sẽ tự động đóng gói image và release manifest `v0.2.0-drill.json` mang cấu hình lỗi.
+   - Pipeline `release.yml` sẽ tự động đóng gói image và release manifest `v0.2.0-drill.json` (xem mẫu tại `docs/releases/examples/v0.2.0-drill.json`) mang cấu hình lỗi.
    - Reviewer duyệt deployment lên **demo host**.
 
 ---

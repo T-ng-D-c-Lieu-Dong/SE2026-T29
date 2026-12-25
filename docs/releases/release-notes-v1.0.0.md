@@ -3,7 +3,7 @@
 - **Phiên bản:** `v1.0.0`
 - **Ngày phát hành:** 27/11/2026 (cập nhật đồng bộ chốt môn ngày 25/12/2026)
 - **Nhóm thực hiện:** SE2026-T29
-- **Manifest:** [`docs/releases/v1.0.0.json`](v1.0.0.json)
+- **Manifest:** Sinh tự động bởi `.github/workflows/release.yml` khi cắt tag `v1.0.0` trên `main` (artifact `release-manifest-v1.0.0`)
 
 ---
 

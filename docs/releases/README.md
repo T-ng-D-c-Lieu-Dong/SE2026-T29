@@ -19,13 +19,11 @@ remote. Digest image chưa được đối chiếu với GHCR.
 | --- | --- | --- | --- |
 | [`v0.1.0.json`](v0.1.0.json) | Có (`e0426ba`) | Không có `v0.1.0` | Manifest tham chiếu |
 | [`v0.2.1.json`](v0.2.1.json) | Có (`8e9af63`) | `v0.2.1` trỏ đúng commit này | Đích rollback trong diễn tập |
-| [`v0.2.0-drill.json`](v0.2.0-drill.json) | **Không** (`d2dffaf000…000`) | Không có `v0.2.0-drill` | Dùng trong diễn tập 23/11 |
-| [`v1.0.0.json`](v1.0.0.json) | **Không** (`61c190a…`) | Không có `v1.0.0` | [Release notes v1.0.0](release-notes-v1.0.0.md) dựa vào manifest này |
+| [`examples/v0.2.0-drill.json`](examples/v0.2.0-drill.json) | **Không** (`d2dffaf000…000`) | Không có `v0.2.0-drill` | Đã chuyển sang `examples/` (mẫu lịch sử diễn tập 23/11) |
+| `v1.0.0.json` *(đã gỡ bản giả lập)* | — | Chờ cắt tag `v1.0.0` thật | Sẽ do `.github/workflows/release.yml` sinh ra với digest GHCR thật khi push tag `v1.0.0` |
 
-Tag `v0.3.0` có trên remote nhưng chưa có manifest trong thư mục này. Ghi chú để ở đây thay vì
-trong file JSON, vì manifest phải đúng schema của `scripts/release_manifest.py` (unit test đọc
-`v0.1.0.json` và `v0.2.1.json`). Khi có release thật, thay manifest bằng artifact
-`release-manifest-<tag>` do workflow `release.yml` sinh ra.
+Mọi tệp manifest chính thức trong `docs/releases/*.json` đều bị kiểm tra bắt buộc (fail-closed)
+bởi `python3 -m scripts.validate_manifests --manifests-dir docs/releases` trong CI.
 
 ## Đồng bộ phát hành sau `v0.3.0` (Clinic, Doctor Portal/EMR, Auth & Rate Limit)
 

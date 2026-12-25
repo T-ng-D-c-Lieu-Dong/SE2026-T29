@@ -115,7 +115,7 @@ Hệ thống giám sát Prometheus và Alertmanager đã phát hiện sự bất
 1. **Tại sao người dùng gặp lỗi HTTP 500 khi đặt lịch hẹn?**
    → Do middleware tiêm lỗi trong dịch vụ backend đã chủ động chặn và phản hồi HTTP 500 cho 20% các request gửi tới.
 2. **Tại sao middleware tiêm lỗi lại hoạt động trên môi trường demo host?**
-   → Do phiên bản triển khai mang tag `v0.2.0-drill` được cấu hình biến môi trường `BOOKING_FAULT_MODE=error` và tỷ lệ `BOOKING_FAULT_RATE=0.20` thông qua release manifest `docs/releases/v0.2.0-drill.json`.
+   → Do phiên bản triển khai mang tag `v0.2.0-drill` được cấu hình biến môi trường `BOOKING_FAULT_MODE=error` và tỷ lệ `BOOKING_FAULT_RATE=0.20` thông qua release manifest mẫu `docs/releases/examples/v0.2.0-drill.json`.
 3. **Tại sao phiên bản có cờ fault này lại được triển khai?**
    → Nhóm SE2026-T29 chủ động triển khai phiên bản drill này theo kịch bản diễn tập độ tin cậy định kỳ (TASK-007) nhằm kiểm chứng khả năng phát hiện của observability stack và năng lực tự phục hồi của pipeline.
 4. **Tại sao sự cố được khoanh vùng và cách ly nhanh chóng mà không gây lan rộng?**

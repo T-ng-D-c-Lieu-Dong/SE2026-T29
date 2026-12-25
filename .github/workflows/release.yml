@@ -9,6 +9,8 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write
+  attestations: write
 
 jobs:
   test-gate:
@@ -161,16 +163,56 @@ jobs:
             "${fault_args[@]}" \
             --output "docs/releases/$RELEASE_TAG.json"
 
-      - name: Upload manifest artifact
+      - name: Generate CycloneDX SBOMs for release images
+        run: |
+          mkdir -p release-artifacts
+          docker run --rm \
+            -e SYFT_REGISTRY_AUTH_AUTHORITY=ghcr.io \
+            -e SYFT_REGISTRY_AUTH_USERNAME="${{ github.actor }}" \
+            -e SYFT_REGISTRY_AUTH_PASSWORD="${{ secrets.GITHUB_TOKEN }}" \
+            anchore/syft:v1.26.1 \
+            "${BACKEND_IMAGE}@${{ steps.metadata.outputs.backend_digest }}" \
+            -o cyclonedx-json > release-artifacts/sbom-backend.cdx.json
+          docker run --rm \
+            -e SYFT_REGISTRY_AUTH_AUTHORITY=ghcr.io \
+            -e SYFT_REGISTRY_AUTH_USERNAME="${{ github.actor }}" \
+            -e SYFT_REGISTRY_AUTH_PASSWORD="${{ secrets.GITHUB_TOKEN }}" \
+            anchore/syft:v1.26.1 \
+            "${FRONTEND_IMAGE}@${{ steps.build_frontend.outputs.digest }}" \
+            -o cyclonedx-json > release-artifacts/sbom-frontend.cdx.json
+
+      - name: Generate SHA256SUMS for release artifacts
+        run: |
+          cp "docs/releases/$RELEASE_TAG.json" "release-artifacts/$RELEASE_TAG.json"
+          (cd release-artifacts && sha256sum "$RELEASE_TAG.json" sbom-backend.cdx.json sbom-frontend.cdx.json > SHA256SUMS)
+
+      - name: Attest build provenance for release artifacts
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            release-artifacts/${{ github.ref_name }}.json
+            release-artifacts/sbom-backend.cdx.json
+            release-artifacts/sbom-frontend.cdx.json
+            release-artifacts/SHA256SUMS
+
+      - name: Upload manifest and supply-chain artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-manifest-${{ github.ref_name }}
-          path: docs/releases/${{ github.ref_name }}.json
+          path: |
+            docs/releases/${{ github.ref_name }}.json
+            release-artifacts/sbom-backend.cdx.json
+            release-artifacts/sbom-frontend.cdx.json
+            release-artifacts/SHA256SUMS
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
-          files: docs/releases/${{ github.ref_name }}.json
+          files: |
+            docs/releases/${{ github.ref_name }}.json
+            release-artifacts/sbom-backend.cdx.json
+            release-artifacts/sbom-frontend.cdx.json
+            release-artifacts/SHA256SUMS
           name: Release ${{ github.ref_name }}
           body: |
             ## Production Readiness Release ${{ github.ref_name }}
@@ -178,4 +220,4 @@ jobs:
             - **Backend Digest**: `${{ steps.metadata.outputs.backend_digest }}`
             - **Frontend Digest**: `${{ steps.build_frontend.outputs.digest }}`
             - **Migration Revision**: `${{ steps.metadata.outputs.migration_revision }}`
-            - **Manifest**: Attached below.
+            - **Supply Chain Artifacts**: Release manifest, CycloneDX SBOMs (`sbom-backend.cdx.json`, `sbom-frontend.cdx.json`), `SHA256SUMS`, and SLSA build provenance attestation.

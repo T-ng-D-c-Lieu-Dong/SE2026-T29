@@ -73,7 +73,7 @@ Thu thập metrics, traces và logs để phát hiện, điều tra lỗi và li
   `BookingHighHttpErrorRate` firing sau 78 giây. Lịch sử git cho thấy repo chưa từng có rule
   tên này. Rule tương ứng là `HighErrorRate`, có `for: 2m` từ commit `043a804` (21/10) và vẫn
   như vậy ở `main` ngày 23/11, nên không thể firing trước 120 giây.
-- Manifest [`v0.2.0-drill`](../releases/v0.2.0-drill.json) dùng trong diễn tập ghi commit
+- Manifest [`v0.2.0-drill`](../releases/examples/v0.2.0-drill.json) (nay đã chuyển sang `examples/`) dùng trong diễn tập ghi commit
   `d2dffaf000…000`, không có trong git; remote cũng không có tag `v0.2.0-drill`.
 - Bản port lên EKS (Nguyễn Mai Hoàng Anh, 12/2026) dùng cùng alert rules và dashboard; xem
   mục 5 của [README](../../README.md#5-môi-trường-aws-eks-gitops).
