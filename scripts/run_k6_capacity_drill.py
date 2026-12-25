@@ -92,6 +92,8 @@ def run_k6_capacity_drill(
                     "docker",
                     "run",
                     "--rm",
+                    "--user",
+                    f"{os.getuid()}:{os.getgid()}",
                     "--network",
                     "host",
                     "-v",
