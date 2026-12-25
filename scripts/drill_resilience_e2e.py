@@ -315,7 +315,6 @@ def run_resilience_drill(
                     lock_dir=state_dir / ".deploy.lock",
                     operation="deploy",
                     timeout_seconds=0.4,
-                    poll_interval_seconds=0.1,
                 )
                 try:
                     lock2.acquire()
