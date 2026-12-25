@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from scripts.audit_trail import AuditTrail
 from scripts.deploy_history import DeploymentHistory
 from scripts.deploy_lock import DeploymentLock, DeploymentLockError
 from scripts.release_manifest import ReleaseManifest
@@ -74,6 +75,8 @@ class Deployer:
         dry_run: bool = False,
         skip_container_ops: bool = False,
         compose_overlays: Sequence[Path | str] = (),
+        pull_images: bool = True,
+        compose_project: str | None = None,
     ) -> None:
         self.manifest_path = Path(manifest_path).resolve()
         self.compose_file = Path(compose_file).resolve()
@@ -84,6 +87,8 @@ class Deployer:
         self.readiness_timeout_seconds = readiness_timeout_seconds
         self.dry_run = dry_run
         self.skip_container_ops = skip_container_ops
+        self.pull_images = pull_images
+        self.compose_project = compose_project
 
         self.current_manifest_file = self.state_dir / "current-manifest.json"
         self.previous_manifest_file = self.state_dir / "previous-manifest.json"
@@ -91,6 +96,7 @@ class Deployer:
         self.lock_dir = self.state_dir / ".deploy.lock"
         self.history = DeploymentHistory(state_dir=self.state_dir)
         self.history_file = self.history.history_file
+        self.audit = AuditTrail(state_dir=self.state_dir)
 
     def execute_command(self, cmd: list[str], cwd: Path | None = None) -> None:
         cmd_str = " ".join(cmd)
@@ -146,18 +152,21 @@ class Deployer:
             return
         # Run Alembic from the release image itself: the demo host has neither the
         # backend dependencies nor a published database port.
-        cmd = [
-            "docker",
-            "compose",
-            "--env-file",
-            str(self.env_file),
-            *compose_file_args(self.compose_file, self.compose_overlays),
-            "--profile",
-            "migrate",
-            "run",
-            "--rm",
-            "migrate",
-        ]
+        cmd = ["docker", "compose"]
+        if self.compose_project:
+            cmd.extend(["-p", self.compose_project])
+        cmd.extend(
+            [
+                "--env-file",
+                str(self.env_file),
+                *compose_file_args(self.compose_file, self.compose_overlays),
+                "--profile",
+                "migrate",
+                "run",
+                "--rm",
+                "migrate",
+            ]
+        )
         self.execute_command(cmd)
 
     def deploy_containers(self, manifest: ReleaseManifest) -> None:
@@ -168,13 +177,16 @@ class Deployer:
             print(f"[INFO] Pulling immutable image by digest: {spec.pinned_reference}")
         if not self.skip_container_ops:
             # 1. Pull pinned digests
-            for spec in pinned_images:
-                self.execute_command(["docker", "pull", spec.pinned_reference])
+            if self.pull_images:
+                for spec in pinned_images:
+                    self.execute_command(["docker", "pull", spec.pinned_reference])
 
             # 2. Recreate containers using docker compose builder
             compose_cmd = build_compose_up_command(
                 self.env_file, self.compose_file, overlays=self.compose_overlays
             )
+            if self.compose_project:
+                compose_cmd = ["docker", "compose", "-p", self.compose_project, *compose_cmd[2:]]
             self.execute_command(compose_cmd)
 
     def run_smoke_tests(self, manifest: ReleaseManifest) -> bool:
@@ -203,10 +215,16 @@ class Deployer:
                 return False
         return True
 
-    def trigger_auto_rollback(self) -> None:
+    def trigger_auto_rollback(self, failed_release: str | None = None) -> None:
         print(
             "[ALERT] Deployment health or smoke test failed! Triggering automatic rollback...",
             file=sys.stderr,
+        )
+        self.audit.record(
+            "auto_rollback_triggered",
+            release=failed_release,
+            status="warning",
+            details={"previous_manifest": str(self.previous_manifest_file)},
         )
         if not self.previous_manifest_file.exists():
             print(
@@ -227,6 +245,8 @@ class Deployer:
             skip_container_ops=self.skip_container_ops,
             dry_run=self.dry_run,
             acquire_lock=False,  # Deployer process already holds deployment lock
+            pull_images=self.pull_images,
+            compose_project=self.compose_project,
         )
         rollbacker.run()
 
@@ -255,50 +275,74 @@ class Deployer:
                 target_release=manifest.release,
                 timeout_seconds=5.0,
             ):
-                # 0. Pre-flight verification gate
-                checksum = manifest.compute_checksum()
-                print(f"[PRE-FLIGHT] Manifest integrity verified (SHA-256: {checksum[:16]}...)")
-
-                # 1. Backup current manifest to previous before updating
-                if self.current_manifest_file.exists():
-                    curr_content = self.current_manifest_file.read_text(encoding="utf-8")
-                    self.previous_manifest_file.write_text(curr_content, encoding="utf-8")
-                    print(f"[INFO] Backed up current manifest to {self.previous_manifest_file}")
-
-                # 2. Write environment variables for compose
-                self.prepare_environment_file(manifest)
-
-                # 3. Apply database migrations
-                self.apply_migrations(manifest)
-
-                # 4. Deploy containers via compose
+                self.audit.record(
+                    "lock_acquired",
+                    release=manifest.release,
+                    details={"operation": "deploy"},
+                )
                 try:
-                    self.deploy_containers(manifest)
-                except Exception as exc:
-                    print(f"[ERROR] Container recreation failed: {exc}", file=sys.stderr)
-                    self.trigger_auto_rollback()
-                    raise
-
-                # 5. Run readiness and smoke test
-                smoke_ok = self.run_smoke_tests(manifest)
-                if not smoke_ok:
-                    self.trigger_auto_rollback()
-                    raise RuntimeError(
-                        f"Deployment failed post-deploy smoke tests for {manifest.release}. "
-                        "Automatic rollback executed."
+                    self.audit.record(
+                        "deploy_started",
+                        release=manifest.release,
+                        details={"commit_sha": manifest.commit_sha, "dry_run": self.dry_run},
+                    )
+                    # 0. Pre-flight verification gate
+                    checksum = manifest.compute_checksum()
+                    print(
+                        f"[PRE-FLIGHT] Manifest integrity verified (SHA-256: {checksum[:16]}...)"
                     )
 
-                # 6. Save current active manifest
-                if not self.dry_run:
-                    self.current_manifest_file.write_text(
-                        manifest.to_json() + "\n", encoding="utf-8"
-                    )
+                    # 1. Backup current manifest to previous before updating
+                    if self.current_manifest_file.exists():
+                        curr_content = self.current_manifest_file.read_text(encoding="utf-8")
+                        self.previous_manifest_file.write_text(curr_content, encoding="utf-8")
+                        print(f"[INFO] Backed up current manifest to {self.previous_manifest_file}")
 
-                elapsed = time.monotonic() - start_time
-                print("=" * 60)
-                print(f"Deployment SUCCESSFUL for {manifest.release} in {elapsed:.2f}s!")
-                print(f"Active manifest recorded at: {self.current_manifest_file}")
-                print("=" * 60)
+                    # 2. Write environment variables for compose
+                    self.prepare_environment_file(manifest)
+
+                    # 3. Apply database migrations
+                    self.apply_migrations(manifest)
+
+                    # 4. Deploy containers via compose
+                    try:
+                        self.deploy_containers(manifest)
+                    except Exception as exc:
+                        print(f"[ERROR] Container recreation failed: {exc}", file=sys.stderr)
+                        self.trigger_auto_rollback(failed_release=manifest.release)
+                        raise
+
+                    # 5. Run readiness and smoke test
+                    smoke_ok = self.run_smoke_tests(manifest)
+                    if not smoke_ok:
+                        self.audit.record(
+                            "smoke_failed",
+                            release=manifest.release,
+                            status="error",
+                        )
+                        self.trigger_auto_rollback(failed_release=manifest.release)
+                        raise RuntimeError(
+                            f"Deployment failed post-deploy smoke tests for {manifest.release}. "
+                            "Automatic rollback executed."
+                        )
+
+                    # 6. Save current active manifest
+                    if not self.dry_run:
+                        self.current_manifest_file.write_text(
+                            manifest.to_json() + "\n", encoding="utf-8"
+                        )
+
+                    elapsed = time.monotonic() - start_time
+                    print("=" * 60)
+                    print(f"Deployment SUCCESSFUL for {manifest.release} in {elapsed:.2f}s!")
+                    print(f"Active manifest recorded at: {self.current_manifest_file}")
+                    print("=" * 60)
+                finally:
+                    self.audit.record(
+                        "lock_released",
+                        release=manifest.release,
+                        details={"operation": "deploy"},
+                    )
 
 
 def main() -> None:
