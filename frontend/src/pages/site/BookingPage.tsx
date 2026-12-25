@@ -255,7 +255,7 @@ export function BookingPage({ account }: { account?: Account }): ReactNode {
       doctor_id: doctor.id,
       starts_at: slot,
       reason: composedReason,
-      ...(activeHold ? { holder_token: holderToken } : {}),
+      ...(slotMapQuery.data !== undefined ? { holder_token: holderToken } : {}),
       ...(bookingFor === "family" && selectedFamilyId ? { patient_id: selectedFamilyId } : {}),
     });
   }

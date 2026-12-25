@@ -199,7 +199,7 @@ export function DoctorQueuePage({ account }: { account: Account }): ReactNode {
             <div className="date-strip__nav">
               <input
                 type="date"
-                aria-label="Chọn ngày khám"
+                aria-label="Ngày"
                 value={date}
                 onChange={(event) => {
                   setDate(event.target.value);
@@ -221,6 +221,10 @@ export function DoctorQueuePage({ account }: { account: Account }): ReactNode {
           </div>
 
           <VisitDayStrip days={daysQuery.data} selected={date} today={today} onSelect={setDate} />
+
+          {date > today ? (
+            <p className="form-note">Ngày chưa tới: chỉ xem lịch, chưa ghi nhận đến khám được.</p>
+          ) : null}
 
           <div className="visits-toolbar">
             <div className="filter-tabs" role="tablist" aria-label="Lọc hàng đợi">

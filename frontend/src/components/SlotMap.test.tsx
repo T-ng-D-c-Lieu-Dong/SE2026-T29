@@ -54,10 +54,10 @@ describe("SlotMap", () => {
 
     expect(screen.getByText(/Trống \(1\)/)).toBeVisible();
     expect(screen.getByText(/Đã đặt \(1\)/)).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent(/Đang giữ khung giờ 09:00/);
-    expect(screen.getByRole("button", { name: "08:00" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "08:30" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "09:30" })).toBeDisabled();
+    expect(screen.getByTestId("hold-banner")).toHaveTextContent(/Đang giữ khung giờ 09:00/);
+    expect(screen.getByRole("button", { name: /^08:00/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^08:30/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^09:30/ })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "09:00" }));
     expect(onSelect).toHaveBeenCalledWith("2026-12-25T09:00:00+07:00");

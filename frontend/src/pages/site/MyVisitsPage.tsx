@@ -506,7 +506,7 @@ function MyVisits({
                 ) : null}
 
                 {visit.status === "cancelled" && visit.cancel_reason ? (
-                  <p className="visit-ticket__note">Lý do huỷ: {visit.cancel_reason}</p>
+                  <p className="visit-ticket__note">Lý do: {visit.cancel_reason}</p>
                 ) : null}
 
                 {visit.prescription_status ? (

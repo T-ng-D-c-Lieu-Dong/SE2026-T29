@@ -219,16 +219,15 @@ export function DoctorDetailPage({ doctorId, account }: DoctorDetailPageProps): 
                       <div className="reviews-bars">
                         {[5, 4, 3, 2, 1].map((star) => {
                           const count = reviews.rating_breakdown[String(star)] ?? 0;
-                          const pct =
-                            reviews.review_count > 0
-                              ? Math.round((count / reviews.review_count) * 100)
-                              : 0;
                           return (
                             <div key={star} className="reviews-bar-row">
                               <span>{star} ★</span>
-                              <div className="reviews-bar-track">
-                                <div className="reviews-bar-fill" style={{ width: `${pct}%` }} />
-                              </div>
+                              <progress
+                                className="reviews-bar-progress"
+                                value={count}
+                                max={Math.max(1, reviews.review_count)}
+                                aria-label={`${star} sao: ${count} đánh giá`}
+                              />
                               <span className="reviews-bar-count">{count}</span>
                             </div>
                           );

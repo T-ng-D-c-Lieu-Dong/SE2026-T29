@@ -111,13 +111,13 @@ export function SlotMap({
       </div>
 
       {selectedSlot && holdExpiresAt && remainingMs > 0 ? (
-        <div className="hold-banner" role="status">
+        <div className="hold-banner" aria-live="polite" data-testid="hold-banner">
           Đang giữ khung giờ <strong>{formatTime(selectedSlot)}</strong> cho bạn trong{" "}
           <strong>{formatCountdown(remainingMs)}</strong>
         </div>
       ) : null}
 
-      <ul className="slot-groups" aria-label="Sơ đồ giờ khám trong ngày">
+      <ul className="slot-groups" aria-label="Giờ khám trống">
         {groupSlotsByPeriod(entries).map((period) => {
           const openInPeriod = period.slots.filter(
             (slot) => slot.state === "available" || (slot.state === "held" && slot.held_by_me),
@@ -151,6 +151,11 @@ export function SlotMap({
                         type="button"
                         className={`slot ${stateClass}`}
                         aria-pressed={selected}
+                        aria-label={
+                          selectable
+                            ? undefined
+                            : `${formatTime(slot.starts_at)} · ${STATE_LABELS[slot.state]}`
+                        }
                         title={`${formatDateTime(slot.starts_at)} — ${
                           isMine ? "Bạn đang giữ chỗ" : STATE_LABELS[slot.state]
                         }`}
