@@ -288,9 +288,7 @@ class Deployer:
                     )
                     # 0. Pre-flight verification gate
                     checksum = manifest.compute_checksum()
-                    print(
-                        f"[PRE-FLIGHT] Manifest integrity verified (SHA-256: {checksum[:16]}...)"
-                    )
+                    print(f"[PRE-FLIGHT] Manifest integrity verified (SHA-256: {checksum[:16]}...)")
 
                     # 1. Backup current manifest to previous before updating
                     if self.current_manifest_file.exists():

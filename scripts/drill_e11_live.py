@@ -244,9 +244,7 @@ def run_e11_drill(
                 for _ in range(12):
                     req_seq += 1
                     futures.append(
-                        pool.submit(
-                            _send_booking_request, backend_url, slot_iso, f"e11-{req_seq}"
-                        )
+                        pool.submit(_send_booking_request, backend_url, slot_iso, f"e11-{req_seq}")
                     )
                     futures.append(pool.submit(_send_slots_request, backend_url, target_date))
                 for fut in futures:
@@ -326,12 +324,8 @@ def run_e11_drill(
         _run_compose(project, base_env, ["down", "-v", "--remove-orphans"])
         raw_log_out.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
 
-    mttd_sec = (
-        round(t_firing_mono - t0_mono, 2) if (t_firing_mono and t0_mono) else None
-    )
-    pending_sec = (
-        round(t_pending_mono - t0_mono, 2) if (t_pending_mono and t0_mono) else None
-    )
+    mttd_sec = round(t_firing_mono - t0_mono, 2) if (t_firing_mono and t0_mono) else None
+    pending_sec = round(t_pending_mono - t0_mono, 2) if (t_pending_mono and t0_mono) else None
     resolve_sec = (
         round(t_resolved_mono - t_fault_off_mono, 2)
         if (t_resolved_mono and t_fault_off_mono)

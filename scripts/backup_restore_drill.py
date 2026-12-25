@@ -124,10 +124,7 @@ def _post_appointment(base_url: str, customer_name: str, starts_at: str, caller_
 def _query_db_checksum(
     project: str, compose_path: Path, env: dict[str, str]
 ) -> tuple[str, list[str]]:
-    sql = (
-        "SELECT id::text || '|' || customer_name || '|' || status "
-        "FROM appointments ORDER BY id;"
-    )
+    sql = "SELECT id::text || '|' || customer_name || '|' || status FROM appointments ORDER BY id;"
     out = subprocess.check_output(
         [
             "docker",

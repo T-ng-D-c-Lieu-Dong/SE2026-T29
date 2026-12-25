@@ -211,9 +211,7 @@ def run_prr_audit(
             raw_rel = str(ev_data.get("raw_log_path", ""))
             raw_path = root / raw_rel
             if not raw_path.is_file():
-                issues.append(
-                    AuditIssue("missing_raw_log", ev_rel, f"Raw log missing: {raw_rel}")
-                )
+                issues.append(AuditIssue("missing_raw_log", ev_rel, f"Raw log missing: {raw_rel}"))
             else:
                 actual_sha = sha256_file(raw_path)
                 expected_sha = str(ev_data.get("raw_log_sha256", ""))
@@ -279,9 +277,7 @@ def run_prr_audit(
     # 7. Official manifests must pass fail-closed manifest validator
     manifests_dir = root / "docs" / "releases"
     manifest_paths = sorted(manifests_dir.glob("*.json")) if manifests_dir.is_dir() else []
-    m_report = validate_manifest_files(
-        manifest_paths, repo_root=root, check_git=check_git_ancestry
-    )
+    m_report = validate_manifest_files(manifest_paths, repo_root=root, check_git=check_git_ancestry)
     if not m_report.valid:
         for m_issue in m_report.issues:
             issues.append(

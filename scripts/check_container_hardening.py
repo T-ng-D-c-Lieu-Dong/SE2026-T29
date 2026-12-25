@@ -235,9 +235,7 @@ def run_hardening_checks(
     for rel in workflow_files:
         path = root / rel
         checked.append(rel)
-        issues.extend(
-            check_workflow_file(path, forbid_or_true=path.name in QUALITY_GATE_WORKFLOWS)
-        )
+        issues.extend(check_workflow_file(path, forbid_or_true=path.name in QUALITY_GATE_WORKFLOWS))
 
     return HardeningReport(passed=len(issues) == 0, checked_files=checked, issues=issues)
 
