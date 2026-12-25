@@ -98,9 +98,9 @@ def render_prr_metrics_block(repo_root: Path = REPO_ROOT) -> str:
             f"| **{len(evidences)}** | `docs/evidence/index.json` |"
         ),
         (
-            f"| Official semver tags (`n`, DORA sample size) "
-            f"| **{dora['production_release_sample_size']}** (`{dora['statistical_status']}`) "
-            "| `scripts/dora_metrics.py` |"
+            f"| DORA statistical status (`n < 5` threshold) "
+            f"| **`{dora['statistical_status']}`** "
+            "| `python3 -m scripts.sre_cli dora` |"
         ),
         "",
         "### Kết quả đo thực tế từ Runtime Evidence JSON (Auto-generated)",
