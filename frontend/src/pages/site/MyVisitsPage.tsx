@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cancelVisit, listVisits } from "../../api/clinic";
 import { describeError, type ErrorDescription } from "../../api/client";
 import { ErrorBanner, StatusBanner } from "../../components/Banners";
+import { BookingTicketCard } from "../../components/BookingTicketCard";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DoctorAvatar } from "../../components/DoctorAvatar";
 import {
   ArrowRightIcon,
   ChevronLeftIcon,
@@ -13,12 +15,19 @@ import {
 } from "../../components/Icons";
 import { MyPrescriptionDialog } from "../../components/MyPrescriptionDialog";
 import { RescheduleDialog } from "../../components/RescheduleDialog";
+import { ReviewDialog } from "../../components/ReviewDialog";
+import { CardSkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
 import { VisitDetailDialog } from "../../components/VisitDetailDialog";
-import { doctorLabel, PRESCRIPTION_STATUS_LABELS } from "../../labels";
+import {
+  doctorLabel,
+  formatMoney,
+  PRESCRIPTION_STATUS_LABELS,
+  RELATIONSHIP_LABELS,
+} from "../../labels";
 import { formatDate, formatDateTime, formatTime } from "../../time";
 import type { Account, Visit, VisitStatus } from "../../types";
-import { siteHref } from "./routes";
+import { doctorDetailHref, siteHref } from "./routes";
 import { SiteFrame } from "./SiteFrame";
 
 const PAGE_SIZE = 10;
@@ -52,7 +61,8 @@ function tabFilters(tab: VisitTab, search: string): VisitFilters {
   }
 }
 
-/** A patient's visits: filtering, details/notes, rescheduling, cancelling, and prescriptions. */
+/** A patient's visits presented as scannable Appointment Ticket Cards with QR check-in pass,
+ * live queue progress, 1-click rebooking, rescheduling, cancelling, prescriptions, and verified reviews. */
 export function MyVisitsPage({ account }: { account: Account }): ReactNode {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
@@ -63,6 +73,8 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
   const [cancelReason, setCancelReason] = useState("");
   const [rescheduleTarget, setRescheduleTarget] = useState<Visit | null>(null);
   const [detailTarget, setDetailTarget] = useState<Visit | null>(null);
+  const [ticketTarget, setTicketTarget] = useState<Visit | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<Visit | null>(null);
   const [prescriptionVisit, setPrescriptionVisit] = useState<Visit | null>(null);
   const [page, setPage] = useState(0);
 
@@ -81,6 +93,7 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["doctor-slots"] }),
       queryClient.invalidateQueries({ queryKey: ["doctor-available-days"] }),
+      queryClient.invalidateQueries({ queryKey: ["doctor-directory"] }),
       queryClient.invalidateQueries({ queryKey: ["visits"] }),
     ]);
   }
@@ -108,7 +121,13 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
       account={account}
       page="visits"
       title={`Xin chào, ${account.full_name}`}
-      subtitle="Lịch khám của bạn: theo dõi, đổi lịch, sửa ghi chú, huỷ lịch và xem đơn thuốc."
+      subtitle="Quản lý phiếu khám QR, theo dõi số thứ tự trực tiếp, xem kết quả khám, đơn thuốc và đánh giá bác sĩ."
+      heroActions={
+        <a className="button button--primary button--sm" href={siteHref("booking")}>
+          Đặt lịch mới
+          <ArrowRightIcon className="button__icon" />
+        </a>
+      }
     >
       <main className="container layout layout--single">
         <section className="panel panel--appointments" aria-labelledby="visits-heading">
@@ -119,12 +138,13 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
               </span>
               <div>
                 <h2 id="visits-heading">Lịch khám của tôi</h2>
-                <p className="panel__subtitle">Lịch mới nhất ở trên cùng</p>
+                <p className="panel__subtitle">
+                  Phiếu khám mới nhất ở trên cùng · Bấm "Phiếu QR" khi đến phòng khám
+                </p>
               </div>
             </div>
-            <a className="button button--primary button--sm" href={siteHref("booking")}>
-              Đặt lịch mới
-              <ArrowRightIcon className="button__icon" />
+            <a className="button button--ghost button--sm" href={siteHref("doctors")}>
+              Tìm bác sĩ khác
             </a>
           </div>
 
@@ -166,6 +186,7 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
               {error ? <ErrorBanner message={error.message} traceId={error.traceId} /> : null}
             </div>
           ) : null}
+
           <MyVisits
             visits={visitsQuery.data?.items}
             total={visitsQuery.data?.total ?? 0}
@@ -174,6 +195,10 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
             hasFilter={tab !== "all" || search.trim() !== ""}
             page={page}
             onPageChange={setPage}
+            onOpenTicket={(visit) => {
+              clearFeedback();
+              setTicketTarget(visit);
+            }}
             onViewDetail={(visit) => {
               clearFeedback();
               setDetailTarget(visit);
@@ -188,6 +213,10 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
               setCancelTarget(visit);
             }}
             onViewPrescription={setPrescriptionVisit}
+            onRequestReview={(visit) => {
+              clearFeedback();
+              setReviewTarget(visit);
+            }}
             onRetry={() => {
               void visitsQuery.refetch();
             }}
@@ -234,6 +263,46 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
         </label>
       </ConfirmDialog>
 
+      {ticketTarget ? (
+        <div className="dialog-backdrop" role="presentation">
+          <div
+            className="dialog dialog--wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ticket-modal-title"
+          >
+            <div className="dialog__head">
+              <h2 id="ticket-modal-title">Phiếu khám điện tử</h2>
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                onClick={() => {
+                  setTicketTarget(null);
+                }}
+              >
+                Đóng
+              </button>
+            </div>
+            <BookingTicketCard
+              visitForIcs={ticketTarget}
+              data={{
+                bookingCode: ticketTarget.booking_code ?? "—",
+                startsAt: ticketTarget.starts_at,
+                status: ticketTarget.status,
+                doctor: ticketTarget.doctor,
+                consultationFee: ticketTarget.consultation_fee,
+                patientName: ticketTarget.patient_name ?? account.full_name,
+                patientRelationship: ticketTarget.patient_relationship,
+                queueNumber: ticketTarget.queue_number,
+                currentQueueNumber: ticketTarget.current_queue_number,
+                aheadInQueue: ticketTarget.ahead_in_queue,
+                estimatedWaitMinutes: ticketTarget.estimated_wait_minutes,
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+
       {rescheduleTarget ? (
         <RescheduleDialog
           visit={rescheduleTarget}
@@ -270,6 +339,20 @@ export function MyVisitsPage({ account }: { account: Account }): ReactNode {
           }}
         />
       ) : null}
+
+      {reviewTarget ? (
+        <ReviewDialog
+          visit={reviewTarget}
+          onSuccess={() => {
+            setReviewTarget(null);
+            setError(null);
+            setNotice("Cảm ơn bạn đã gửi đánh giá xác thực cho bác sĩ!");
+          }}
+          onClose={() => {
+            setReviewTarget(null);
+          }}
+        />
+      ) : null}
     </SiteFrame>
   );
 }
@@ -282,10 +365,12 @@ interface MyVisitsProps {
   hasFilter: boolean;
   page: number;
   onPageChange: (page: number) => void;
+  onOpenTicket: (visit: Visit) => void;
   onViewDetail: (visit: Visit) => void;
   onRequestReschedule: (visit: Visit) => void;
   onRequestCancel: (visit: Visit) => void;
   onViewPrescription: (visit: Visit) => void;
+  onRequestReview: (visit: Visit) => void;
   onRetry: () => void;
 }
 
@@ -297,18 +382,16 @@ function MyVisits({
   hasFilter,
   page,
   onPageChange,
+  onOpenTicket,
   onViewDetail,
   onRequestReschedule,
   onRequestCancel,
   onViewPrescription,
+  onRequestReview,
   onRetry,
 }: MyVisitsProps): ReactNode {
   if (isLoading) {
-    return (
-      <p className="loading" role="status">
-        Đang tải lịch khám…
-      </p>
-    );
+    return <CardSkeletonList count={3} />;
   }
   if (error) {
     return <ErrorBanner message={error.message} traceId={error.traceId} onRetry={onRetry} />;
@@ -325,11 +408,11 @@ function MyVisits({
         <p className="empty__hint">
           {hasFilter
             ? "Thử đổi bộ lọc hoặc xoá từ khoá tìm kiếm."
-            : "Lịch bạn đặt sẽ hiện ở đây cùng mã lịch."}
+            : "Lịch bạn đặt sẽ hiện ở đây dạng phiếu khám điện tử kèm mã QR."}
         </p>
         {!hasFilter ? (
-          <a className="button button--ghost" href={siteHref("booking")}>
-            Đặt lịch khám
+          <a className="button button--primary" href={siteHref("booking")}>
+            Đặt lịch khám ngay
           </a>
         ) : null}
       </div>
@@ -339,74 +422,144 @@ function MyVisits({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return (
     <div className="appointment-list">
-      <table className="table">
-        <caption className="sr-only">Lịch khám của tôi</caption>
-        <thead>
-          <tr>
-            <th scope="col">Thời gian</th>
-            <th scope="col">Bác sĩ</th>
-            <th scope="col">Trạng thái</th>
-            <th scope="col">
-              <span className="sr-only">Thao tác</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {visits.map((visit) => (
-            <tr key={visit.id} className={`appointment-row appointment-row--${visit.status}`}>
-              <td data-label="Thời gian">
-                <span className="cell-time">{formatTime(visit.starts_at)}</span>
-                <span className="cell-date"> · {formatDate(visit.starts_at)}</span>
-                {visit.booking_code ? (
-                  <span className="cell-meta">
-                    Mã lịch <code className="booking-code">{visit.booking_code}</code>
-                  </span>
+      <div className="ticket-cards" role="table" aria-label="Lịch khám của tôi">
+        <div className="sr-only" role="row">
+          <span role="columnheader">Thời gian</span>
+          <span role="columnheader">Bác sĩ</span>
+          <span role="columnheader">Trạng thái</span>
+          <span role="columnheader">Thao tác</span>
+        </div>
+
+        {visits.map((visit) => {
+          const isActiveUpcoming =
+            visit.status === "booked" ||
+            visit.status === "checked_in" ||
+            visit.status === "in_progress";
+          return (
+            <article
+              key={visit.id}
+              role="row"
+              className={`visit-ticket visit-ticket--${visit.status}`}
+            >
+              <div className="visit-ticket__top" role="cell">
+                <div className="visit-ticket__time-group">
+                  {visit.queue_number ? (
+                    <span className="queue-pill">STT #{visit.queue_number}</span>
+                  ) : null}
+                  <strong className="visit-ticket__time">{formatTime(visit.starts_at)}</strong>
+                  <span className="visit-ticket__date">· {formatDate(visit.starts_at)}</span>
+                </div>
+                <div className="visit-ticket__badges">
+                  {visit.booking_code ? (
+                    <span className="visit-ticket__code">
+                      Mã lịch <code className="booking-code">{visit.booking_code}</code>
+                    </span>
+                  ) : null}
+                  <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
+                </div>
+              </div>
+
+              <div className="visit-ticket__body" role="cell">
+                <DoctorAvatar
+                  fullName={visit.doctor.full_name}
+                  specialtyName={visit.doctor.specialty_name}
+                  size="md"
+                />
+                <div className="visit-ticket__info">
+                  <p className="visit-ticket__doctor">
+                    <a href={doctorDetailHref(visit.doctor.id)}>{doctorLabel(visit.doctor)}</a>
+                  </p>
+                  <p className="visit-ticket__meta">
+                    {visit.doctor.specialty_name}
+                    {visit.doctor.room ? ` · ${visit.doctor.room}` : ""}
+                    {visit.consultation_fee ? ` · ${formatMoney(visit.consultation_fee)}` : ""}
+                  </p>
+                  {visit.patient_relationship && visit.patient_name ? (
+                    <p className="visit-ticket__family-tag">
+                      Đặt hộ: <strong>{visit.patient_name}</strong> (
+                      {RELATIONSHIP_LABELS[visit.patient_relationship]})
+                    </p>
+                  ) : null}
+                  {visit.reason ? (
+                    <p className="visit-ticket__reason">Lý do: {visit.reason}</p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="visit-ticket__status-extra" role="cell">
+                {visit.status === "checked_in" &&
+                visit.ahead_in_queue !== undefined &&
+                visit.ahead_in_queue !== null ? (
+                  <div className="visit-ticket__live-bar">
+                    <span className="live-dot" aria-hidden="true" />
+                    <span>
+                      {visit.current_queue_number
+                        ? `Đang khám STT #${visit.current_queue_number} · `
+                        : ""}
+                      Còn <strong>{visit.ahead_in_queue} người</strong> trước bạn
+                      {visit.estimated_wait_minutes !== undefined &&
+                      visit.estimated_wait_minutes !== null
+                        ? ` (~${visit.estimated_wait_minutes} phút)`
+                        : ""}
+                    </span>
+                  </div>
                 ) : null}
-              </td>
-              <td data-label="Bác sĩ">
-                <span className="cell-strong">{doctorLabel(visit.doctor)}</span>
-                <span className="cell-meta">
-                  {visit.doctor.specialty_name}
-                  {visit.doctor.room ? ` · ${visit.doctor.room}` : ""}
-                </span>
-                {visit.reason ? <span className="cell-meta">Lý do: {visit.reason}</span> : null}
-              </td>
-              <td data-label="Trạng thái">
-                <StatusBadge status={visit.status} cancelledBy={visit.cancelled_by} />
+
                 {visit.status === "cancelled" && visit.cancel_reason ? (
-                  <span className="cell-meta">Lý do: {visit.cancel_reason}</span>
+                  <p className="visit-ticket__note">Lý do: {visit.cancel_reason}</p>
                 ) : null}
+
                 {visit.prescription_status ? (
-                  <span className="cell-meta">
+                  <span className="trust-pill trust-pill--insurance">
                     {PRESCRIPTION_STATUS_LABELS[visit.prescription_status]}
                   </span>
                 ) : null}
-              </td>
-              <td className="table__actions">
-                <button
-                  type="button"
-                  className="button button--ghost button--sm"
-                  onClick={() => {
-                    onViewDetail(visit);
-                  }}
-                >
-                  Chi tiết
-                </button>
-                {visit.cancellable_until ? (
-                  <>
+
+                {visit.review_rating ? (
+                  <span className="trust-pill trust-pill--star">
+                    Đã đánh giá ★ {visit.review_rating}/5
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="visit-ticket__footer" role="cell">
+                <div className="visit-ticket__actions">
+                  {isActiveUpcoming && visit.booking_code ? (
                     <button
                       type="button"
-                      className="button button--ghost button--sm"
+                      className="button button--primary button--sm"
                       onClick={() => {
-                        onRequestReschedule(visit);
+                        onOpenTicket(visit);
                       }}
                     >
-                      Đổi lịch
+                      Mở phiếu QR
                     </button>
-                    <div className="cancel-cell">
+                  ) : null}
+
+                  <button
+                    type="button"
+                    className="button button--ghost button--sm"
+                    onClick={() => {
+                      onViewDetail(visit);
+                    }}
+                  >
+                    Chi tiết
+                  </button>
+
+                  {visit.cancellable_until ? (
+                    <>
                       <button
                         type="button"
-                        className="button button--danger-ghost"
+                        className="button button--ghost button--sm"
+                        onClick={() => {
+                          onRequestReschedule(visit);
+                        }}
+                      >
+                        Đổi lịch
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--danger-ghost button--sm"
                         aria-label={`Huỷ lịch khám lúc ${formatDateTime(visit.starts_at)}`}
                         onClick={() => {
                           onRequestCancel(visit);
@@ -414,45 +567,63 @@ function MyVisits({
                       >
                         Huỷ lịch
                       </button>
-                      <span className="cell-meta">
-                        Huỷ/đổi đến {formatDateTime(visit.cancellable_until)}
-                      </span>
-                    </div>
-                  </>
+                    </>
+                  ) : null}
+
+                  {visit.prescription_status ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--sm"
+                      aria-label={`Xem đơn thuốc lần khám ${formatDateTime(visit.starts_at)}`}
+                      onClick={() => {
+                        onViewPrescription(visit);
+                      }}
+                    >
+                      Xem đơn thuốc
+                    </button>
+                  ) : null}
+
+                  {visit.status === "completed" && !visit.review_rating ? (
+                    <button
+                      type="button"
+                      className="button button--primary button--sm"
+                      onClick={() => {
+                        onRequestReview(visit);
+                      }}
+                    >
+                      Đánh giá bác sĩ ★
+                    </button>
+                  ) : null}
+
+                  {visit.status === "completed" || visit.status === "cancelled" ? (
+                    <a
+                      className="button button--ghost button--sm"
+                      href={siteHref("booking", {
+                        specialty: visit.doctor.specialty_id,
+                        doctor: visit.doctor.id,
+                      })}
+                    >
+                      {visit.status === "completed" ? "Đặt tái khám" : "Đặt lại"}
+                    </a>
+                  ) : null}
+                </div>
+
+                {visit.cancellable_until ? (
+                  <p className="visit-ticket__deadline">
+                    Huỷ/đổi đến {formatDateTime(visit.cancellable_until)}
+                  </p>
                 ) : null}
-                {visit.prescription_status ? (
-                  <button
-                    type="button"
-                    className="button button--ghost"
-                    aria-label={`Xem đơn thuốc lần khám ${formatDateTime(visit.starts_at)}`}
-                    onClick={() => {
-                      onViewPrescription(visit);
-                    }}
-                  >
-                    Xem đơn thuốc
-                  </button>
-                ) : null}
-                {visit.status === "completed" || visit.status === "cancelled" ? (
-                  <a
-                    className="button button--ghost button--sm"
-                    href={siteHref("booking", {
-                      specialty: visit.doctor.specialty_id,
-                      doctor: visit.doctor.id,
-                    })}
-                  >
-                    Đặt lại
-                  </a>
-                ) : null}
+
                 {visit.status === "booked" && !visit.cancellable_until ? (
-                  <span className="cell-meta cancel-closed">
+                  <p className="visit-ticket__deadline cancel-closed">
                     Đã quá hạn huỷ/đổi. Gọi phòng khám nếu không đến được.
-                  </span>
+                  </p>
                 ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
       {total > PAGE_SIZE ? (
         <nav className="pagination" aria-label="Phân trang lịch khám">

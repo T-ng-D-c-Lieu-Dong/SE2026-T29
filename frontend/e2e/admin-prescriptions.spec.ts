@@ -75,7 +75,7 @@ test("bác sĩ kê đơn, bệnh nhân xem đơn, quản trị phát thuốc: th
     // The doctor's steps before the prescription are covered by doctor-visit.spec.ts.
     const signedIn = await doctorContext.request.post("/api/auth/login", { data: doctor.account });
     expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
-    for (const step of ["check-in", "complete"]) {
+    for (const step of ["check-in", "start", "complete"]) {
       const done = await doctorContext.request.post(`/api/staff/appointments/${visitId}/${step}`);
       expect(done.ok(), await done.text()).toBeTruthy();
     }
@@ -84,7 +84,8 @@ test("bác sĩ kê đơn, bệnh nhân xem đơn, quản trị phát thuốc: th
     await doctorPage.goto("/");
     await doctorPage.getByLabel("Ngày", { exact: true }).fill(date);
     const row = doctorPage.getByRole("row").filter({ hasText: patient.fullName });
-    await row.getByRole("button", { name: `Kê đơn cho ${patient.fullName}` }).click();
+    await row.getByRole("link", { name: "Xem hồ sơ" }).click();
+    await doctorPage.getByRole("button", { name: "Kê đơn thuốc" }).click();
     const form = doctorPage.getByRole("dialog", { name: `Kê đơn cho ${patient.fullName}` });
     await form.getByLabel("Chẩn đoán").fill("E2E viêm họng cấp");
     const first = form.getByRole("group", { name: "Thuốc 1" });
@@ -96,10 +97,8 @@ test("bác sĩ kê đơn, bệnh nhân xem đơn, quản trị phát thuốc: th
     await second.getByRole("combobox", { name: /^Tên thuốc/ }).selectOption(scarce.id);
     await second.getByLabel("Số lượng").fill("3");
     await form.getByRole("button", { name: "Lưu đơn thuốc" }).click();
-    await expect(doctorPage.getByRole("status")).toContainText(
-      `Đã lưu đơn thuốc cho ${patient.fullName}.`,
-    );
-    await expect(row.getByRole("button", { name: /^Sửa đơn/ })).toBeVisible();
+    await expect(doctorPage.getByRole("status")).toContainText("Đã lưu đơn thuốc");
+    await expect(doctorPage.getByRole("button", { name: /Sửa \/ Xem đơn thuốc/ })).toBeVisible();
 
     await patientPage.reload();
     const visit = visitsTable(patientPage).getByRole("row").nth(1);

@@ -9,12 +9,16 @@ import { PrescriptionDialog } from "../components/PrescriptionDialog";
 import { ClipboardListIcon, RefreshIcon } from "../components/Icons";
 import { PageFrame } from "../components/PageFrame";
 import { VisitDayStrip } from "../components/VisitDayStrip";
+import { WalkInBookingModal } from "../components/WalkInBookingModal";
+import { hashParts, useHash } from "../hashRoute";
 import { doctorLabel } from "../labels";
 import { formatTime, todayInBookingZone } from "../time";
 import type { Account, StaffVisit } from "../types";
+import { ProfilePage } from "./site/ProfilePage";
 
 const DONE_MESSAGES: Record<VisitStep, string> = {
   "check-in": "Đã ghi nhận đến khám",
+  start: "Đã gọi vào khám",
   "no-show": "Đã đánh dấu vắng",
   complete: "Đã ghi nhận khám xong",
 };
@@ -23,6 +27,14 @@ const DONE_MESSAGES: Record<VisitStep, string> = {
  * list, the days from today that have visits open their day in one click. Days still to come
  * are only to look at: check-in opens shortly before a visit. */
 export function StaffDayPage({ account }: { account: Account }): ReactNode {
+  const parts = hashParts(useHash());
+  if (parts[0] === "ho-so") {
+    return <ProfilePage account={account} />;
+  }
+  return <StaffDayWorkspace account={account} />;
+}
+
+function StaffDayWorkspace({ account }: { account: Account }): ReactNode {
   const view = account.role === "doctor" ? "doctor" : "reception";
   const queryClient = useQueryClient();
   const [date, setDate] = useState(() => todayInBookingZone());
@@ -30,6 +42,7 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
   const [prescribing, setPrescribing] = useState<StaffVisit | null>(null);
+  const [showWalkIn, setShowWalkIn] = useState(false);
 
   const today = todayInBookingZone();
   const visitsQuery = useQuery({
@@ -79,7 +92,15 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
       : "Check-in khi bệnh nhân đến quầy; đánh dấu vắng khi đã quá giờ hẹn.";
 
   return (
-    <PageFrame title={title} subtitle={subtitle} account={account}>
+    <PageFrame
+      title={title}
+      subtitle={subtitle}
+      account={account}
+      nav={[
+        { href: "#/", label: "Lịch trong ngày", current: true },
+        { href: "#/ho-so", label: "Hồ sơ", current: false },
+      ]}
+    >
       <main className="container layout layout--single">
         <section className="panel" aria-labelledby="day-heading">
           <div className="panel__header">
@@ -111,7 +132,18 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
                 />
               </label>
               {view === "reception" ? (
-                <DoctorFilter value={doctorId} onChange={setDoctorId} />
+                <>
+                  <DoctorFilter value={doctorId} onChange={setDoctorId} />
+                  <button
+                    type="button"
+                    className="button button--primary button--sm"
+                    onClick={() => {
+                      setShowWalkIn(true);
+                    }}
+                  >
+                    + Đặt lịch tại quầy
+                  </button>
+                </>
               ) : null}
               <button
                 type="button"
@@ -182,6 +214,22 @@ export function StaffDayPage({ account }: { account: Account }): ReactNode {
           }}
           onClose={() => {
             setPrescribing(null);
+          }}
+        />
+      ) : null}
+      {showWalkIn ? (
+        <WalkInBookingModal
+          onSuccess={(created) => {
+            setShowWalkIn(false);
+            setError(null);
+            setNotice(
+              `Đã tạo lịch tại quầy (${created.booking_code ?? "—"})${
+                created.queue_number ? ` · STT #${created.queue_number}` : ""
+              }.`,
+            );
+          }}
+          onClose={() => {
+            setShowWalkIn(false);
           }}
         />
       ) : null}

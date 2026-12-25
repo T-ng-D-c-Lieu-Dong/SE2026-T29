@@ -12,14 +12,20 @@ from uuid import UUID
 from app.domain import (
     AccessDeniedError,
     AppointmentNotFound,
+    CatalogConflict,
     CheckInClosed,
     DoctorNotFound,
+    DoctorUnavailable,
     InvalidSchedule,
+    InvalidSlot,
     InvalidTransition,
     NoShowTooEarly,
+    PatientNotFound,
+    PatientTimeConflict,
     RoomClosed,
     RoomInUse,
     RoomNotFound,
+    SlotAlreadyBooked,
     SpecialtyNotFound,
     TimeOffNotFound,
 )
@@ -30,15 +36,24 @@ from app.models import (
     Doctor,
     DoctorSchedule,
     DoctorTimeOff,
+    Patient,
     Room,
     Specialty,
     is_clinic_visit,
 )
-from app.repositories import AppointmentRepository, ClinicRepository, RoomSummary, StaffVisit
+from app.ownership import account_owner_id
+from app.repositories import (
+    AccountRepository,
+    AppointmentRepository,
+    ClinicRepository,
+    RoomSummary,
+    StaffVisit,
+)
 from app.services.scheduling import (
     BOOKING_TIMEZONE,
     WorkingHours,
     local_day_bounds,
+    normalize_visit_start,
     overlaps,
     slot_starts,
     validate_working_hours,
@@ -96,6 +111,18 @@ class DoctorRetirement:
     visits: int
     cancelled: list[Appointment]
     user_id: UUID | None
+
+
+async def mark_overdue_appointments_no_show(
+    session: Any,
+    *,
+    now: datetime | None = None,
+    grace_minutes: int = 30,
+) -> int:
+    """Mark overdue booked appointments whose end + grace_minutes has passed as no_show."""
+    current = (now or utc_now()).astimezone(UTC)
+    cutoff = current - timedelta(minutes=grace_minutes)
+    return await AppointmentRepository(session).mark_overdue_no_show(cutoff)
 
 
 # Later than any visit: retiring a doctor cancels every booked visit from now on.
@@ -320,6 +347,12 @@ class ClinicService:
         slot_minutes: int,
         hours: Iterable[WorkingHours],
         user_id: UUID | None = None,
+        consultation_fee: int = 250000,
+        experience_years: int | None = None,
+        bio: str | None = None,
+        languages: str | None = None,
+        accepts_insurance: bool = True,
+        avatar_url: str | None = None,
     ) -> DoctorProfile:
         """Add a doctor, signing in with ``user_id`` when given, and commit."""
         specialty = await self.clinic.get_specialty(specialty_id)
@@ -336,6 +369,12 @@ class ClinicService:
                 room=room.code if room is not None else None,
                 room_id=room.id if room is not None else None,
                 slot_minutes=slot_minutes,
+                consultation_fee=consultation_fee,
+                experience_years=experience_years,
+                bio=bio,
+                languages=languages,
+                accepts_insurance=accepts_insurance,
+                avatar_url=avatar_url,
             )
         )
         await self.clinic.replace_working_hours(
@@ -458,6 +497,19 @@ class ClinicService:
             cancelled = await self.appointments.cancel_booked_between(
                 doctor_id, max(start, now), end, now, reason
             )
+            from app.services.live import notify_patient_of_appointment
+
+            for appt in cancelled:
+                await notify_patient_of_appointment(
+                    self.clinic.session,
+                    appt,
+                    kind="visit_cancelled",
+                    title="Phòng khám đã huỷ lịch hẹn của bạn",
+                    body=(
+                        f"Lịch khám mã {appt.booking_code or ''} đã bị huỷ do bác sĩ nghỉ."
+                        + (f" Lý do: {reason}" if reason else "")
+                    ),
+                )
             await self.clinic.commit()
             return TimeOffOutcome(time_off, cancelled)
 
@@ -528,6 +580,18 @@ class ClinicService:
             appointment.cancelled_at = self._now()
             appointment.cancelled_by = CancelledBy.CLINIC.value
             appointment.cancel_reason = reason
+            from app.services.live import notify_patient_of_appointment
+
+            await notify_patient_of_appointment(
+                self.appointments.session,
+                appointment,
+                kind="visit_cancelled",
+                title="Phòng khám đã huỷ lịch hẹn của bạn",
+                body=(
+                    f"Lịch khám mã {appointment.booking_code or ''} đã bị phòng khám huỷ."
+                    + (f" Lý do: {reason}" if reason else "")
+                ),
+            )
             await self.appointments.commit()
         return await self._reload(appointment_id)
 
@@ -558,6 +622,10 @@ class ClinicService:
                 )
             now = self._now()
             starts_at = appointment.starts_at.astimezone(UTC)
+            visit_day = starts_at.astimezone(BOOKING_TIMEZONE).date()
+            today = now.astimezone(BOOKING_TIMEZONE).date()
+            if today != visit_day:
+                raise CheckInClosed("Check-in is only open on the visit day")
             if now < starts_at - self.check_in_opens:
                 raise CheckInClosed(
                     f"Check-in opens {_minutes(self.check_in_opens)} minutes before the visit"
@@ -569,6 +637,10 @@ class ClinicService:
                 )
             appointment.status = AppointmentStatus.CHECKED_IN.value
             appointment.checked_in_at = now
+            appointment.queue_date = visit_day
+            appointment.queue_number = await self.appointments.next_queue_number(
+                appointment.doctor_id, visit_day
+            )
             await self.appointments.commit()
         return await self._reload(appointment_id)
 
@@ -576,11 +648,18 @@ class ClinicService:
         """Record that the patient did not come. ``doctor_id`` limits it as for check-in."""
         with self._span("no_show"):
             appointment = await self._visit_for_update(appointment_id, doctor_id)
-            if appointment.status != AppointmentStatus.BOOKED.value:
+            if appointment.status not in (
+                AppointmentStatus.BOOKED.value,
+                AppointmentStatus.CHECKED_IN.value,
+            ):
                 raise InvalidTransition(
-                    f"Only a booked visit can be a no-show; this one is {appointment.status}"
+                    f"Only a booked or checked-in visit can be a no-show; "
+                    f"this one is {appointment.status}"
                 )
-            if self._now() < appointment.starts_at.astimezone(UTC) + self.late_arrival:
+            if (
+                appointment.status == AppointmentStatus.BOOKED.value
+                and self._now() < appointment.starts_at.astimezone(UTC) + self.late_arrival
+            ):
                 raise NoShowTooEarly(
                     f"The patient may still arrive until {_minutes(self.late_arrival)} minutes "
                     "after the start"
@@ -589,15 +668,136 @@ class ClinicService:
             await self.appointments.commit()
         return await self._reload(appointment_id)
 
-    async def complete(self, appointment_id: UUID, doctor_id: UUID | None) -> StaffVisit:
-        """Mark a checked-in visit as done. ``doctor_id`` limits it to that doctor's visits."""
-        with self._span("complete"):
+    async def start_visit(self, appointment_id: UUID, doctor_id: UUID | None) -> StaffVisit:
+        """Move a checked-in visit into in_progress. Only one visit per doctor at a time."""
+        with self._span("start"):
             appointment = await self._visit_for_update(appointment_id, doctor_id)
             if appointment.status != AppointmentStatus.CHECKED_IN.value:
                 raise InvalidTransition(
-                    f"Only a checked-in visit can be completed; this one is {appointment.status}"
+                    f"Only a checked-in visit can be started; this one is {appointment.status}"
+                )
+            await self.appointments.lock_doctor(appointment.doctor_id)
+            active = await self.appointments.active_in_progress(
+                appointment.doctor_id, exclude_id=appointment.id
+            )
+            if active is not None:
+                code = active.booking_code or str(active.id)
+                raise InvalidTransition(f"Doctor already has an active visit in progress ({code})")
+            appointment.status = AppointmentStatus.IN_PROGRESS.value
+            appointment.started_at = self._now()
+            from app.services.live import notify_patient_of_appointment
+
+            await notify_patient_of_appointment(
+                self.appointments.session,
+                appointment,
+                kind="visit_called",
+                title="Đến lượt khám của bạn",
+                body=(
+                    f"STT #{appointment.queue_number or '—'} · Mời bạn vào phòng khám gặp bác sĩ."
+                ),
+            )
+            await self.appointments.commit()
+        return await self._reload(appointment_id)
+
+    async def complete(self, appointment_id: UUID, doctor_id: UUID | None) -> StaffVisit:
+        """Mark an in-progress visit as done. ``doctor_id`` limits it to that doctor's visits."""
+        with self._span("complete"):
+            appointment = await self._visit_for_update(appointment_id, doctor_id)
+            if appointment.status != AppointmentStatus.IN_PROGRESS.value:
+                raise InvalidTransition(
+                    f"Only an in-progress visit can be completed; this one is {appointment.status}"
                 )
             appointment.status = AppointmentStatus.COMPLETED.value
             appointment.completed_at = self._now()
             await self.appointments.commit()
         return await self._reload(appointment_id)
+
+    async def book_walk_in(
+        self,
+        *,
+        accounts: AccountRepository,
+        patient_id: UUID | None,
+        new_patient: dict[str, Any] | None,
+        allow_duplicate_phone: bool,
+        doctor_id: UUID,
+        starts_at: datetime,
+        reason: str | None,
+        auto_check_in: bool,
+    ) -> StaffVisit:
+        """Create a walk-in appointment at reception, optionally checking in immediately."""
+        with self._span("create"):
+            now = self._now()
+            start = normalize_visit_start(starts_at, now - self.late_arrival, self.max_days_ahead)
+            found = await self.clinic.get_doctor(doctor_id)
+            if found is None or not (found[0].is_active and found[1].is_active):
+                raise DoctorNotFound("Doctor was not found")
+            doctor, _ = found
+            schedule = (await self.clinic.working_hours([doctor.id]))[doctor.id]
+            hours = [
+                WorkingHours(row.weekday, row.start_minute, row.end_minute) for row in schedule
+            ]
+            local_start = start.astimezone(BOOKING_TIMEZONE)
+            if local_start not in slot_starts(local_start.date(), hours, doctor.slot_minutes):
+                raise InvalidSlot("starts_at is not one of this doctor's slots")
+            end = start + timedelta(minutes=doctor.slot_minutes)
+
+            await self.appointments.lock_doctor(doctor.id)
+            if await self.clinic.time_off_between(doctor.id, start, end):
+                raise DoctorUnavailable("The doctor is off at this time")
+            if await self.appointments.doctor_busy(doctor.id, start, end):
+                raise SlotAlreadyBooked("This slot already has an active booking")
+
+            if patient_id is not None:
+                patient = await accounts.get_patient_by_id(patient_id)
+                if patient is None:
+                    raise PatientNotFound("Patient was not found")
+            elif new_patient is not None:
+                if (
+                    not allow_duplicate_phone
+                    and await accounts.get_patient_by_phone(new_patient["phone"]) is not None
+                ):
+                    raise CatalogConflict(
+                        "A patient with this phone number already exists; "
+                        "select them or confirm creating a new record"
+                    )
+                patient = await accounts.add_patient(Patient(user_id=None, **new_patient))
+            else:
+                raise PatientNotFound("Patient was not found")
+
+            owner_id = account_owner_id(patient.user_id) if patient.user_id is not None else None
+            if await self.appointments.patient_has_visit_between(patient.id, start, end):
+                raise PatientTimeConflict("Patient already has another visit at this time")
+            if owner_id is not None and await self.appointments.owner_has_visit_between(
+                owner_id, start, end
+            ):
+                raise PatientTimeConflict("Patient already has another visit at this time")
+
+            visit_day = local_start.date()
+            today = now.astimezone(BOOKING_TIMEZONE).date()
+            status = AppointmentStatus.BOOKED.value
+            checked_in_at: datetime | None = None
+            queue_date: date | None = None
+            queue_number: int | None = None
+            if auto_check_in and visit_day == today:
+                status = AppointmentStatus.CHECKED_IN.value
+                checked_in_at = now
+                queue_date = visit_day
+                queue_number = await self.appointments.next_queue_number(doctor.id, visit_day)
+
+            appointment = await self.appointments.create_visit(
+                customer_name=patient.full_name,
+                owner_id=owner_id,
+                owner_access_enabled=patient.user_id is not None,
+                doctor_id=doctor.id,
+                patient_id=patient.id,
+                starts_at=start,
+                ends_at=end,
+                reason=reason,
+                booking_source="walk_in",
+                status=status,
+                checked_in_at=checked_in_at,
+                queue_date=queue_date,
+                queue_number=queue_number,
+            )
+            await self.appointments.commit()
+        return await self._reload(appointment.id)

@@ -99,7 +99,7 @@ export async function openDoctorDay(page: Page, clinic: ClinicState, date: strin
 }
 
 export async function bookFirstSlot(page: Page, reason?: string): Promise<string> {
-  const slot = slotList(page).getByRole("button").first();
+  const slot = slotList(page).locator("button:not([disabled])").first();
   const time = (await slot.innerText()).trim();
   await slot.click();
   if (reason) {

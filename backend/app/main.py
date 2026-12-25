@@ -1,3 +1,7 @@
+import asyncio
+import contextlib
+import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -14,8 +18,12 @@ from app.api import (
     appointments,
     auth,
     clinic,
+    doctor,
     exports,
     health,
+    live,
+    medical_records,
+    patient_experience,
     prescriptions,
     slots,
     staff,
@@ -25,21 +33,57 @@ from app.api import (
 from app.api.cross_site import CrossSiteWriteGuard
 from app.api.errors import ERROR_LOGGER_NAME, install_error_handlers
 from app.config import get_settings
-from app.db import engine
+from app.db import SessionFactory, engine
 from app.request_logging import (
     REQUEST_LOGGER_NAME,
     configure_request_logger,
     install_request_logging,
 )
+from app.services.clinic import mark_overdue_appointments_no_show
 from app.services.notifications import NOTIFICATION_LOGGER_NAME, LoggingBookingNotifier
 from app.telemetry import TelemetryConfig, configure_telemetry
+
+_NOSHOW_LOGGER = logging.getLogger("booking.auto_noshow")
+
+
+async def _auto_noshow_loop(interval_seconds: int, grace_minutes: int) -> None:
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            async with SessionFactory() as session:
+                updated = await mark_overdue_appointments_no_show(
+                    session, grace_minutes=grace_minutes
+                )
+            if updated:
+                _NOSHOW_LOGGER.info("auto_noshow_marked count=%d", updated)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _NOSHOW_LOGGER.exception("auto_noshow_failed")
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    noshow_task: asyncio.Task[None] | None = None
+    if (
+        settings.auto_noshow_enabled
+        and not os.environ.get("PYTEST_CURRENT_TEST")
+        and "TEST_DATABASE_URL" not in os.environ
+    ):
+        noshow_task = asyncio.create_task(
+            _auto_noshow_loop(
+                settings.auto_noshow_interval_seconds,
+                settings.auto_noshow_grace_minutes,
+            )
+        )
     try:
         yield
     finally:
+        if noshow_task is not None:
+            noshow_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await noshow_task
         application.state.telemetry.shutdown()
 
 
@@ -116,6 +160,10 @@ def create_app() -> FastAPI:
     application.include_router(admin_pharmacy.router)
     application.include_router(admin_prescriptions.router)
     application.include_router(prescriptions.router)
+    application.include_router(medical_records.router)
+    application.include_router(live.router)
+    application.include_router(doctor.router)
+    application.include_router(patient_experience.router)
     return application
 
 

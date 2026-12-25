@@ -33,7 +33,7 @@ NEW_YEAR = datetime(2030, 1, 1, 9, tzinfo=VIETNAM)
 NEXT_DAY = datetime(2030, 1, 2, 9, tzinfo=VIETNAM)
 
 
-HEAD = "20261216_0010"
+HEAD = "20261224_0013"
 CLINIC_SPECIALTIES = {
     "noi-tong-quat": "Nội tổng quát",
     "tim-mach": "Tim mạch",

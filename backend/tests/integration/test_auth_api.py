@@ -218,7 +218,7 @@ async def test_each_role_reaches_only_its_own_endpoints(make_client, test_sessio
     assert (await anonymous.get("/api/specialties")).status_code == 200
 
 
-async def test_the_administration_api_makes_no_reception_or_administrator_accounts(
+async def test_the_administration_api_creates_reception_and_admin_staff(
     make_client, test_session_factory
 ) -> None:
     admin_user = await add_staff(test_session_factory, UserRole.ADMIN)
@@ -226,22 +226,36 @@ async def test_the_administration_api_makes_no_reception_or_administrator_accoun
     doctor_user = await add_doctor_account(test_session_factory, doctor)
     admin = await sign_in(make_client(), admin_user.email)
 
-    # Doctors' accounts come with the doctor (POST /api/admin/doctors); administrators come from
-    # the shell (python -m app.cli create-staff); reception accounts are not made any more.
+    # Doctors come from POST /api/admin/doctors; /api/admin/staff handles receptionist & admin.
+    refused_doctor = await admin.post(
+        "/api/admin/staff",
+        json={
+            "email": unique_email("doctor"),
+            "password": PASSWORD,
+            "full_name": "Bác sĩ mới",
+            "role": "doctor",
+        },
+    )
+    assert refused_doctor.status_code == 422
+
+    created_emails: list[tuple[str, str]] = []
     for role in ("receptionist", "admin"):
-        refused = await admin.post(
+        email = unique_email(role)
+        created = await admin.post(
             "/api/admin/staff",
             json={
-                "email": unique_email(role),
+                "email": email,
                 "password": PASSWORD,
                 "full_name": "Nhân viên",
                 "role": role,
             },
         )
-        assert refused.status_code == 405, refused.text
+        assert created.status_code == 201, created.text
+        created_emails.append((email, role))
 
     staff_list = (await admin.get("/api/admin/staff")).json()
     assert {(member["email"], member["role"], member["doctor_id"]) for member in staff_list} == {
         (admin_user.email, "admin", None),
         (doctor_user.email, "doctor", str(doctor.id)),
+        *((email, role, None) for email, role in created_emails),
     }

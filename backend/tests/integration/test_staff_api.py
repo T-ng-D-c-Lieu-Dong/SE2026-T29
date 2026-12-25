@@ -78,10 +78,13 @@ async def test_reception_sees_the_day_of_every_doctor_without_reasons(
     assert [item["id"] for item in day] == [str(early.id), str(late.id)]
     assert [item["id"] for item in one_doctor] == [str(late.id)]
     assert day[0]["patient"] == {
+        "id": str(clinic["patient"].id),
         "full_name": "Lê Văn Tâm",
         "date_of_birth": "1990-05-17",
         "gender": "female",
         "phone": "0912345678",
+        "allergies": None,
+        "chronic_conditions": None,
     }
     assert {item["reason"] for item in day} == {None}
 
@@ -153,7 +156,7 @@ async def test_only_the_visits_doctor_completes_a_checked_in_visit(
     make_client, test_session_factory, clinic
 ) -> None:
     waiting = await visit_at(
-        test_session_factory, clinic, now_plus(-5), status=AppointmentStatus.CHECKED_IN
+        test_session_factory, clinic, now_plus(-5), status=AppointmentStatus.IN_PROGRESS
     )
     not_arrived = await visit_at(test_session_factory, clinic, at(15))
     doctor = await sign_in(make_client(), clinic["doctor_account"].email)
@@ -175,7 +178,7 @@ async def test_an_administrator_can_complete_any_visit(
     make_client, test_session_factory, clinic
 ) -> None:
     waiting = await visit_at(
-        test_session_factory, clinic, now_plus(-5), status=AppointmentStatus.CHECKED_IN
+        test_session_factory, clinic, now_plus(-5), status=AppointmentStatus.IN_PROGRESS
     )
     admin = await sign_in(make_client(), clinic["admin"].email)
 
@@ -204,6 +207,8 @@ async def test_without_reception_the_doctor_runs_their_own_visits(
     doctor = await sign_in(make_client(), clinic["doctor_account"].email)
 
     checked_in = await doctor.post(f"/api/staff/appointments/{arriving.id}/check-in")
+    started = await doctor.post(f"/api/staff/appointments/{arriving.id}/start")
+    assert started.status_code == 200
     completed = await doctor.post(f"/api/staff/appointments/{arriving.id}/complete")
     no_show = await doctor.post(f"/api/staff/appointments/{missed.id}/no-show")
 

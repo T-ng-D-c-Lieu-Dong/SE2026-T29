@@ -93,8 +93,13 @@ class PrescriptionService:
         visit = await self.prescriptions.visit(appointment_id, doctor_id, for_update=True)
         if visit is None:
             raise AppointmentNotFound("Visit was not found")
-        if visit.status != AppointmentStatus.COMPLETED.value:
-            raise PrescriptionNotAllowed("Only a finished visit gets a prescription")
+        if visit.status not in (
+            AppointmentStatus.IN_PROGRESS.value,
+            AppointmentStatus.COMPLETED.value,
+        ):
+            raise PrescriptionNotAllowed(
+                "Only an in-progress or finished visit gets a prescription"
+            )
         prescription = await self.prescriptions.for_visit(appointment_id)
         kept: set[UUID] = set()
         if prescription is not None:
@@ -147,6 +152,15 @@ class PrescriptionService:
                 for position, line in enumerate(lines)
             ],
         )
+        from app.services.live import notify_patient_of_appointment
+
+        await notify_patient_of_appointment(
+            self.prescriptions.session,
+            visit,
+            kind="prescription_ready",
+            title="Đơn thuốc của bạn đã sẵn sàng",
+            body=f"Bác sĩ đã kê đơn thuốc cho chẩn đoán: {diagnosis}.",
+        )
         await self.prescriptions.commit()
         return await self.record(prescription.id)
 
@@ -183,20 +197,45 @@ class PrescriptionService:
         medicines = await self.prescriptions.medicines(
             (item.medicine_id for item in items), for_update=True
         )
-        short = [item for item in items if medicines[item.medicine_id].stock < item.quantity]
-        if short:
+        required_by_med: dict[UUID, int] = {}
+        first_item_by_med: dict[UUID, PrescriptionItem] = {}
+        for item in items:
+            required_by_med[item.medicine_id] = (
+                required_by_med.get(item.medicine_id, 0) + item.quantity
+            )
+            first_item_by_med.setdefault(item.medicine_id, item)
+
+        for med_id in required_by_med:
+            medicine = medicines.get(med_id)
+            item = first_item_by_med[med_id]
+            if medicine is None:
+                await self.prescriptions.rollback()
+                raise MedicineNotFound("Medicine was not found")
+            if not medicine.is_active:
+                await self.prescriptions.rollback()
+                raise MedicineUnavailable(
+                    f"The clinic no longer keeps {_label(medicine.name, medicine.strength)}"
+                )
+
+        short_ids = [
+            med_id for med_id, needed in required_by_med.items() if medicines[med_id].stock < needed
+        ]
+        if short_ids:
             # Read before the rollback, which expires every loaded row.
-            names = ", ".join(_label(item.medicine_name, item.strength) for item in short)
+            names = ", ".join(
+                _label(first_item_by_med[med_id].medicine_name, first_item_by_med[med_id].strength)
+                for med_id in short_ids
+            )
             lacking: list[dict[str, object]] = [
                 {
-                    "medicine_id": str(item.medicine_id),
-                    "name": item.medicine_name,
-                    "strength": item.strength,
-                    "unit": item.unit,
-                    "needed": item.quantity,
-                    "in_stock": medicines[item.medicine_id].stock,
+                    "medicine_id": str(med_id),
+                    "name": first_item_by_med[med_id].medicine_name,
+                    "strength": first_item_by_med[med_id].strength,
+                    "unit": first_item_by_med[med_id].unit,
+                    "needed": required_by_med[med_id],
+                    "in_stock": medicines[med_id].stock,
                 }
-                for item in short
+                for med_id in short_ids
             ]
             await self.prescriptions.rollback()
             raise StockShort(f"Not enough stock for: {names}", lacking)
@@ -221,5 +260,17 @@ class PrescriptionService:
         prescription.status = PrescriptionStatus.DISPENSED.value
         prescription.dispensed_at = now
         prescription.dispensed_by = actor_id
+        from app.models import Appointment
+        from app.services.live import notify_patient_of_appointment
+
+        appt = await self.prescriptions.session.get(Appointment, prescription.appointment_id)
+        if appt is not None:
+            await notify_patient_of_appointment(
+                self.prescriptions.session,
+                appt,
+                kind="prescription_dispensed",
+                title="Nhà thuốc đã phát thuốc",
+                body="Đơn thuốc của bạn đã được nhà thuốc xác nhận phát xong.",
+            )
         await self.prescriptions.commit()
         return await self.record(prescription.id)
