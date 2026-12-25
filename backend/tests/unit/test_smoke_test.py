@@ -106,6 +106,8 @@ def test_smoke_runner_clinic_catalog_success():
     responses = [
         (200, [{"id": "spec-1", "name": "Noi tong quat"}]),
         (200, [{"id": "doc-1", "full_name": "BS An", "is_active": True}]),
+        (200, [{"id": "doc-1", "full_name": "BS An", "next_slots": []}]),
+        (200, [{"doctor_id": "doc-1", "queue_length": 0}]),
         (200, [{"starts_at": "2026-12-19T08:00:00+07:00", "ends_at": "2026-12-19T08:30:00+07:00"}]),
     ]
     with patch.object(runner, "_http_request", side_effect=responses):
@@ -114,6 +116,8 @@ def test_smoke_runner_clinic_catalog_success():
         assert res.step == "clinic_catalog"
         assert res.details["specialties_count"] == 1
         assert res.details["doctors_count"] == 1
+        assert res.details["directory_count"] == 1
+        assert res.details["live_status_count"] == 1
         assert res.details["checked_doctor_id"] == "doc-1"
         assert res.details["doctor_slots_count"] == 1
 
@@ -128,6 +132,20 @@ def test_smoke_runner_clinic_catalog_fails_on_doctors_error():
         res = runner.check_clinic_catalog()
         assert not res.success
         assert res.step == "clinic_doctors"
+
+
+def test_smoke_runner_clinic_catalog_fails_on_live_status_error():
+    runner = SmokeTestRunner(base_url="http://mock-service")
+    responses = [
+        (200, [{"id": "spec-1", "name": "Noi tong quat"}]),
+        (200, [{"id": "doc-1", "full_name": "BS An", "is_active": True}]),
+        (200, [{"id": "doc-1", "full_name": "BS An"}]),
+        (503, {"detail": "Service unavailable"}),
+    ]
+    with patch.object(runner, "_http_request", side_effect=responses):
+        res = runner.check_clinic_catalog()
+        assert not res.success
+        assert res.step == "clinic_live_status"
 
 
 def test_smoke_runner_clinic_visits_flow_success():
