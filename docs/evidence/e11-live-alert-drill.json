@@ -1,0 +1,278 @@
+{
+  "evidence_id": "e11-live-alert-drill",
+  "run_id": "e11-live-alert-drill-6eba1feb",
+  "command": "python3 -m scripts.drill_e11_live --project sre-drill-e11",
+  "exit_code": 0,
+  "started_at": "2026-12-25T13:41:14Z",
+  "finished_at": "2026-12-25T13:47:59Z",
+  "source_commit": "f600785ec6aa4ac2ed57579ffd42357bd7fa9c96",
+  "environment": {
+    "os": "Linux 7.3.0-15-generic (x86_64)",
+    "cpu_count": 16,
+    "ram_gb": 14.52,
+    "python_version": "3.14.8",
+    "docker_version": "Docker version 29.10.2, build 57d3ebd"
+  },
+  "status": "PASS",
+  "raw_log_path": "docs/evidence/raw/e11-live-alert-drill.log",
+  "raw_log_sha256": "519c964ded208d0ad0091fe7e56b2bc072e55279533ee29e8e612255ce15db0c",
+  "metrics": {
+    "mttd_seconds": 163.57,
+    "time_to_pending_seconds": 45.34,
+    "time_to_resolved_seconds": 51.87,
+    "http_total_requests": 1416,
+    "http_5xx_requests": 381,
+    "rule_for_seconds": 120,
+    "mttd_consistent_with_for_2m": true
+  },
+  "details": {
+    "project": "sre-drill-e11",
+    "rule_name": "HighErrorRate",
+    "targets": {
+      "blackbox-exporter": "up",
+      "booking-api-readiness": "up",
+      "cadvisor": "up",
+      "node-exporter": "up",
+      "otel-collector": "up",
+      "prometheus": "up"
+    },
+    "phases_observed": [
+      "inactive",
+      "pending",
+      "firing",
+      "resolved"
+    ],
+    "phases": {
+      "inactive": {
+        "timestamp": "2026-12-25T13:44:01Z",
+        "state": "inactive",
+        "raw_alerts": {
+          "status": "success",
+          "data": {
+            "alerts": []
+          }
+        }
+      },
+      "pending": {
+        "timestamp": "2026-12-25T13:44:54Z",
+        "elapsed_seconds": 45.34,
+        "state": "pending",
+        "raw_alerts": {
+          "status": "success",
+          "data": {
+            "alerts": [
+              {
+                "labels": {
+                  "alertname": "HighErrorRate",
+                  "service": "booking-api",
+                  "severity": "critical"
+                },
+                "annotations": {
+                  "description": "More than 5% of at least 100 requests in one minute returned 5xx, and the condition has remained true for two minutes.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#higherrorrate",
+                  "summary": "Booking API has a high HTTP 5xx rate"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.361111111111111e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateCritical1h",
+                  "burn_rate": "14.4x",
+                  "service": "booking-api",
+                  "severity": "critical",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 14.4% (14.4x burn rate against 99% 30d SLO) across both 1h and 5m windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratecritical1h",
+                  "summary": "Booking API fast error budget burn (14.4x over 1h and 5m)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.361111111111111e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateCritical6h",
+                  "burn_rate": "6x",
+                  "service": "booking-api",
+                  "severity": "critical",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 6.0% (6x burn rate against 99% 30d SLO) across both 6h and 30m windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratecritical6h",
+                  "summary": "Booking API sustained error budget burn (6x over 6h and 30m)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.361111111111111e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateWarning3d",
+                  "burn_rate": "1x",
+                  "service": "booking-api",
+                  "severity": "warning",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 1.0% (1x burn rate against 99% 30d SLO) across both 3d and 6h windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratewarning3d",
+                  "summary": "Booking API slow error budget burn (1x over 3d and 6h)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.361111111111111e-01"
+              }
+            ]
+          }
+        }
+      },
+      "firing": {
+        "timestamp": "2026-12-25T13:46:52Z",
+        "elapsed_seconds": 163.57,
+        "state": "firing",
+        "raw_alerts": {
+          "status": "success",
+          "data": {
+            "alerts": [
+              {
+                "labels": {
+                  "alertname": "HighErrorRate",
+                  "service": "booking-api",
+                  "severity": "critical"
+                },
+                "annotations": {
+                  "description": "More than 5% of at least 100 requests in one minute returned 5xx, and the condition has remained true for two minutes.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#higherrorrate",
+                  "summary": "Booking API has a high HTTP 5xx rate"
+                },
+                "state": "firing",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.7083333333333337e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateCritical1h",
+                  "burn_rate": "14.4x",
+                  "service": "booking-api",
+                  "severity": "critical",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 14.4% (14.4x burn rate against 99% 30d SLO) across both 1h and 5m windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratecritical1h",
+                  "summary": "Booking API fast error budget burn (14.4x over 1h and 5m)"
+                },
+                "state": "firing",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.66304347826087e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateCritical6h",
+                  "burn_rate": "6x",
+                  "service": "booking-api",
+                  "severity": "critical",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 6.0% (6x burn rate against 99% 30d SLO) across both 6h and 30m windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratecritical6h",
+                  "summary": "Booking API sustained error budget burn (6x over 6h and 30m)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.66304347826087e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateWarning3d",
+                  "burn_rate": "1x",
+                  "service": "booking-api",
+                  "severity": "warning",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 1.0% (1x burn rate against 99% 30d SLO) across both 3d and 6h windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratewarning3d",
+                  "summary": "Booking API slow error budget burn (1x over 3d and 6h)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.66304347826087e-01"
+              }
+            ]
+          }
+        }
+      },
+      "resolved": {
+        "timestamp": "2026-12-25T13:47:52Z",
+        "recovery_seconds": 51.87,
+        "state": "resolved",
+        "raw_alerts": {
+          "status": "success",
+          "data": {
+            "alerts": [
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateCritical1h",
+                  "burn_rate": "14.4x",
+                  "service": "booking-api",
+                  "severity": "critical",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 14.4% (14.4x burn rate against 99% 30d SLO) across both 1h and 5m windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratecritical1h",
+                  "summary": "Booking API fast error budget burn (14.4x over 1h and 5m)"
+                },
+                "state": "firing",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.4788623508434884e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateCritical6h",
+                  "burn_rate": "6x",
+                  "service": "booking-api",
+                  "severity": "critical",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 6.0% (6x burn rate against 99% 30d SLO) across both 6h and 30m windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratecritical6h",
+                  "summary": "Booking API sustained error budget burn (6x over 6h and 30m)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.4788623508434884e-01"
+              },
+              {
+                "labels": {
+                  "alertname": "ErrorBudgetBurnRateWarning3d",
+                  "burn_rate": "1x",
+                  "service": "booking-api",
+                  "severity": "warning",
+                  "slo_window": "30d"
+                },
+                "annotations": {
+                  "description": "5xx error ratio exceeded 1.0% (1x burn rate against 99% 30d SLO) across both 3d and 6h windows.",
+                  "runbook_url": "docs/runbooks/observability-alerts.md#errorbudgetburnratewarning3d",
+                  "summary": "Booking API slow error budget burn (1x over 3d and 6h)"
+                },
+                "state": "pending",
+                "activeAt": "2026-12-25T13:44:52.16191516Z",
+                "value": "2.4788623508434882e-01"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "scope_note": "Verifies live OTel->Prometheus scraping and short-window HighErrorRate (for: 2m) lifecycle (inactive -> pending -> firing -> resolved). Long-window burn-rate alerts (6h/3d) are verified via promtool unit tests."
+  }
+}

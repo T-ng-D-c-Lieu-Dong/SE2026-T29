@@ -23,6 +23,7 @@ reports/
 *.tex
 *.aux
 *.log
+!docs/evidence/raw/*.log
 *.out
 .vscode/
 

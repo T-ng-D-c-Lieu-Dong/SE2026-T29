@@ -1,5 +1,13 @@
 # Báo cáo Diễn tập Sự cố Chính thức (Official Incident Drill Report) — SE2026-T29
 
+> **LƯU Ý ĐỐI CHIẾU LỊCH SỬ (`SUPERSEDED / ĐÃ THAY THẾ` cho hạng mục E11):**
+> Số liệu E11 trong báo cáo lịch sử ngày 23/11/2026 bên dưới (`BookingHighHttpErrorRate` firing sau **78 giây**)
+> **mâu thuẫn** với rule thực tế trong repository (`HighErrorRate` có `for: 2m` = 120 giây nên không thể firing
+> trước 120 giây). Dấu vết lịch sử được giữ nguyên để đối chiếu minh bạch, nhưng bằng chứng hiệu lực cho E11
+> đã được thay thế bởi lượt diễn tập chạy thật trên stack Docker Observability cô lập:
+> **`evidence_id: e11-live-alert-drill`** ([`docs/evidence/e11-live-alert-drill.json`](../evidence/e11-live-alert-drill.json))
+> với kết quả đo thực tế: `pending` tại `T0+45.34s`, `firing` tại `T0+163.57s` (khớp `for: 2m`), và `resolved` sau `51.87s`.
+
 ## 1. Thông tin chung (Overview)
 
 | Trường | Giá trị |
