@@ -3,6 +3,7 @@
 - **Người thuyết trình:** **Nguyễn Việt Anh (23001827)** — Release Engineer & Reliability Lead
 - **Thời lượng chuẩn:** **10 phút** (7 phút demo thực tế + 3 phút kết luận & hỏi đáp)
 - **Mục tiêu:** Thuyết phục hội đồng chấm điểm bằng số liệu thực tế, dashboard trực quan và khả năng tự khôi phục của hệ thống.
+- **Tài liệu song hành:** Xem thêm [Kịch bản Demo Tính năng Phòng khám Đa vai trò](clinic-feature-demo-script.md) cho phần trình diễn nghiệp vụ 4 vai trò (Bệnh nhân · Lễ tân · Bác sĩ EMR · Admin Nhà thuốc).
 
 ---
 
