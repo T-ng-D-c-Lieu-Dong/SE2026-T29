@@ -67,12 +67,24 @@ def test_preflight_budget_gate_blocks_exhausted_and_audits_override(tmp_path: Pa
     assert any(e["event"] == "emergency_override" for e in events)
 
 
-def test_dora_metrics_reports_insufficient_data_for_small_sample():
-    report = collect_dora_metrics()
+def test_dora_metrics_reports_insufficient_data_for_small_sample(tmp_path: Path):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    (tmp_path / "README.md").write_text("demo\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "tag", "v0.1.0"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "tag", "v0.2.0-drill"], cwd=tmp_path, check=True)
+
+    report = collect_dora_metrics(repo_root=tmp_path)
     assert report["statistical_status"] == "insufficient_data"
-    assert report["production_release_sample_size"] < report["min_required_sample_size"]
+    assert report["production_release_sample_size"] == 1
     tags = [r["tag"] for r in report["metrics"]["deployment_frequency"]["raw_records"]]
-    assert all("drill" not in t for t in tags)
+    assert tags == ["v0.1.0"]
+    assert "v0.2.0-drill" in report["metrics"]["deployment_frequency"]["excluded_non_release_tags"]
 
 
 def test_sre_cli_verify_manifests_dora_stats_and_verify_all(capsys):

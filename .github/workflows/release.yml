@@ -175,14 +175,14 @@ jobs:
             -e SYFT_REGISTRY_AUTH_USERNAME="${{ github.actor }}" \
             -e SYFT_REGISTRY_AUTH_PASSWORD="${{ secrets.GITHUB_TOKEN }}" \
             anchore/syft:v1.26.1 \
-            "${BACKEND_IMAGE}@${{ steps.metadata.outputs.backend_digest }}" \
+            "registry:${BACKEND_IMAGE}@${{ steps.metadata.outputs.backend_digest }}" \
             -o cyclonedx-json > release-artifacts/sbom-backend.cdx.json
           docker run --rm \
             -e SYFT_REGISTRY_AUTH_AUTHORITY=ghcr.io \
             -e SYFT_REGISTRY_AUTH_USERNAME="${{ github.actor }}" \
             -e SYFT_REGISTRY_AUTH_PASSWORD="${{ secrets.GITHUB_TOKEN }}" \
             anchore/syft:v1.26.1 \
-            "${FRONTEND_IMAGE}@${{ steps.build_frontend.outputs.digest }}" \
+            "registry:${FRONTEND_IMAGE}@${{ steps.build_frontend.outputs.digest }}" \
             -o cyclonedx-json > release-artifacts/sbom-frontend.cdx.json
 
       - name: Generate SHA256SUMS for release artifacts
