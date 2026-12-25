@@ -1,0 +1,17 @@
+[2026-12-25T13:54:10Z] Building backend image locally for isolated resilience drill...
+[2026-12-25T13:54:13Z] Scenario 1: Deploy good -> deploy bad -> auto-rollback -> smoke PASS -> lock free
+[2026-12-25T13:54:46Z] Bad deploy failed as expected and triggered auto-rollback: Deployment failed post-deploy smoke tests for v-drill-bad. Automatic rollback executed.
+[2026-12-25T13:54:46Z] Scenario 1 PASS (active=v-drill-good, duration=20.32s)
+[2026-12-25T13:54:46Z] Scenario 2: Concurrent deploy lock contention
+[2026-12-25T13:54:46Z] Scenario 2 PASS (second concurrent deploy blocked by DeploymentLock)
+[2026-12-25T13:54:46Z] Scenario 3: Controlled stale lock recovery
+[2026-12-25T13:54:46Z] Scenario 3 PASS (stale PID lock recovered and audited)
+[2026-12-25T13:54:46Z] Scenario 4: DB stop -> /health/ready 503 -> DB start -> 200 + smoke PASS
+[2026-12-25T13:54:49Z] Scenario 4 PASS (down=503, recovered=200)
+[2026-12-25T13:54:49Z] Scenario 5: Graceful SIGTERM container shutdown
+[2026-12-25T13:54:51Z] Scenario 5 PASS (SIGTERM stopped backend in 1.57s)
+[2026-12-25T13:54:51Z] Scenario 6: Rollback failure handling
+[2026-12-25T13:55:01Z] Scenario 6 PASS (rollback_failed audited, lock released)
+[2026-12-25T13:55:01Z] Scenario 7: Incompatible migration rollback gate
+[2026-12-25T13:55:01Z] Scenario 7 PASS (rollback_window_supported=False blocked fail-closed)
+[2026-12-25T13:55:01Z] Cleaning up isolated stack and volumes (project=sre-drill-resilience)
