@@ -1,5 +1,5 @@
 # Multi-stage build: Node builds static assets, Nginx serves them and proxies /api.
-FROM node:22.24.0-alpine AS build
+FROM node:26.14.0-alpine AS build
 
 WORKDIR /app
 
