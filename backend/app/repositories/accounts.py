@@ -105,6 +105,28 @@ class AccountRepository:
         )
         return [(row[0], row[1]) for row in rows]
 
+    async def get_patient_by_id(self, patient_id: UUID) -> Patient | None:
+        return await self.session.get(Patient, patient_id)
+
+    async def get_patient_by_phone(self, phone: str) -> Patient | None:
+        return await self.session.scalar(select(Patient).where(Patient.phone == phone).limit(1))
+
+    async def search_patients(self, q: str, limit: int = 10) -> list[Patient]:
+        term = q.strip()
+        if not term:
+            return []
+        digits = "".join(ch for ch in term if ch.isdigit())
+        pattern = contains_pattern(term)
+        cond = Patient.full_name.ilike(pattern, escape=LIKE_ESCAPE) | Patient.phone.ilike(
+            pattern, escape=LIKE_ESCAPE
+        )
+        if digits:
+            cond = cond | Patient.phone.ilike(contains_pattern(digits), escape=LIKE_ESCAPE)
+        rows = await self.session.scalars(
+            select(Patient).where(cond).order_by(Patient.full_name).limit(limit)
+        )
+        return list(rows)
+
     async def get_patient(self, patient_id: UUID) -> tuple[Patient, User] | None:
         row = (
             await self.session.execute(

@@ -45,8 +45,12 @@ test("không cần lễ tân: bác sĩ ghi nhận bệnh nhân đến, thấy l�
     );
     await expect(row).toContainText("Đã đến");
 
-    await row.getByRole("button", { name: /^Đã khám xong/ }).click();
-    await expect(doctor.getByRole("status")).toContainText("Đã ghi nhận khám xong");
+    // Start exam -> fill diagnosis -> complete exam in Doctor Portal
+    await row.getByRole("button", { name: "Gọi vào khám" }).click();
+    await expect(doctor.getByRole("heading", { name: "Hồ sơ khám (EMR)" })).toBeVisible();
+    await doctor.getByLabel("Chẩn đoán").fill("Đau đầu căng thẳng");
+    await doctor.getByRole("button", { name: "Hoàn tất lượt khám" }).click();
+    await expect(doctor.getByRole("heading", { name: "Hàng đợi trong ngày" })).toBeVisible();
 
     await openSitePage(patientPage, "Lịch của tôi");
     await expect(visitsTable(patientPage).getByRole("row").nth(1)).toContainText("Đã khám");

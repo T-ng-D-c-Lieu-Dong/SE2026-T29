@@ -85,6 +85,9 @@ export function DayVisits({
             return (
               <tr key={visit.id} className={`appointment-row appointment-row--${visit.status}`}>
                 <td data-label="Giờ">
+                  {visit.queue_number ? (
+                    <span className="badge badge--checked_in">STT #{visit.queue_number}</span>
+                  ) : null}{" "}
                   <span className="cell-time">{formatTime(visit.starts_at)}</span>
                   {visit.booking_code ? (
                     <span className="cell-meta">
@@ -145,6 +148,19 @@ export function DayVisits({
                     </div>
                   ) : null}
                   {canAct && view === "doctor" && visit.status === "checked_in" ? (
+                    <button
+                      type="button"
+                      className="button button--sm button--ghost"
+                      disabled={busy}
+                      aria-label={`Bắt đầu khám ${patient?.full_name ?? ""}`}
+                      onClick={() => {
+                        onStep(visit, "start");
+                      }}
+                    >
+                      Gọi khám
+                    </button>
+                  ) : null}
+                  {canAct && view === "doctor" && visit.status === "in_progress" ? (
                     <button
                       type="button"
                       className="button button--sm button--ghost"

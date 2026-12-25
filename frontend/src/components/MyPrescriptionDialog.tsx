@@ -27,7 +27,22 @@ export function MyPrescriptionDialog({
       wide
     >
       {query.error ? <ErrorBanner {...describeError(query.error)} /> : null}
-      {query.data ? <PrescriptionView prescription={query.data} /> : null}
+      {query.data ? (
+        <>
+          <PrescriptionView prescription={query.data} />
+          <div className="dialog__actions no-print">
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={() => {
+                window.print();
+              }}
+            >
+              In đơn thuốc
+            </button>
+          </div>
+        </>
+      ) : null}
       {query.isPending ? (
         <p className="loading" role="status">
           Đang tải đơn thuốc…

@@ -143,6 +143,12 @@ class DoctorRead(BaseModel):
     room: str | None = None
     room_id: UUID | None = None
     slot_minutes: int
+    consultation_fee: int = 250000
+    experience_years: int | None = None
+    bio: str | None = None
+    languages: str | None = None
+    accepts_insurance: bool = True
+    avatar_url: str | None = None
     is_active: bool
     has_account: bool
     specialty: SpecialtyBrief
@@ -167,6 +173,12 @@ class DoctorCreate(BaseModel):
     # One of the clinic's open rooms (GET /api/admin/rooms), or none yet.
     room_id: UUID | None = None
     slot_minutes: int = Field(default=30, ge=5, le=240)
+    consultation_fee: int = Field(default=250000, ge=0, le=50_000_000)
+    experience_years: int | None = Field(default=None, ge=0, le=80)
+    bio: Annotated[str | None, Field(max_length=2000), AfterValidator(_strip_optional)] = None
+    languages: Annotated[str | None, Field(max_length=120), AfterValidator(_strip_optional)] = None
+    accepts_insurance: bool = True
+    avatar_url: Annotated[str | None, Field(max_length=500), AfterValidator(_strip_optional)] = None
     # Left out, the doctor gets the clinic's hours (DEFAULT_WORKING_HOURS).
     working_hours: list[WorkingHoursBlock] | None = Field(default=None, max_length=50)
     account: DoctorAccountCreate
@@ -192,11 +204,27 @@ class DoctorUpdate(BaseModel):
     # Another open room, or null for none; a doctor keeps a room that has since closed.
     room_id: UUID | None = None
     slot_minutes: int | None = Field(default=None, ge=5, le=240)
+    consultation_fee: int | None = Field(default=None, ge=0, le=50_000_000)
+    experience_years: int | None = Field(default=None, ge=0, le=80)
+    bio: Annotated[str | None, Field(max_length=2000), AfterValidator(_strip_optional)] = None
+    languages: Annotated[str | None, Field(max_length=120), AfterValidator(_strip_optional)] = None
+    accepts_insurance: bool | None = None
+    avatar_url: Annotated[str | None, Field(max_length=500), AfterValidator(_strip_optional)] = None
     is_active: bool | None = None
 
     @model_validator(mode="after")
     def _not_null(self) -> Self:
-        _reject_nulls(self, ("specialty_id", "full_name", "slot_minutes", "is_active"))
+        _reject_nulls(
+            self,
+            (
+                "specialty_id",
+                "full_name",
+                "slot_minutes",
+                "consultation_fee",
+                "accepts_insurance",
+                "is_active",
+            ),
+        )
         return self
 
 

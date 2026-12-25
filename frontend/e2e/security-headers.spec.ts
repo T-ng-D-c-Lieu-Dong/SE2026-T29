@@ -56,7 +56,7 @@ test("UI chạy dưới CSP mà không bị chặn tài nguyên nào", async ({ 
   await registerPatient(page, "E2E CSP");
   await expect(page.getByTestId("version-footer")).toContainText("Release");
   await openDoctorDay(page, readClinic(), dateInBookingZone(12));
-  await slotList(page).getByRole("button").first().click();
+  await slotList(page).locator("button:not([disabled])").first().click();
   await page.getByLabel("Lý do khám (không bắt buộc)").fill("E2E CSP");
 
   const violations = await page.evaluate(

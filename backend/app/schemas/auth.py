@@ -106,6 +106,8 @@ class AccountDoctor(BaseModel):
     id: UUID
     full_name: str
     specialty_name: str
+    title: str | None = None
+    room: str | None = None
 
 
 class MeRead(BaseModel):
