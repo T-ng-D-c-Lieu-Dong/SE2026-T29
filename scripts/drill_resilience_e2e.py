@@ -153,6 +153,7 @@ def run_resilience_drill(
     state_dir = work_dir / "state"
     state_dir.mkdir()
     os.environ["DRILL_BACKEND_PORT"] = str(backend_port)
+    os.environ["BOOKING_PROBE_USER_ID"] = "sre-drill-probe"
 
     head_sha = current_git_commit(REPO_ROOT)
     exit_code = 1
