@@ -37,7 +37,7 @@ Mọi tệp trong bảng dưới đây có thể đối chiếu trực tiếp b�
 | Official release manifests (`docs/releases/*.json`) | **2** | `scripts/validate_manifests.py` |
 | Prometheus alert rules (`booking-alerts.yml`) | **6** | `deploy/observability/prometheus/rules/booking-alerts.yml` |
 | Committed live runtime evidences (`docs/evidence/index.json`) | **4** | `docs/evidence/index.json` |
-| DORA statistical status (`n < 5` threshold) | **`insufficient_data`** | `python3 -m scripts.sre_cli dora` |
+| DORA statistical status (`n < 5` threshold) | **`measured`** | `python3 -m scripts.sre_cli dora` |
 
 ### Kết quả đo thực tế từ Runtime Evidence JSON (Auto-generated)
 
