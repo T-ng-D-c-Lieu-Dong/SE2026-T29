@@ -4,8 +4,8 @@ Fail-closed static checks within the SRE/Release scope:
 1. Compose files (`deploy/compose.production.yaml`, `deploy/compose.observability.yaml`):
    - Forbid `:latest` image tags (outside comments).
    - Require `healthcheck:` and `restart:` on core production services (`db`, `backend`, `web`).
-2. Quality-gate workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`,
-   `.github/workflows/deploy.yml`, `.github/workflows/rollback.yml`):
+2. Quality-gate workflows (`.github/workflows/release.yml`, `.github/workflows/deploy.yml`,
+   `.github/workflows/rollback.yml`):
    - Require explicit `permissions:` block.
    - Forbid `continue-on-error: true`.
    - Forbid shell error masking (`|| true`) in CI/release quality-gate commands.
@@ -31,7 +31,6 @@ DEFAULT_COMPOSE_FILES = (
     "deploy/compose.observability.yaml",
 )
 DEFAULT_WORKFLOW_FILES = (
-    ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     ".github/workflows/deploy.yml",
     ".github/workflows/rollback.yml",

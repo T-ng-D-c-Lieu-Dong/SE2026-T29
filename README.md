@@ -51,7 +51,7 @@ flowchart TB
     end
 
     subgraph CICD["GitHub Actions"]
-        CI["CI Workflow<br/>Lint, Format, Test, Smoke Test, Build"]
+        CI["ecr-gitops Workflow<br/>Quét bảo mật, build, quét image, deploy EKS"]
         Release["Release Workflow<br/>Gắn Git tag, build image & tạo manifest"]
         Deploy["Deploy Workflow<br/>Chạy tay theo tag, trên runner của máy demo"]
         Rollback["Rollback Workflow<br/>Khôi phục manifest trước, verify SLO ≤ 5 phút"]
@@ -84,7 +84,7 @@ SE2026-T29/
 │   └── tests/                     # Unit tests & Integration tests (PostgreSQL 16)
 ├── frontend/                      # React + Vite + TypeScript UI, Nginx (rate-limit, security headers) & Playwright E2E
 ├── loadtest/                      # Kịch bản k6 (booking.js, clinic.js, slots.js) & Node unit tests
-├── .github/workflows/             # CI, release, rollback, loadtest; ecr-gitops.yml: build → ECR → repo gitops
+├── .github/workflows/             # ecr-gitops.yml (pipeline PR/main), release, rollback, loadtest
 ├── deploy/                        # Cấu hình triển khai Docker Compose
 │   ├── compose.yaml               # Cấu hình cơ sở cho development
 │   ├── compose.production.yaml    # Cấu hình production (immutable image digest)
@@ -115,7 +115,7 @@ SE2026-T29/
 | --- | --- | --- | --- |
 | **Phạm Minh Cương** | Backend & Kiến trúc | Thiết kế kiến trúc, phát triển API đặt lịch & phòng khám, cơ chế chống trùng lịch, fault injection và kiểm soát migration DB | `backend/app/` (Appointments, Auth, Clinic, Visits, Staff, Admin, Pharmacy, Prescriptions), `backend/alembic/`, unit & integration tests, [ADR & tài liệu kiến trúc](docs/architecture/README.md) |
 | **Lê Văn Cường** | Frontend & E2E | Xây dựng giao diện React theo vai trò người dùng, cấu hình Nginx (reverse proxy, security headers, rate limit) và kiểm thử E2E | `frontend/src/` (Home, Auth, Patient, Staff, Admin), `frontend/nginx.conf`, `frontend/Dockerfile`, Vitest & Playwright E2E |
-| **Nguyễn Mai Hoàng Anh** | DevOps — CI/CD & Hạ tầng | Xây dựng pipeline CI/CD, Docker Compose, vận hành máy demo và dựng hạ tầng stack observability / AWS EKS GitOps | `.github/workflows/` (`ci.yml`, `deploy.yml`, `ecr-gitops.yml`), `deploy/compose*.yaml`, cấu hình Collector/Prometheus/Loki/Tempo/Alertmanager |
+| **Nguyễn Mai Hoàng Anh** | DevOps — CI/CD & Hạ tầng | Xây dựng pipeline CI/CD, Docker Compose, vận hành máy demo và dựng hạ tầng stack observability / AWS EKS GitOps | `.github/workflows/` (`ecr-gitops.yml`, `deploy.yml`), `deploy/compose*.yaml`, cấu hình Collector/Prometheus/Loki/Tempo/Alertmanager |
 | **Nguyễn Việt Anh** | Release & Độ tin cậy (SRE) | Quản lý release manifest, tự động hóa deploy/rollback an toàn, kiểm chứng toàn vẹn dữ liệu, viết kịch bản load test (k6) và chủ trì diễn tập sự cố | `scripts/` (`deploy.py`, `rollback.py`, `smoke_test.py`, `booking_integrity.py`, `preflight_check.py`, `slo_report.py`, `sre_cli.py`), `loadtest/` (`booking.js`, `clinic.js`), `docs/releases/`, `docs/incidents/`, [báo cáo SLO](docs/evidence/slo-demo.md) |
 | **Vũ Thành Công** | Observability | Tích hợp OpenTelemetry SDK (metrics, traces, structured JSON logs), thiết kế dashboard Grafana, alert rules và truy vết tương quan sự cố | `backend/app/telemetry/`, `deploy/observability/grafana/`, `deploy/observability/prometheus/rules/`, [tài liệu observability](docs/devops/observability-local.md) |
 
@@ -216,7 +216,7 @@ CI; hạ tầng và trạng thái cluster nằm ở các repo còn lại:
 
 ```mermaid
 flowchart LR
-    Dev["Merge vào main"] --> CI["CI xanh"] --> GHA["GitHub Actions<br/>ecr-gitops.yml"]
+    Dev["Merge vào main"] --> GHA["GitHub Actions<br/>ecr-gitops.yml"]
     GHA -->|"SARIF"| Sec["GitHub Security<br/>(code scanning)"]
     GHA -->|"OIDC, push image<br/>đã quét"| ECR[("Amazon ECR")]
     GHA -->|"commit digest"| GitOps["Repo gitops"]
@@ -233,7 +233,9 @@ flowchart LR
 | Argo CD | https://argocd.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
 | Grafana | https://grafana.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
 
-Pipeline `ecr-gitops.yml` (chạy sau khi CI trên `main` xanh; PR chạy mọi stage trừ deploy):
+Pipeline `ecr-gitops.yml` là pipeline duy nhất cho PR và `main`: chạy trên mỗi PR (mọi stage trừ
+deploy) và mỗi push lên `main`. Chỉ build service có file thay đổi; đổi docs thì chỉ chạy stage
+scan. Branch protection yêu cầu job `pipeline-gate`, job này fail nếu có stage nào fail:
 
 | Stage | Job | Chặn deploy? |
 | --- | --- | --- |
@@ -244,6 +246,7 @@ Pipeline `ecr-gitops.yml` (chạy sau khi CI trên `main` xanh; PR chạy mọi 
 | scan-image | `trivy-image-scan`: CVE trong image | CRITICAL có bản vá |
 | upload-scan-image | `upload-scan-image`: SARIF lên Code scanning | — |
 | deploy | `deploy-dev`: push image đã quét lên ECR (OIDC), commit digest vào repo gitops | — |
+| gate | `pipeline-gate`: status check bắt buộc để merge | mọi stage fail |
 
 Điểm khác so với Compose:
 
