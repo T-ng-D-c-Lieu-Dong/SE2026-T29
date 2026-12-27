@@ -55,7 +55,7 @@ Service nhận repository/session abstraction qua dependency injection. Unit tes
 | Container | `frontend/Dockerfile`, `backend/Dockerfile` | Build image cho từng ứng dụng |
 | Deployment | `deploy/compose.yaml`, `deploy/compose.production.yaml`, `deploy/compose.observability.yaml` | Local có web/API/DB và migration job; production hiện mới có API/DB; overlay thêm telemetry |
 | Release/rollback | `scripts/deploy.py`, `scripts/rollback.py`, `scripts/release_manifest.py`, `scripts/deploy_lock.py`, `scripts/deploy_history.py`, shell wrappers | Lưu manifest, chọn image digest, khóa deploy, smoke test, khôi phục và lưu lịch sử |
-| CI/CD | `.github/workflows/ci.yml`, `release.yml`, `rollback.yml` | Kiểm tra PR, build/push/deploy release, rollback thủ công |
+| CI/CD | `.github/workflows/ecr-gitops.yml`, `release.yml`, `rollback.yml` | Quét bảo mật PR và deploy EKS, build/push/deploy release, rollback thủ công |
 | Observability | `deploy/observability/otel-collector/`, `prometheus/`, `grafana/`, `tempo/`, `loki/`, `alertmanager/`, `blackbox/` | Các thư mục viết ngắn cùng hàng đều nằm dưới `deploy/observability/`; cấu hình pipeline, dashboards và alert rules |
 | Kiểm chứng | `backend/tests/unit/`, `backend/tests/integration/`, `frontend/src/**/*.test.*`, `frontend/e2e/`, `loadtest/` | Unit, integration, UI, nghiệp vụ xuyên hệ thống và kịch bản đo tải |
 | Tài liệu | `docs/` | Context, views, ADR, evidence, runbook, incident |

@@ -25,10 +25,11 @@ Cập nhật ngày 29/11/2026.
 
 **Đã có**
 
-- `ci.yml`: ruff, backend unit/integration với PostgreSQL 16, frontend lint/test/build, E2E
-  Playwright qua Compose, Compose smoke + E13, validate cấu hình observability, build image +
-  Trivy. Build image dùng **cache GitHub Actions** (`type=gha`); Trivy **chặn build** khi có lỗ
-  hổng CRITICAL vá được (ngoài báo cáo HIGH+CRITICAL đầy đủ lưu làm artifact).
+- `ecr-gitops.yml`: pipeline duy nhất cho PR và `main` (thay `ci.yml` từ 27/12/2026). Quét
+  secret (gitleaks, chặn), SAST (Semgrep), misconfig và SBOM (Trivy), build image có cache
+  `type=gha`, Trivy **chặn** khi image có CRITICAL vá được, rồi deploy lên EKS qua repo gitops.
+  Branch protection yêu cầu job `pipeline-gate`. Lint và test chạy trong test gate của
+  `release.yml` khi gắn tag, hoặc chạy tay ở máy local.
 - `release.yml`: khi push tag `v*`, chạy test gate, push image backend và frontend lên GHCR (có
   cache), sinh release manifest có cả hai digest, tạo GitHub Release.
 - `deploy.yml` và `rollback.yml` chạy trên self-hosted runner `demo`, state ở `/opt/booking/state`,

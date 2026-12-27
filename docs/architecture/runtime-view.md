@@ -96,10 +96,9 @@ Metrics cần đầy đủ cho SLI, không suy ra tỷ lệ thành công từ t�
 
 Phần đang có:
 
-- `ci.yml` kiểm tra backend, frontend lint/test/build, E2E qua Compose, smoke test, dữ liệu qua
-  recreate và cấu hình observability (`promtool`, `amtool`, `otelcol validate`, blackbox, Tempo,
-  Loki). Build image dùng cache GitHub Actions; Trivy quét image backend và **chặn build** khi có
-  lỗ hổng CRITICAL vá được.
+- `ecr-gitops.yml` là pipeline của PR và `main`: quét secret, SAST, misconfig, SBOM; build image
+  có cache GitHub Actions; Trivy quét image và **chặn** khi có lỗ hổng CRITICAL vá được; deploy lên
+  EKS qua repo gitops. (`ci.yml` cũ, gồm test và E2E qua Compose, đã gỡ ngày 27/12/2026.)
 - `release.yml` kiểm tra backend rồi build/push **cả backend lẫn frontend** lên GHCR (có cache) và
   sinh manifest ghi cả hai digest cùng migration revision.
 - `scripts/deploy.py` và `rollback.py` chọn image theo digest, ghi release/SHA, dùng lock,

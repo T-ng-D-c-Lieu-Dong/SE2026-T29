@@ -1,7 +1,7 @@
 name: ecr-gitops
 
-# DevSecOps delivery to EKS (dev). Runs alongside the GHCR/Compose release flow and does not
-# change it. Stages (each column in the Actions graph):
+# The repo's only PR/main pipeline: DevSecOps delivery to EKS (dev). The tag-driven GHCR/Compose
+# release flow (release.yml) is separate. Stages (each column in the Actions graph):
 #
 #   .pre               fetch-dockerfile    which services changed, their Dockerfiles, release tag
 #   scan               gitleaks-scan       secrets in the source tree            -> blocks
@@ -14,21 +14,17 @@ name: ecr-gitops
 #   upload-scan-image  upload-scan-image   SARIF -> GitHub code scanning
 #   deploy             deploy-dev          push the scanned image to ECR (OIDC), commit its digest
 #                                          to SE2026-T29-gitops; Argo CD syncs within ~2 minutes
+#   gate               pipeline-gate       one status for branch protection
 #
-# Only images that passed the image scan reach ECR. On main it starts after CI succeeded, so a
-# red CI never deploys. Pull requests run every stage except deploy.
+# Only images that passed the image scan reach ECR. Only services whose files changed are built;
+# a docs-only change runs the scans and nothing else. Pull requests run every stage except deploy.
 
 on:
-  workflow_run:
-    workflows: ["Continuous Integration"]
-    types: [completed]
+  push:
     branches: [main]
+  # No path filter: branch protection requires pipeline-gate on every PR.
   pull_request:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - ".github/workflows/ecr-gitops.yml"
   workflow_dispatch:
 
 permissions:
@@ -42,8 +38,8 @@ env:
   AWS_REGION: ap-southeast-2
   GITOPS_REPO: T-ng-D-c-Lieu-Dong/SE2026-T29-gitops
   GITOPS_VALUES: clusters/dev/values/booking.yaml
-  # The commit under test: workflow_run runs in main's context, so github.sha may be newer.
-  HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+  # The commit under test: a PR's head commit, not GitHub's merge preview.
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   TRIVY_IMAGE: aquasec/trivy:0.58.1
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.24.2
   SEMGREP_IMAGE: semgrep/semgrep:1.100.0
@@ -52,10 +48,6 @@ jobs:
   # ------------------------------------------------------------------ .pre
   fetch-dockerfile:
     name: fetch-dockerfile
-    # Only a successful CI run of a push to main; never a PR's CI run.
-    if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.detect.outputs.services }}
@@ -64,23 +56,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
-          fetch-depth: 2
+          # A PR needs its merge base with main; a push to main only its first parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 2 }}
       - id: detect
         name: Detect services and Dockerfiles
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           all='["backend","frontend"]'
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) changed=$(git diff --name-only "$BASE_SHA...HEAD") ;;
             # First-parent diff: for a PR merge commit this is everything the PR changed.
-            changed=$(git diff --name-only HEAD^1 HEAD)
-            if grep -q '^.github/workflows/ecr-gitops.yml$' <<<"$changed"; then
-              services=$all
-            else
-              services=$( (grep -oE '^(backend|frontend)/' <<<"$changed" || true) | tr -d / | sort -u \
-                | jq -R . | jq -cs .)
-            fi
+            push) changed=$(git diff --name-only HEAD^1 HEAD) ;;
+            *) changed=.github/workflows/ecr-gitops.yml ;;   # manual run: build both
+          esac
+          if grep -q '^.github/workflows/ecr-gitops.yml$' <<<"$changed"; then
+            services=$all
           else
-            services=$all   # manual run or PR: build and scan both
+            services=$( (grep -oE '^(backend|frontend)/' <<<"$changed" || true) | tr -d / | sort -u \
+              | jq -R . | jq -cs .)
           fi
           for s in $(jq -r '.[]' <<<"$services"); do
             [[ -f "$s/Dockerfile" ]] || { echo "::error::missing $s/Dockerfile"; exit 1; }
@@ -319,7 +314,7 @@ jobs:
           path: reports/
           if-no-files-found: ignore
           retention-days: 7
-      # Same gate as ci.yml: only fixable CRITICALs block (unfixed ones cannot be actioned).
+      # Only fixable CRITICALs block (unfixed ones cannot be actioned).
       - name: Block on fixable CRITICAL vulnerabilities
         run: |
           docker run --rm -v "$PWD:/work" -w /work "$TRIVY_IMAGE" \
@@ -437,3 +432,29 @@ jobs:
             echo "- digest \`${{ steps.push.outputs.digest }}\`"
             echo "- Argo CD app \`booking\` syncs within ~2 minutes."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------ gate
+  # The single required status check on main. Matrix job names change with the services built,
+  # and skipped stages (docs-only change, PR without deploy) are fine; a failure anywhere is not.
+  pipeline-gate:
+    name: pipeline-gate
+    needs:
+      - fetch-dockerfile
+      - gitleaks-scan
+      - semgrep-sast
+      - trivy-misconfig
+      - trivy-source-sbom
+      - upload-scan-source
+      - dockerize
+      - trivy-image-scan
+      - upload-scan-image
+      - deploy-dev
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any stage failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null
