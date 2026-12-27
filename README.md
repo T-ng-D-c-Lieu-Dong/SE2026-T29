@@ -164,6 +164,10 @@ make test
 
 ### 4.3. Chạy Kiểm thử (Tests)
 
+> Pipeline của PR và `main` (`ecr-gitops.yml`) chỉ quét bảo mật, build và deploy, **không chạy
+> lint hay test**. Chạy các lệnh dưới đây ở máy trước khi mở PR. Test gate của `release.yml` vẫn
+> chạy ruff và pytest khi gắn tag `v*`.
+
 Unit tests backend có thể chạy cục bộ độc lập; số lượng và kết quả ghi theo từng lần kiểm chứng:
 
 ```bash
@@ -237,15 +241,18 @@ Pipeline `ecr-gitops.yml` là pipeline duy nhất cho PR và `main`. **PR chỉ 
 (4 job scan là status check bắt buộc để merge). **Sau khi merge vào `main`** mới chạy đủ mọi stage;
 chỉ build service có file thay đổi, merge chỉ đổi docs thì dừng sau `upload`:
 
-| Stage | Job | Chặn deploy? |
-| --- | --- | --- |
-| .pre | `fetch-dockerfile`: service nào đổi, Dockerfile, tag `main-<sha7>` | — |
-| scan | `gitleaks-scan` (secret) · `semgrep-sast` · `trivy-misconfig` · `trivy-source-sbom` (SBOM CycloneDX + CVE thư viện) | chỉ gitleaks |
-| upload | `upload-scan-source`: SARIF lên tab **Security → Code scanning** | — |
-| build | `dockerize (backend/frontend)`: build image, giữ làm artifact, chưa push | — |
-| scan-image | `trivy-image-scan`: CVE trong image | CRITICAL có bản vá |
-| upload-scan-image | `upload-scan-image`: SARIF lên Code scanning | — |
-| deploy | `deploy-dev`: push image đã quét lên ECR (OIDC), commit digest vào repo gitops | — |
+| Stage | Job | Chạy trên PR | Chặn pipeline khi |
+| --- | --- | --- | --- |
+| .pre | `fetch-dockerfile`: service nào đổi, Dockerfile, tag `main-<sha7>` | ✅ | — |
+| scan | `gitleaks-scan` (secret) · `semgrep-sast` · `trivy-misconfig` · `trivy-source-sbom` (SBOM CycloneDX + CVE thư viện) | ✅ (required check) | gitleaks thấy secret |
+| upload | `upload-scan-source`: SARIF lên tab **Security → Code scanning** | — | — |
+| build | `dockerize (backend/frontend)`: build image, giữ làm artifact, chưa push | — | — |
+| scan-image | `trivy-image-scan`: CVE trong image | — | CRITICAL có bản vá |
+| upload-scan-image | `upload-scan-image`: SARIF lên Code scanning | — | — |
+| deploy | `deploy-dev`: push image đã quét lên ECR (OIDC), commit digest vào repo gitops | — | — |
+
+Thời gian: PR khoảng 1 phút; sau merge khoảng 4–5 phút, Argo CD đồng bộ thêm 1–2 phút. Lint và
+test không chạy trong pipeline này (xem mục 4.3). Merge cần 1 approve và 4 job scan xanh.
 
 Điểm khác so với Compose:
 
