@@ -14,15 +14,15 @@ name: ecr-gitops
 #   upload-scan-image  upload-scan-image   SARIF -> GitHub code scanning
 #   deploy             deploy-dev          push the scanned image to ECR (OIDC), commit its digest
 #                                          to SE2026-T29-gitops; Argo CD syncs within ~2 minutes
-#   gate               pipeline-gate       one status for branch protection
 #
-# Only images that passed the image scan reach ECR. Only services whose files changed are built;
-# a docs-only change runs the scans and nothing else. Pull requests run every stage except deploy.
+# Pull requests run .pre and scan only (the scan jobs are the required checks on main). A push to
+# main runs every stage. Only images that passed the image scan reach ECR; only services whose
+# files changed are built, so a docs-only merge runs the scans and nothing else.
 
 on:
   push:
     branches: [main]
-  # No path filter: branch protection requires pipeline-gate on every PR.
+  # No path filter: branch protection requires the scan jobs on every PR.
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -56,17 +56,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.HEAD_SHA }}
-          # A PR needs its merge base with main; a push to main only its first parent.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 2 }}
+          fetch-depth: 2
       - id: detect
         name: Detect services and Dockerfiles
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           all='["backend","frontend"]'
           case "$GITHUB_EVENT_NAME" in
-            pull_request) changed=$(git diff --name-only "$BASE_SHA...HEAD") ;;
+            pull_request) changed= ;;   # PRs stop after scan: nothing to build
             # First-parent diff: for a PR merge commit this is everything the PR changed.
             push) changed=$(git diff --name-only HEAD^1 HEAD) ;;
             *) changed=.github/workflows/ecr-gitops.yml ;;   # manual run: build both
@@ -187,9 +184,7 @@ jobs:
     name: upload-scan-source
     needs: [fetch-dockerfile, gitleaks-scan, semgrep-sast, trivy-misconfig, trivy-source-sbom]
     # Upload whatever the scanners produced, also (especially) when a gate failed.
-    if: >-
-      always() && needs.fetch-dockerfile.result == 'success' &&
-      !github.event.pull_request.head.repo.fork
+    if: always() && github.event_name != 'pull_request' && needs.fetch-dockerfile.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -221,7 +216,7 @@ jobs:
           sarif_file: reports/gitleaks.sarif
           category: gitleaks
           sha: ${{ env.HEAD_SHA }}
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+          ref: refs/heads/main
       - name: Upload Semgrep SARIF
         if: hashFiles('reports/semgrep.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
@@ -229,7 +224,7 @@ jobs:
           sarif_file: reports/semgrep.sarif
           category: semgrep
           sha: ${{ env.HEAD_SHA }}
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+          ref: refs/heads/main
       - name: Upload Trivy misconfig SARIF
         if: hashFiles('reports/trivy-misconfig.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
@@ -237,7 +232,7 @@ jobs:
           sarif_file: reports/trivy-misconfig.sarif
           category: trivy-misconfig
           sha: ${{ env.HEAD_SHA }}
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+          ref: refs/heads/main
       - name: Upload Trivy source SARIF
         if: hashFiles('reports/trivy-source.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
@@ -245,14 +240,14 @@ jobs:
           sarif_file: reports/trivy-source.sarif
           category: trivy-source
           sha: ${{ env.HEAD_SHA }}
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+          ref: refs/heads/main
 
   # ------------------------------------------------------------------ build
   dockerize:
     name: dockerize (${{ matrix.service }})
     # Listing the scanners keeps a failed gate (gitleaks) blocking, since upload runs always().
     needs: [fetch-dockerfile, gitleaks-scan, semgrep-sast, trivy-misconfig, trivy-source-sbom, upload-scan-source]
-    if: needs.fetch-dockerfile.outputs.services != '[]'
+    if: github.event_name != 'pull_request' && needs.fetch-dockerfile.outputs.services != '[]'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -325,9 +320,7 @@ jobs:
   upload-scan-image:
     name: upload-scan-image (${{ matrix.service }})
     needs: [fetch-dockerfile, dockerize, trivy-image-scan]
-    if: >-
-      always() && needs.dockerize.result == 'success' &&
-      !github.event.pull_request.head.repo.fork
+    if: always() && needs.dockerize.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -348,7 +341,7 @@ jobs:
           sarif_file: reports/trivy-image-${{ matrix.service }}.sarif
           category: trivy-image-${{ matrix.service }}
           sha: ${{ env.HEAD_SHA }}
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || 'refs/heads/main' }}
+          ref: refs/heads/main
 
   # ------------------------------------------------------------------ deploy
   deploy-dev:
@@ -433,28 +426,3 @@ jobs:
             echo "- Argo CD app \`booking\` syncs within ~2 minutes."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ------------------------------------------------------------------ gate
-  # The single required status check on main. Matrix job names change with the services built,
-  # and skipped stages (docs-only change, PR without deploy) are fine; a failure anywhere is not.
-  pipeline-gate:
-    name: pipeline-gate
-    needs:
-      - fetch-dockerfile
-      - gitleaks-scan
-      - semgrep-sast
-      - trivy-misconfig
-      - trivy-source-sbom
-      - upload-scan-source
-      - dockerize
-      - trivy-image-scan
-      - upload-scan-image
-      - deploy-dev
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Fail if any stage failed or was cancelled
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

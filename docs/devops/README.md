@@ -28,7 +28,7 @@ Cập nhật ngày 29/11/2026.
 - `ecr-gitops.yml`: pipeline duy nhất cho PR và `main` (thay `ci.yml` từ 27/12/2026). Quét
   secret (gitleaks, chặn), SAST (Semgrep), misconfig và SBOM (Trivy), build image có cache
   `type=gha`, Trivy **chặn** khi image có CRITICAL vá được, rồi deploy lên EKS qua repo gitops.
-  Branch protection yêu cầu job `pipeline-gate`. Lint và test chạy trong test gate của
+  PR chỉ chạy `.pre` và `scan` (4 job scan là required check); merge vào `main` mới chạy đủ. Lint và test chạy trong test gate của
   `release.yml` khi gắn tag, hoặc chạy tay ở máy local.
 - `release.yml`: khi push tag `v*`, chạy test gate, push image backend và frontend lên GHCR (có
   cache), sinh release manifest có cả hai digest, tạo GitHub Release.

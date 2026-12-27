@@ -233,9 +233,9 @@ flowchart LR
 | Argo CD | https://argocd.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
 | Grafana | https://grafana.mhgamingpc.id.vn | GitHub (chỉ tài khoản admin) |
 
-Pipeline `ecr-gitops.yml` là pipeline duy nhất cho PR và `main`: chạy trên mỗi PR (mọi stage trừ
-deploy) và mỗi push lên `main`. Chỉ build service có file thay đổi; đổi docs thì chỉ chạy stage
-scan. Branch protection yêu cầu job `pipeline-gate`, job này fail nếu có stage nào fail:
+Pipeline `ecr-gitops.yml` là pipeline duy nhất cho PR và `main`. **PR chỉ chạy `.pre` và `scan`**
+(4 job scan là status check bắt buộc để merge). **Sau khi merge vào `main`** mới chạy đủ mọi stage;
+chỉ build service có file thay đổi, merge chỉ đổi docs thì dừng sau `upload`:
 
 | Stage | Job | Chặn deploy? |
 | --- | --- | --- |
@@ -246,7 +246,6 @@ scan. Branch protection yêu cầu job `pipeline-gate`, job này fail nếu có 
 | scan-image | `trivy-image-scan`: CVE trong image | CRITICAL có bản vá |
 | upload-scan-image | `upload-scan-image`: SARIF lên Code scanning | — |
 | deploy | `deploy-dev`: push image đã quét lên ECR (OIDC), commit digest vào repo gitops | — |
-| gate | `pipeline-gate`: status check bắt buộc để merge | mọi stage fail |
 
 Điểm khác so với Compose:
 
