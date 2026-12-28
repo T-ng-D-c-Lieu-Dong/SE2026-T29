@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from opentelemetry.instrumentation.utils import suppress_instrumentation
 from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import ReadableSpan
@@ -334,6 +335,29 @@ def test_database_queries_produce_client_spans() -> None:
         ]
         assert client_spans, "SQLAlchemy instrumentation produced no spans"
         assert client_spans[0].attributes["db.system"] == "sqlite"
+    finally:
+        runtime.shutdown()
+        engine.dispose()
+
+
+def test_suppressed_database_queries_produce_no_spans() -> None:
+    # /health/ready relies on this to keep probe DB checks out of Tempo.
+    engine = create_engine("sqlite://")
+    span_exporter = InMemorySpanExporter()
+    runtime = configure_telemetry(
+        TelemetryConfig(enabled=True, export_logs=False),
+        engine=engine,
+        span_exporter=span_exporter,
+        metric_reader=InMemoryMetricReader(),
+    )
+
+    try:
+        with suppress_instrumentation(), engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        assert runtime.tracer_provider is not None
+        assert runtime.tracer_provider.force_flush()
+
+        assert span_exporter.get_finished_spans() == ()
     finally:
         runtime.shutdown()
         engine.dispose()

@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from httpx import ASGITransport, AsyncClient
+from opentelemetry.instrumentation.utils import is_instrumentation_enabled
 
 from app.config import get_settings
 from app.db import get_session
@@ -64,3 +65,24 @@ async def test_readiness_times_out_slow_database(monkeypatch) -> None:
     assert response.status_code == 503
     assert response.json()["status"] == "unavailable"
     assert response.json()["database_check_ms"] < 500
+
+
+async def test_readiness_database_check_is_not_traced() -> None:
+    # Probes hit /health/ready every few seconds; its DB check must not create root traces.
+    app = create_app()
+    instrumentation_enabled: list[bool] = []
+
+    class RecordingSession:
+        async def execute(self, statement) -> None:
+            instrumentation_enabled.append(is_instrumentation_enabled())
+
+    async def recording_session() -> AsyncIterator[RecordingSession]:
+        yield RecordingSession()
+
+    app.dependency_overrides[get_session] = recording_session
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert instrumentation_enabled == [False]
+    assert is_instrumentation_enabled()
