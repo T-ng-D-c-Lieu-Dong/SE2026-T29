@@ -3,6 +3,7 @@ from time import perf_counter
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
+from opentelemetry.instrumentation.utils import suppress_instrumentation
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,8 +23,12 @@ async def liveness() -> dict[str, str]:
 async def readiness(session: SessionDependency, response: Response) -> dict[str, str | float]:
     started_at = perf_counter()
     try:
-        async with asyncio.timeout(get_settings().db_timeout_seconds):
-            await session.execute(text("SELECT 1 FROM appointments LIMIT 1"))
+        # The HTTP span of this route is excluded (FASTAPI_EXCLUDED_URLS), so without this the
+        # DB check would start a root trace of its own on every probe: thousands of SELECT and
+        # connect traces an hour in Tempo, none with a log line to correlate.
+        with suppress_instrumentation():
+            async with asyncio.timeout(get_settings().db_timeout_seconds):
+                await session.execute(text("SELECT 1 FROM appointments LIMIT 1"))
     except Exception:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {
